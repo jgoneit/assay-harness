@@ -238,11 +238,13 @@ const (
 	closeMark = "<!-- /assay-harness:facts -->"
 )
 
-// refPattern finds the brief's `path:line` and `path:first-last` references.
-var refPattern = regexp.MustCompile("`([^`\\s:]+):([0-9]+)(?:-([0-9]+))?`")
+// refPattern is a code span that references lines: `path:line` or `path:first-last`.
+var refPattern = regexp.MustCompile(`^([^\s:]+):([0-9]+)(?:-([0-9]+))?$`)
 
-// inline keeps a value written into the facts block on one line and unable to close the block.
-var inline = strings.NewReplacer("\n", " ", closeMark, "<!-- /assay-harness facts -->")
+// inline puts a value for the facts block on one line, then defuses any closing marker in it.
+func inline(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", " "), closeMark, "<!-- /assay-harness facts -->")
+}
 
 // Refs is how many of the brief's references point at lines that exist at HEAD, and which
 // changed files outside the tests the brief never names.
@@ -281,24 +283,28 @@ func Brief(path string, r Result) (Refs, error) {
 // checkRefs counts the references in body whose file exists at HEAD and holds the lines named.
 func checkRefs(r Result, body string) Refs {
 	var refs Refs
-	for _, m := range refPattern.FindAllStringSubmatch(body, -1) {
-		refs.Total++
-		blob, err := gitx.Run(r.Root, "cat-file", "blob", r.Head+":"+m[1])
-		lines := strings.Count(string(blob), "\n")
-		if len(blob) > 0 && blob[len(blob)-1] != '\n' {
-			lines++
-		}
-		first, _ := strconv.Atoi(m[2])
-		last := first
-		if m[3] != "" {
-			last, _ = strconv.Atoi(m[3])
-		}
-		if err == nil && 1 <= first && first <= last && last <= lines {
-			refs.OK++
+	var spans []string // the text between each pair of backticks, in order
+	parts := strings.Split(body, "`")
+	for i := 1; i+1 < len(parts); i += 2 {
+		spans = append(spans, parts[i])
+	}
+	for _, s := range spans {
+		if m := refPattern.FindStringSubmatch(s); m != nil {
+			refs.Total++
+			blob, err := gitx.Run(r.Root, "cat-file", "blob", r.Head+":"+m[1])
+			lines := strings.Count(string(blob), "\n")
+			if len(blob) > 0 && blob[len(blob)-1] != '\n' {
+				lines++
+			}
+			first, _ := strconv.Atoi(m[2])
+			last, _ := strconv.Atoi(cmp.Or(m[3], m[2]))
+			if err == nil && 1 <= first && first <= last && last <= lines {
+				refs.OK++
+			}
 		}
 	}
-	for _, p := range r.Other.Paths { // named means in backticks, alone or before a colon
-		if !strings.Contains(body, "`"+p+"`") && !strings.Contains(body, "`"+p+":") {
+	for _, p := range r.Other.Paths { // named means a whole code span, or one that starts p:
+		if !slices.ContainsFunc(spans, func(s string) bool { return s == p || strings.HasPrefix(s, p+":") }) {
 			refs.Unmentioned = append(refs.Unmentioned, p)
 		}
 	}
@@ -317,7 +323,7 @@ func Facts(r Result, refs Refs) string {
 	return fmt.Sprintf("%s\n- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`\n"+
 		"- other %s · tests new %s · tests changed %s%s · tests deleted %s%s\n"+
 		"- brief refs %d/%d ok · unmentioned changed files %d%s\n%s",
-		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), inline.Replace(strings.Join(r.Command, " ")),
+		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), inline(strings.Join(r.Command, " ")),
 		r.Other, r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, quote(r.DeletedTests.Paths),
 		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), closeMark)
 }
@@ -332,5 +338,5 @@ func quote(paths []string) string {
 	if len(paths) == 0 {
 		return ""
 	}
-	return " (`" + inline.Replace(strings.Join(paths, "`, `")) + "`)"
+	return " (`" + inline(strings.Join(paths, "`, `")) + "`)"
 }

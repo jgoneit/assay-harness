@@ -320,14 +320,15 @@ func TestBrief(t *testing.T) {
 	// A path is named only in backticks, alone or before a colon: never as part of a longer path,
 	// and never in plain text.
 	mentions := checkRefs(Result{Other: Counts{Paths: []string{"main.go", "cmd/tool/main.go", "fee.go", "x.go", "d d.go", "web/+page.svelte"}}},
-		"See `cmd/tool/main.go`, `old+main.go`, fee.go, `x.go.bak`, `d d.go` and `web/+page.svelte:3`.")
+		"See `cmd/tool/main.go`, `old+main.go`, fee.go, `x.go.bak`, `d d.go` and `web/+page.svelte:3`."+
+			" Not inside a pair: `label`x.go: and `y`fee.go`z`, then an unclosed `main.go:1")
 	if want := []string{"main.go", "fee.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
 		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
 	}
 
 	// A command or a path holding a newline or the closing marker cannot end the block early.
 	odd := r
-	odd.Command = []string{"echo", "x\n" + closeMark + " " + closeMark}
+	odd.Command = []string{"echo", "x\n" + closeMark + " " + closeMark, "<!--\n/assay-harness:facts -->"}
 	odd.DeletedTests = Counts{Paths: []string{"y\n" + closeMark + "_test.go"}}
 	if _, err := Brief(path, odd); err != nil {
 		t.Fatal(err)
