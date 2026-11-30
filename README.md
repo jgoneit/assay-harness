@@ -9,7 +9,7 @@
 
 ## 설치 (macOS·Linux)
 
-1. 바이너리(Go 1.26 이상): `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest`
+1. 바이너리(Go 1.26 이상): `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest`. Go 없이 쓰려면 [Releases](https://github.com/jgoneit/assay-harness/releases)에서 darwin·linux(amd64·arm64) 바이너리를 받아 `SHA256SUMS`로 확인한다
 2. 스킬은 쓰는 호스트에 하나씩 설치한다.
    - Claude Code: `claude plugin install assay-harness --marketplace jgoneit/assay-harness`
    - Codex: `codex plugin marketplace add jgoneit/assay-harness --ref main`, 이어서 `codex plugin add assay-harness@assay-harness`
