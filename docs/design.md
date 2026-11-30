@@ -1,0 +1,199 @@
+# assay-harness 설계
+
+- 상태: 설계 확정안 (구현 전) · 기준일 2026-11-30 · 제품·저장소·실행 파일 이름 `assay-harness` (오너 결정 1, 2026-11-30). Jaekit v1을 대신하는 새 제품
+- 입력: 오너 초안 5편(`local/inputs/v2-draft/`), Claude·Codex·agy 독립 제안 3편(`local/proposals/`, Git 무시)
+- 작업 방식은 [workflow.md](workflow.md)
+
+## 0. 한눈에
+
+| 항목 | 결정 |
+| --- | --- |
+| 무엇 | 에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개 + 스킬 1개 |
+| 바이너리 | `assay-harness verify`, `assay-harness review` 두 커맨드. `review`는 Phase 1 실사용 관문을 지난 뒤 만든다 |
+| 언어 | Go (`go.mod` `go 1.26`), 표준 라이브러리만, `require` 0개 |
+| 설정 | 선택 파일 `.assay-harness.json`, 키 3개 (`verify`, `test_paths`, `reviewers`) |
+| 산출물 | `.assay-harness/brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `.assay-harness/reviews/<tree>.md` |
+| 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
+| OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
+| 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1은 600), 테스트 Go 1,500줄. `scripts/check.sh`가 강제 |
+| 리뷰 | 일상은 호스트 서브에이전트. Track 2만 크로스모델. AI 리뷰는 게이트가 아니다 |
+
+## 1. 제품 정의
+
+**한 문장**: 기계가 확인한 사실(HEAD, 검증 결과, 테스트 변경)과 에이전트가 적은 판단(이유, 가정, 보지 않은 것, 직접 볼 곳)을 한 장에 분리해 보여 주고, 위험한 변경에만 다른 모델의 독립 리뷰를 붙인다.
+
+- 사용자: 오너 1명. Claude Code·Codex·agy를 오가며 Greenfield·Brownfield 저장소에서 일한다. 외부 사용자는 가정하지 않는다.
+- 하지 않는 것: 계획·작업 순서·Track 강제, 권한·샌드박스 대체, 비용·시간 집계, 머지 게이트, 목표 문서(SPEC/PLAN/PROGRESS) 관리, 테스트 의미 추론.
+- `verified`라는 말은 명령 실행 결과에만 쓴다. 에이전트 판단은 판단으로 표시한다.
+
+## 2. 세 제안의 쟁점과 결정
+
+세 제안이 모두 같은 결론인 항목(Go, 표준 라이브러리만, TOML 없음, 판단과 사실 분리, Track은 바이너리가 강제하지 않음, 셸 명령 분류기 금지, AI 리뷰는 게이트 아님)은 표에서 뺐다.
+
+| 쟁점 | Claude | Codex | agy | 결정 | 이유 |
+| --- | --- | --- | --- | --- | --- |
+| `review`를 언제 | Phase 2 | 실사용 3건 뒤 필요가 보일 때만 | Phase 2 | **Phase 2, 단 Phase 1 실사용 2건 관문 뒤** | 크로스모델 리뷰의 효용은 v1에서 이미 측정됐다(Spar 게이트 뒤 PR당 외부 리뷰 지적 감소). 관문은 Codex 안을 받아 `verify`를 먼저 굳히기 위함 |
+| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 600** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄 |
+| 헤더 전달 | 브리프 파일에 직접 씀 | stdout 복사 | 파일에 직접 씀 | **파일에 직접 씀 + stdout** | 복사 단계가 없어야 낡은 헤더가 안 남는다 |
+| 테스트 경로 분류 | 경로 규칙 + 지워진 테스트 이름 | 하지 않음 | 3분류 + glob 7종 | **2분류(`tests` / `other`) + 기존 테스트 파일 변경을 이름으로** | 초안의 핵심 가치(기존 테스트 약화 노출)는 남기되, 분류 밖은 `product`라고 주장하지 않고 `other`로 둔다. 테스트 함수 이름 추출은 언어별 규칙이 늘어나므로 뺀다 |
+| 검증 명령이 트리를 바꾸면 | — | PASS 아님 | — | **PASS 아님 (exit 4)** | 실행 뒤 HEAD·status 재확인은 몇 줄로 끝나는 결정론적 사실 |
+| `events.jsonl` | 최소 필드 | 없음 | 코어 밖 | **없음. `--json` + 훅 stdin** | 저장소마다 로그·스키마 부채가 생긴다. Phase 4 외부 수집기가 훅으로 받는다 |
+| post-verify 훅 | 유지 | 삭제 | 유지 | **유지** | 실제 소비자가 있다: 오너 환경의 Herdr 판정 칩 브리지(비공개)가 지금 `JAEKIT_POST_VERIFY_HOOK`을 읽는다(확인). 이름이 바뀌므로 훅을 출시할 때 브리지도 `ASSAY_HARNESS_POST_VERIFY_HOOK`으로 옮긴다. 두 이름을 함께 받지 않는다 |
+| 리뷰어 격리 | `git worktree` | 패킷만 든 임시 폴더 | `git archive` 스냅샷 + `chmod a-w` | **`git archive` 스냅샷** | worktree의 `.git` 파일은 원본 저장소를 가리켜 리뷰어가 ref·config를 바꿀 길이 남는다. 스냅샷은 원본으로 가는 경로가 없다 |
+| 리뷰 출력 | JSON 스키마 + 결정론 필터 | 평문 | 평문 | **평문 Markdown, 바이너리는 파싱하지 않음** | agy는 평문에서 품질이 좋고, 파싱이 없으면 CLI 출력 형식이 바뀌어도 깨질 것이 없다 |
+| 패킷 상한 | 900KB | 64KiB | 400KB / 900KB | **256KiB 기본, `--max-bytes` 최대 900,000** | 256KiB를 넘는 diff는 사람도 리뷰하지 않는다. 900,000은 Codex 입력 상한(1,048,576자) 아래 |
+| 기본 리뷰어 | `codex` | 반드시 지정 | 호스트 감지 자동 선택 | **기본값·필수 리뷰어 없음. `--reviewer`나 `reviewers` 설정으로 고른다 (오너 결정)** | 호스트 감지 환경 변수는 확인되지 않은 가정. 스킬이 "다른 모델 계열을 고르라"고 지시 |
+| Windows | 폐기 | 유지 | 폐기 | **폐기 (오너 결정)** | v1 CI·릴리스 비용의 큰 몫이었고 외부 사용자가 없다 |
+| 플러그인·스킬 | 1벌, 3호스트 | 첫 릴리스엔 없음 | 1벌, 3호스트 | **1벌, Phase 1에 포함** | 브리프 형식을 에이전트에게 전달하는 유일한 경로. 다른 저장소 dogfood에 필요 |
+| 이름 | `jaekit` | 제품 Jaekit, 바이너리 `jae` | `assay` | **`assay-harness` (오너 결정)** | 아래 §3 이름 참고 |
+
+## 3. 기술 스택
+
+- **Go**: `go.mod`의 `go 1.26`(로컬 `go1.27.3`). Git·프로세스·JSON·크로스빌드가 표준 라이브러리로 끝나고 v1 경험이 그대로 쓰인다. 병목이 `git`과 모델 CLI 호출이라 Rust의 이점이 없고, Python·Node는 대상 저장소 런타임과 부딪힌다.
+- **의존성 0개**: `go.mod`에 `require`가 없다. TOML이 필요 없도록 설정은 JSON.
+- **Git**: 사용자의 `git` CLI를 `os/exec` argv로. 셸 문자열 금지.
+- **설정 `.assay-harness.json`** (선택, `DisallowUnknownFields`):
+  ```json
+  {"verify": ["go", "test", "./..."], "test_paths": ["fixtures/"], "reviewers": ["codex"]}
+  ```
+- **배포**: 개발 중 `go install ./cmd/assay-harness`. v0.1.0부터 GitHub Release에 darwin·linux × amd64·arm64 바이너리 4개와 `SHA256SUMS`. Homebrew tap은 요청이 생길 때.
+- **CI**: GitHub Actions 워크플로 1개, `ubuntu-latest`·`macos-latest`에서 `scripts/check.sh`. 태그 릴리스 잡은 v0.1.0 때 추가.
+- **이름**: 제품·저장소·Go 모듈·실행 파일 모두 `assay-harness`(모듈 `github.com/jgoneit/assay-harness`). 설정 `.assay-harness.json`, 로컬 폴더 `.assay-harness/`, 훅 변수 `ASSAY_HARNESS_POST_VERIFY_HOOK`, 스킬 `assay-harness`.
+  - 실행 파일을 `assay`로 줄이지 않는다. AI 에이전트의 정책·증거 검증용 Rust CLI가 이미 `assay`라는 실행 파일로 배포되고 있어(`assay-cli`, `assay evidence verify`) PATH 충돌과 혼동이 생긴다. `assay-harness`라는 저장소는 2026-11-30 검색에서 찾지 못했다.
+
+## 4. 구조
+
+```text
+cmd/assay-harness/main.go                 서브커맨드 분기, 설정 로드          ~100
+internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~150
+internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~350
+internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
+plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
+plugin/.codex-plugin/plugin.json   Codex 매니페스트
+plugin/skills/assay-harness/SKILL.md      공용 스킬 (영어, ≤70줄)
+plugin/skills/assay-harness/brief.md      브리프 템플릿
+.claude-plugin/marketplace.json    Claude Code 마켓플레이스
+scripts/check.sh                   단일 검증 진입점
+AGENTS.md, CLAUDE.md, README.md, docs/
+```
+
+Phase 1 끝 예상 ~600줄, Phase 2 끝 ~1,050줄.
+
+## 5. `assay-harness verify`
+
+```sh
+assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-- <cmd> [args...]]
+```
+
+1. **명령**: `--` 뒤 argv → `.assay-harness.json`의 `verify` → 없으면 exit 2.
+2. **기준**: `--base` → `origin/HEAD`와의 merge-base → `main`과의 merge-base. base와 HEAD는 전체 SHA로 고정.
+3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3. `--allow-dirty`면 실행하되 헤더에 `dirty — not evidence`.
+4. **실행**: 셸 없이 argv 그대로, stdout·stderr는 터미널로 통과. exit 0만 `PASS`, 0이 아니거나 신호 종료면 `FAIL`. 시간 제한 없음(중단은 사용자 몫).
+5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
+6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
+   - `tests`: 기본 규칙(`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, 경로 조각 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`)에 `test_paths`를 더한 것. 새 파일 / 기존 파일 변경 / 기존 파일 삭제로 나눈다.
+   - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
+   - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
+7. **브리프 갱신**: `--brief`(기본 `.assay-harness/brief.md`)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 같은 입력이면 같은 바이트.
+8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지.
+9. **리뷰 신선도**: `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
+10. **훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
+
+**헤더** (브리프 맨 위, 3줄):
+
+```markdown
+<!-- assay-harness:facts (assay-harness verify가 다시 씀) -->
+- HEAD `a1b2c3d` · base `9f8e7d6` · clean · verify **PASS** 1.8s `go test ./...`
+- other +85/-12 (3 files) · tests new +24 (1) · tests changed +2/-7 (`order_test.go`) · tests deleted 0
+- brief refs 6/6 ok · unmentioned changed files 1 (`src/order/fee.go`) · review fresh (codex ok, agy unavailable)
+<!-- /assay-harness:facts -->
+```
+
+**`--json`**: `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
+
+**exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·설정 오류 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님) · `4` 실행이 저장소를 바꿈, 또는 git 실행 실패.
+
+## 6. 검수 브리프
+
+`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다. 목표 45~75줄.
+
+```markdown
+<!-- assay-harness:facts --> … <!-- /assay-harness:facts -->
+Track 1 — 이유 한 줄
+
+## 1. 무엇을 왜 바꿨나
+- 요약 1~2줄
+- 판단과 버린 대안: X 대신 Y — 이유, 출처(사용자 확정 | `path:line` | 데이터)
+- [AUTO] 에이전트가 혼자 정한 것 — `path:line`, 틀리면 생기는 일
+
+## 2. 무엇으로 확인했나
+- 결정표·시나리오 → 테스트 이름
+- 실제 경계: 실제 DB / 실제 API / 브라우저 / 단위 테스트 중 무엇
+
+## 3. 보지 않은 것
+- Mock으로 대신한 경계, 확인 못 한 데이터, 테스트 불가 구간과 대안(dry-run, 플래그, 단계 배포)
+
+## 4. 사람이 볼 곳 (최대 5)
+- [ ] `path:a-b` — 무엇이 위험한가
+- [ ] [ASK] 의도인지 버그인지 모르는 기존 동작
+```
+
+- `[AUTO]`, `[ASK]`는 고정 토큰이다. 바이너리는 읽지 않고 사람과 리뷰어가 찾는다.
+- 정직성은 세 겹으로 본다: 기계가 사실과 참조를 대조(§5-8), Track 2 리뷰어가 브리프와 diff의 어긋남을 본다(§7), 사람이 60초 동안 판단만 본다.
+
+## 7. `assay-harness review` (Phase 2)
+
+```sh
+assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [--max-bytes <n>]
+```
+
+1. **리뷰어**: `--reviewer`(반복 가능) → `.assay-harness.json`의 `reviewers` → 없으면 exit 2. `claude`, `codex`, `agy` 셋만.
+2. **패킷** (모두에게 같은 바이트): 리뷰 지시(영어 ~25줄) → 저장소 `REVIEW.md`(있으면) → `.assay-harness/brief.md`(있으면) → `--context` 파일(호스트가 쓴 10~30줄: 결정표, diff 밖 소비자, 공격 관점, 이미 정리된 판단) → 바뀐 파일 목록 → 테스트 diff → 그 밖의 diff. 잠금 파일(`go.sum`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`)은 본문 대신 `+N/-M omitted` 1줄.
+3. **상한**: 256KiB 기본, `--max-bytes` 최대 900,000. 넘으면 모델을 부르지 않고 exit 2와 큰 파일 상위 5개.
+4. **리뷰 지시의 계약**: 지적마다 ① 깨지는 규칙·불변식 ② 재현 가능한 실패 시나리오 ③ `path:line`. 스타일·추측·테스트 헬퍼 과잉 방어 금지. 브리프가 diff와 어긋나면(숨은 `[AUTO]`, 빠진 Mock 경계) 지적한다. 없으면 `NO_FINDINGS`.
+5. **격리**: `git archive HEAD`를 임시 폴더 `src/`에 풀고 `chmod -R a-w`. 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
+6. **원본 무변경 확인**: 실행 전후 원본의 HEAD와 §5-3 status를 비교. 다르면 출력을 버리고 exit 4. 경계: Git이 무시하는 파일의 변경은 보지 않는다.
+7. **호출 argv** (v1 Spar에서 쓰던 형태, Day 1에 현재 버전으로 스모크):
+   - claude: `claude -p --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --disable-slash-commands [--model m]`, 패킷은 stdin
+   - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지
+   - agy: `agy -p "<짧은 안내: PACKET.md를 읽고 지시대로 답하라>" --sandbox --mode plan --disable-slash-commands --print-timeout 600s [--model m]`, 패킷은 `src/PACKET.md`(chmod 전에 씀). Linux 단일 인자 상한(128KiB) 때문에 argv로 넘기지 않는다
+8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과(프로세스 그룹째 종료) → 그 리뷰어만 `unavailable: <stderr 마지막 줄>`. 재시도·대체·429 분류 없음.
+9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
+10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` ref 없음 · `4` 전원 실패, 또는 원본이 바뀜.
+
+## 8. 스킬과 호스트 배포
+
+- **스킬 1개** `plugin/skills/assay-harness/SKILL.md` (영어, ≤70줄, 브리프는 사용자 언어로 쓰라고 지시):
+  - 시작: Track 고르기(0 = 동작 불변·사소함, 도구 안 씀 / 1 = 기본 / 2 = 돈·권한·상태 전이·마이그레이션·암묵 계약 많은 Brownfield. 모호하면 올림) → Track 1·2는 5가지 누락 관점(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증)으로 결정표 → Brownfield면 소비자 검색, 데이터 대조, 레거시 탈출구(경계 스냅샷 → 무동작 Seam PR → 명시적 미관측) 선택.
+  - 마무리: `assay-harness verify` → 브리프 4블록 → Track 2면 다른 모델 계열로 `assay-harness review --context` → 지적 처리 → PR 본문.
+  - 영구 지식: 같은 영역을 두 번째 건드리거나 `[ASK]`가 나오면 `docs/domain/<area>.md`에 10~20줄. 반복 결함은 테스트·린트로 올린다.
+- **Claude Code**: `.claude-plugin/marketplace.json` + `plugin/.claude-plugin/plugin.json` (v1과 같은 형식, 확인).
+- **Codex**: `plugin/.codex-plugin/plugin.json` (v1에 같은 형식 있음, agy 확인).
+- **agy**: `agy plugin install|import`, `agy plugin validate`가 있다(확인). Claude 형식을 그대로 읽는지는 Day 1에 `validate`로 확인하고, 안 되면 `plugin/plugin.json` 1개를 더한다.
+- **호스트 훅 배포 안 함.** 안전은 호스트 샌드박스·권한에 맡긴다.
+
+## 9. 비목표 헌법
+
+1. 제품 Go 1,200줄을 넘기려면 먼저 지운다. 테스트 Go 1,500줄.
+2. 규칙 버전 여러 개, 하위 호환 심, 이전 형식 읽기 금지. 동작을 바꾸면 옛 경로를 같은 PR에서 지운다.
+3. 예산·비용·시간 추정·토큰 집계 금지.
+4. 에이전트 절차 잠금(경로 잠금, 테스트 변경 허가, 타임라인) 금지.
+5. baseline 의무, 입력 실패 세분류 계약 금지. 통과는 exit 0뿐이고 나머지는 실패.
+6. 문서 문구를 고정하는 테스트, `tools/*-checks` 같은 별도 검사 스크립트 금지.
+7. AI 리뷰를 상태머신·머지 게이트로 쓰지 않는다. 게이트는 테스트·CI·사람.
+8. 같은 종류의 리뷰 지적이 반복되면 가드를 붙이지 말고 계약 범위를 좁히거나 기능을 지운다.
+
+## 10. 남은 위험
+
+| 위험 | 대응 |
+| --- | --- |
+| 브리프가 형식만 갖춘 사후 합리화가 됨 | 참조 대조·미언급 파일 수를 헤더에 표시, Track 2 리뷰어가 브리프·diff 대조, dogfood에서 60초 4문항 확인([workflow §2](workflow.md#2-단계와-관문)) |
+| 1,200줄 상한이 깨짐 | `check.sh`가 실패. 넘으면 기능을 지우고 범위를 낮춘다 |
+| 모델 CLI 플래그 변경 | 어댑터는 argv 표 3개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
+| 경로 분류의 맹점 | `other`로 정직하게 두고 README에 경계 명시. 규칙을 늘리기 전에 `test_paths`로 해결 |
+| v1 습관(가드 추가) 재발 | AGENTS.md 첫 규칙, PR마다 순 증감 줄 수 |
+
+## 근거·착안
+
+- 오너 초안 5편(00~04), v1 저장소 `d0ff70e`의 Spar 리뷰어 호출 형식(`internal/spar/reviewers.go`), 오너 환경에 있는 훅 소비자(비공개).
+- Anthropic·OpenAI·Google Antigravity의 공개 하네스 가이드와 Spec-Driven Development 비평은 오너 초안을 거쳐 착안으로만 반영했다. 외부 프로젝트의 코드·문장·형식·명칭은 가져오지 않는다.
