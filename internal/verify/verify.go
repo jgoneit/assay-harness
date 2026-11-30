@@ -311,21 +311,21 @@ func checkRefs(r Result, body string) Refs {
 	return refs
 }
 
-// Facts renders the brief's facts block (docs/design.md §5).
+// Facts renders the facts block (docs/design.md §5): a line for the person, the command and tests folded.
 func Facts(r Result, refs Refs) string {
-	state, verdict := "clean", "**FAIL**"
+	state, verdict := "", "**실패**"
 	if r.Dirty {
-		state = "dirty — not evidence"
+		state = " · **커밋 안 된 변경 포함 — 증거 아님**"
 	}
 	if r.Pass {
-		verdict = "**PASS**"
+		verdict = "**통과**"
 	}
-	return fmt.Sprintf("%s\n- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`\n"+
-		"- other %s · tests new %s · tests changed %s%s · tests deleted %s%s\n"+
-		"- brief refs %d/%d ok · unmentioned changed files %d%s\n%s",
-		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), inline(strings.Join(r.Command, " ")),
-		r.Other, r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, quote(r.DeletedTests.Paths),
-		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), closeMark)
+	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`)%s · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
+		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s\n"+
+		"<details><summary>검증 명령과 테스트 파일</summary>\n\n`%s` · 테스트 추가 %s · 수정 %s%s · 삭제 %s\n</details>\n%s",
+		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
+		len(r.NewTests.Paths), len(r.ChangedTests.Paths), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
+		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
 }
 
 // String is how many files and how many lines they gained and lost: "2 +10/-3".

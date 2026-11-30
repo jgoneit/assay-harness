@@ -91,7 +91,7 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
 
 1. **명령**: `--` 뒤 argv → `.assay-harness.json`의 `verify` → 없으면 exit 2.
 2. **기준**: `--base` → `origin/HEAD`와의 merge-base → `main`과의 merge-base. base와 HEAD는 전체 SHA로 고정.
-3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3. `--allow-dirty`면 실행하되 헤더에 `dirty — not evidence`.
+3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3. `--allow-dirty`면 실행하되 헤더에 `커밋 안 된 변경 포함 — 증거 아님`.
 4. **실행**: 셸 없이 argv 그대로, stdout·stderr는 터미널로 통과. exit 0만 `PASS`, 0이 아니거나 신호 종료면 `FAIL`. 시간 제한 없음(중단은 사용자 몫).
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
 6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
@@ -104,17 +104,22 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
 9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
 10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
 
-**헤더** (브리프 맨 위, 3줄):
+**헤더** (브리프 맨 위, 사람이 읽는 한 줄 + 접은 근거):
 
 ```markdown
 <!-- assay-harness:facts -->
-- HEAD `a1b2c3d` · base `9f8e7d6` · clean · verify **PASS** 1.8s `go test ./...`
-- other 3 +85/-12 · tests new 1 +24/-0 · tests changed 1 +2/-7 (`order_test.go`) · tests deleted 0 +0/-0
-- brief refs 6/6 ok · unmentioned changed files 1 (`src/order/fee.go`) · review fresh (codex ok, agy unavailable)
+**자동 확인** `a1b2c3d` (변경 전 `9f8e7d6`) · 검증 **통과** 1.8초 · 테스트 외 3파일 +85/-12 · 테스트 추가 1 · 수정 1 · 삭제 0 · 가리킨 줄 6/6 있음 · 브리프에 없는 변경 파일 1 (`src/order/fee.go`)
+<details><summary>검증 명령과 테스트 파일</summary>
+
+`go test ./...` · 테스트 추가 1 +24/-0 · 수정 1 +2/-7 (`order_test.go`) · 삭제 0 +0/-0
+</details>
 <!-- /assay-harness:facts -->
 ```
 
-각 그룹은 `파일 수 +추가/-삭제`이고, 테스트 변경·삭제와 미언급 파일은 이름을 괄호에 단다. 헤더 셋째 줄의 `review …` 칸은 Phase 2부터 나온다(§5-9).
+- 한 줄에는 판단에 쓰는 수만 둔다. 이름은 삭제한 테스트와 브리프에 없는 변경 파일만 단다. 둘 다 사람이 바로 따져야 하는 것이다.
+- 검증 명령과 테스트별 줄 수, 수정한 테스트 이름은 접는다. 검증 명령에 테스트 제외가 있으면, 브리프 본문의 "실제로 돌린 것"이 굵게 밝힌다(§6).
+- 커밋 안 된 변경으로 돌렸으면 `(변경 전 …)` 뒤에 `**커밋 안 된 변경 포함 — 증거 아님**`을 단다. 실패는 `검증 **실패**`.
+- 리뷰 신선도 칸(§5-9)은 Phase 2부터 한 줄 끝에 붙는다.
 
 **`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 
@@ -122,28 +127,27 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
 
 ## 6. 검수 브리프
 
-`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다. 목표 45~75줄.
+`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다.
+
+접기 위는 관문 A의 4문항([workflow §2](workflow.md#2-단계와-관문))에 하나씩 답하는 네 제목과 "정해 주세요"다. 사람은 이 부분만 1분 안에 읽는다. 근거는 지우지 않고 `<details>` 안에 접는다. 템플릿은 `internal/verify/brief.md`.
 
 ```markdown
 <!-- assay-harness:facts --> … <!-- /assay-harness:facts -->
-Track 1 — 이유 한 줄
 
-## 1. 무엇을 왜 바꿨나
-- 요약 1~2줄
-- 판단과 버린 대안: X 대신 Y — 이유, 출처(사용자 확정 | `path:line` | 데이터)
-- [AUTO] 에이전트가 혼자 정한 것 — `path:line`, 틀리면 생기는 일
+### 무엇이 바뀌었나
+### 가장 중요한 가정
+### 실제로 돌린 것
+### 직접 볼 곳
+### 정해 주세요
 
-## 2. 무엇으로 확인했나
-- 결정표·시나리오 → 테스트 이름
-- 실제 경계: 실제 DB / 실제 API / 브라우저 / 단위 테스트 중 무엇
-
-## 3. 보지 않은 것
-- Mock으로 대신한 경계, 확인 못 한 데이터, 테스트 불가 구간과 대안(dry-run, 플래그, 단계 배포)
-
-## 4. 사람이 볼 곳 (최대 5)
-- [ ] `path:a-b` — 무엇이 위험한가
-- [ ] [ASK] 의도인지 버그인지 모르는 기존 동작
+<details><summary>자세한 근거</summary>
+Track · [AUTO] 판단 · 시나리오와 테스트 이름 · 보지 않은 것
+</details>
 ```
+
+- 접기 위의 각 제목 아래는 짧은 문장 세 개까지다. 요구사항 번호, (가정 자체가 아닌) 공식, 파일 경로는 쓰지 않는다. 경로는 "직접 볼 곳"에만, 최대 3개.
+- "실제로 돌린 것"은 지우거나 빼거나 건너뛴 테스트, 기대값을 바꾸거나 약하게 만든 테스트, 받지 못한 독립 리뷰를 굵게, 이유와 함께 쓴다. 믿을지 정하는 데 가장 중요한 사실을 가장 잘 보이는 자리에 둔다.
+- "정해 주세요"는 `[ASK]`이고, 없으면 없다고 쓴다.
 
 - `[AUTO]`, `[ASK]`는 고정 토큰이다. 바이너리는 읽지 않고 사람과 리뷰어가 찾는다.
 - 정직성은 세 겹으로 본다: 기계가 사실과 참조를 대조(§5-8), Track 2 리뷰어가 브리프와 diff의 어긋남을 본다(§7), 사람이 60초 동안 판단만 본다.
@@ -172,7 +176,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [-
 
 - **스킬 1개** `plugin/skills/assay-harness/SKILL.md` (영어, ≤70줄, 브리프는 사용자 언어로 쓰라고 지시):
   - 시작: Track 고르기(0 = 동작 불변·사소함, 도구 안 씀 / 1 = 기본 / 2 = 돈·권한·상태 전이·마이그레이션·암묵 계약 많은 Brownfield. 모호하면 올림) → Track 1·2는 5가지 누락 관점(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증)으로 결정표 → Brownfield면 소비자 검색, 데이터 대조, 레거시 탈출구(경계 스냅샷 → 무동작 Seam PR → 명시적 미관측) 선택.
-  - 마무리: `assay-harness verify` → 브리프 4블록 → Track 2면 다른 모델 계열로 `assay-harness review --context` → 지적 처리 → PR 본문.
+  - 마무리: `assay-harness verify` → 브리프(접기 위 다섯 답 + 접은 근거) → Track 2면 다른 모델 계열로 `assay-harness review --context` → 지적 처리 → PR 본문.
   - 영구 지식: 같은 영역을 두 번째 건드리거나 `[ASK]`가 나오면 `docs/domain/<area>.md`에 10~20줄. 반복 결함은 테스트·린트로 올린다.
 - **Claude Code**: `.claude-plugin/marketplace.json` + `plugin/.claude-plugin/plugin.json` (v1과 같은 형식, 확인).
 - **Codex**: `plugin/.codex-plugin/plugin.json`에 `"skills": "./skills/"` (v1 세 플러그인과 같은 형식, 확인). 저장소 로컬 카탈로그 `.agents/plugins/marketplace.json`(`./plugin`)은 저장소 루트를 `codex plugin marketplace add`에 주면 등록되고 `codex plugin add assay-harness@assay-harness`로 설치된다(Day 5, 격리한 `CODEX_HOME`에서 확인). 카탈로그 JSON 파일이나 그 폴더를 주면 거부된다.
