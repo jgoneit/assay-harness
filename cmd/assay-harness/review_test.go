@@ -78,7 +78,7 @@ func TestReview(t *testing.T) {
 				if s := read(filepath.Join(out, "agy.stdin")); s != "" {
 					t.Errorf("agy stdin = %q, want nothing", s)
 				}
-				for f, flags := range map[string]string{"claude": "--tools Read,Grep,Glob --permission-mode dontAsk", "codex": "-s read-only", "agy": "--sandbox"} {
+				for f, flags := range map[string]string{"claude": "--safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk", "codex": "-s read-only", "agy": "--sandbox"} {
 					if s := read(filepath.Join(out, f+".args")); !strings.Contains(s, flags) {
 						t.Errorf("%s argv %q lacks %q", f, s, flags)
 					}

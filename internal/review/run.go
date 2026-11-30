@@ -59,16 +59,16 @@ func Run(o RunOptions) (r Report, code int, err error) {
 			return r, verify.ExitUsage, fmt.Errorf("invalid or duplicate reviewer %q", name)
 		}
 	}
-	before, err := Capture(root) // its HEAD is the one reviewed, so a checkout during the run counts as a change
-	if r.Head = before.Head; err == nil {
+	if r.Head, err = gitx.Commit(root, "HEAD"); err == nil {
 		r.Base, err = verify.ResolveBase(root, r.Head, o.Base)
 	}
 	if err != nil {
 		return r, verify.GitFailure(err), err
 	}
-	tree, err := gitx.Tree(root, r.Head)
-	if err != nil {
-		return r, verify.ExitChanged, err
+	before, err := Capture(root)
+	tree, terr := gitx.Tree(root, r.Head)
+	if err = cmp.Or(err, terr); err != nil || before.Head != r.Head { // a checkout while starting is a change
+		return r, verify.ExitChanged, cmp.Or(err, errors.New("HEAD moved while the review was starting"))
 	}
 	if len(before.Status) > 0 && o.Stderr != nil {
 		fmt.Fprintln(o.Stderr, "warning: uncommitted changes exist; only committed HEAD is reviewed")
@@ -97,7 +97,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("the review changed the original repository"))
 	}
 	path := filepath.Join(root, verify.Private, "reviews", tree[:min(len(tree), 12)]+".md")
-	if err = verify.WriteFile(path, formatReport(r)); err != nil {
+	if err = verify.WriteFile(root, path, formatReport(r)); err != nil {
 		return r, verify.ExitChanged, err
 	}
 	r.Path = path
@@ -112,7 +112,7 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 	defer cancel()
 	codexOut := filepath.Join(filepath.Dir(src), "codex.md")
 	args := map[string][]string{
-		"claude": {"-p", "--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk", "--no-session-persistence", "--disable-slash-commands"},
+		"claude": {"-p", "--safe-mode", "--restricted", "--strict-mcp-config", "--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk", "--no-session-persistence", "--disable-slash-commands"},
 		"codex":  {"exec", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--ephemeral", "--skip-git-repo-check", "-C", src, "-c", `web_search="disabled"`, "-o", codexOut, "-"},
 		"agy":    {"-p", "Read " + PacketPath + " in the current folder and follow its instructions. Reply only with your review.", "--sandbox", "--disable-slash-commands", "--print-timeout", "600s"},
 	}[name]
@@ -127,8 +127,8 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 	if cmd.Process != nil { // also after a normal exit: a child left behind could write after the origin check
 		_ = cmd.Cancel()
 	}
-	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() {
-		err = nil // the reviewer exited 0 while a child held its output open; that child is killed above
+	if errors.Is(err, exec.ErrWaitDelay) { // only after a 0 exit: a child held the output open and is killed above
+		err = nil
 	}
 	if err != nil {
 		reason := err.Error()

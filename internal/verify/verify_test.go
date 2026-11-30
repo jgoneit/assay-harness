@@ -264,13 +264,29 @@ func TestReviewState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	steps := []func(){func() {}, func() { report("dddddddddddd.md", "| codex | ok |\n", "x\n") },
+	steps := []func(){func() { report("x.md.1.tmp", "", ""); report(".DS_Store", "", "") }, // not reports
+		func() { report("dddddddddddd.md", "| codex | ok |\n", "x\n") },
 		func() { report("cccccccccccc.md", "| claude | unavailable: x |\n", "| claude | ok |\n") },
 		func() { report("cccccccccccc.md", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") }}
 	for i, want := range []string{"없음", "낡음", "낡음", "최신"} { // a reviewer's answer cannot claim a status
 		if steps[i](); ReviewState(root, tree) != want {
 			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree), want)
 		}
+	}
+}
+
+func TestWriteFileRefusesLink(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	docs := filepath.Join(root, "docs")
+	if err = errors.Join(err, os.MkdirAll(docs, 0o755), os.MkdirAll(filepath.Join(root, Private), 0o755), os.Symlink("../docs", filepath.Join(root, Private, "reviews"))); err != nil {
+		t.Fatal(err)
+	}
+	err = WriteFile(root, filepath.Join(root, Private, "reviews", "x.md"), []byte("r"))
+	if es, _ := os.ReadDir(docs); err == nil || len(es) > 0 {
+		t.Fatalf("WriteFile through a committed link: err %v, %d files in docs", err, len(es))
+	}
+	if err := WriteFile(root, filepath.Join(t.TempDir(), "brief.md"), nil); err != nil { // outside root, as the user gave it
+		t.Fatal(err)
 	}
 }
 
@@ -319,7 +335,7 @@ func TestBrief(t *testing.T) {
 	if code != ExitPass {
 		t.Fatalf("code = %d, err %v", code, err)
 	}
-	path := filepath.Join(dir, Private, "brief.md")
+	path := filepath.Join(r.Root, Private, "brief.md") // the root git reports: no link on the way
 	read := func() string {
 		t.Helper()
 		b, err := os.ReadFile(path)
