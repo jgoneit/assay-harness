@@ -15,7 +15,7 @@
 | 산출물 | `.assay-harness/brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `.assay-harness/reviews/<tree>.md` |
 | 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
-| 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1은 600), 테스트 Go 1,500줄. `scripts/check.sh`가 강제 |
+| 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1 동안은 600), 테스트 Go 1,500줄. `scripts/check.sh`의 `go test`가 강제 |
 | 리뷰 | 일상은 호스트 서브에이전트. Track 2만 크로스모델. AI 리뷰는 게이트가 아니다 |
 
 ## 1. 제품 정의
@@ -173,7 +173,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [-
 - **Claude Code**: `.claude-plugin/marketplace.json` + `plugin/.claude-plugin/plugin.json` (v1과 같은 형식, 확인).
 - **Codex**: `plugin/.codex-plugin/plugin.json`에 `"skills": "./skills/"` (v1 세 플러그인과 같은 형식, 확인). 저장소 로컬 카탈로그 `.agents/plugins/marketplace.json`(`./plugin`)은 v1 방식을 따른 가정이며 Day 5 설치로 확인한다.
 - **agy**: Claude 형식만 있으면 `agy plugin validate`가 실패한다(`no plugin.json found`, 확인). `plugin/plugin.json`(`name`, `description`, `version`, `"skills": "./skills/"`)을 더하면 일반·`--strict` 검증 모두 통과한다(확인).
-- 공개 마켓에 낼 때는 `LICENSE`가 필요하다(Claude 검증기 경고, 확인). 비공개 동안은 넣지 않는다.
+- 저장소가 공개이므로 v1과 같은 MIT `LICENSE`를 둔다(Claude 플러그인 검증기도 공개 마켓 제출에 요구, 확인).
 - **호스트 훅 배포 안 함.** 안전은 호스트 샌드박스·권한에 맡긴다.
 
 ## 9. 비목표 헌법
