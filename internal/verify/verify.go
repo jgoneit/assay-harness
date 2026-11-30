@@ -239,10 +239,10 @@ const (
 )
 
 // refPattern finds the brief's `path:line` and `path:first-last` references.
-var refPattern = regexp.MustCompile("`([^`\\n:]+):([0-9]+)(?:-([0-9]+))?`")
+var refPattern = regexp.MustCompile("`([^`\\s:]+):([0-9]+)(?:-([0-9]+))?`")
 
-// wordPattern finds the path-like words of the brief; a changed file is named only as a whole one.
-var wordPattern = regexp.MustCompile(`[\w./-]+`)
+// inline keeps a value written into the facts block on one line and unable to close the block.
+var inline = strings.NewReplacer("\n", " ", closeMark, "<!-- /assay-harness facts -->")
 
 // Refs is how many of the brief's references point at lines that exist at HEAD, and which
 // changed files outside the tests the brief never names.
@@ -263,7 +263,7 @@ func Brief(path string, r Result) (Refs, error) {
 		return Refs{}, err
 	}
 	before, rest, opened := strings.Cut(string(text), openMark)
-	_, after, closed := strings.Cut(rest, "\n"+closeMark) // the closing marker starts a line
+	_, after, closed := strings.Cut(rest, closeMark)
 	if !opened || !closed {
 		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
 	}
@@ -297,12 +297,8 @@ func checkRefs(r Result, body string) Refs {
 			refs.OK++
 		}
 	}
-	named := map[string]bool{}
-	for _, w := range wordPattern.FindAllString(body, -1) {
-		named[strings.TrimRight(w, ".")] = true // a sentence may end right after a path
-	}
-	for _, p := range r.Other.Paths {
-		if !named[p] {
+	for _, p := range r.Other.Paths { // named means in backticks, alone or before a colon
+		if !strings.Contains(body, "`"+p+"`") && !strings.Contains(body, "`"+p+":") {
 			refs.Unmentioned = append(refs.Unmentioned, p)
 		}
 	}
@@ -318,11 +314,10 @@ func Facts(r Result, refs Refs) string {
 	if r.Pass {
 		verdict = "**PASS**"
 	}
-	command := strings.ReplaceAll(strings.Join(r.Command, " "), "\n", " ") // keeps every fact on its line
 	return fmt.Sprintf("%s\n- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`\n"+
 		"- other %s · tests new %s · tests changed %s%s · tests deleted %s%s\n"+
 		"- brief refs %d/%d ok · unmentioned changed files %d%s\n%s",
-		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), command,
+		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), inline.Replace(strings.Join(r.Command, " ")),
 		r.Other, r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, quote(r.DeletedTests.Paths),
 		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), closeMark)
 }
@@ -337,5 +332,5 @@ func quote(paths []string) string {
 	if len(paths) == 0 {
 		return ""
 	}
-	return " (`" + strings.Join(paths, "`, `") + "`)"
+	return " (`" + inline.Replace(strings.Join(paths, "`, `")) + "`)"
 }

@@ -99,8 +99,8 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
    - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부. 테스트 안에서의 rename은 base 때의 이름으로 "기존 테스트 변경"에 넣는다.
    - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
-7. **브리프 갱신** (PASS·FAIL일 때만): `--brief`(기본 `.assay-harness/brief.md`, 상대경로는 저장소 최상위 기준)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2. 헤더는 stdout에도 찍는다.
-8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지.
+7. **브리프 갱신** (PASS·FAIL일 때만): `--brief`(기본 `.assay-harness/brief.md`, 상대경로는 저장소 최상위 기준)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
+8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지. 참조의 경로에는 공백이 없다(`` `ratio 3:2` `` 같은 글을 참조로 세지 않으려는 것; 공백이 든 경로의 줄 참조는 확인하지 않는다). 이름을 댄다는 것은 백틱 안에 경로가 그대로 있다는 뜻이다(`` `path` `` 또는 `` `path:…` ``). 더 긴 경로의 일부나 백틱 밖 글은 치지 않는다.
 9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
 10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
 
