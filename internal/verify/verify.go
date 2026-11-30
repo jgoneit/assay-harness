@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jgoneit/assay-harness/internal/config"
 	"github.com/jgoneit/assay-harness/internal/gitx"
 )
 
@@ -27,7 +26,7 @@ import (
 const (
 	ExitPass    = 0 // the command exited 0 and left the repository as it was
 	ExitFail    = 1 // the command exited nonzero or was killed by a signal
-	ExitUsage   = 2 // no command, a bad .assay-harness.json, or the command could not start
+	ExitUsage   = 2 // no command, a brief whose facts block cannot be written, or the command could not start
 	ExitRefused = 3 // not a repository, no usable base, or a dirty work tree
 	ExitChanged = 4 // the command changed the repository, or git could not run
 )
@@ -39,8 +38,7 @@ const Private = ".assay-harness"
 type Options struct {
 	Dir            string   // any directory inside the repository
 	Base           string   // commit to compare against; "" means the merge base with origin/HEAD, then main
-	AllowDirty     bool     // run even with uncommitted changes; the result is then not evidence
-	Command        []string // argv, run without a shell; empty means the config's verify
+	Command        []string // argv, run without a shell
 	Stdout, Stderr io.Writer
 }
 
@@ -54,7 +52,7 @@ type Counts struct {
 type Result struct {
 	Root, Head, Base, Tree string
 	Command                []string // the argv that ran
-	Dirty, Pass            bool
+	Pass                   bool
 	ExitCode               int // the command's exit code; -1 when a signal ended it
 	Duration               time.Duration
 	Other                  Counts
@@ -73,15 +71,8 @@ func Run(o Options) (Result, int, error) {
 		return r, GitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
 	}
 	r.Root = strings.TrimSpace(string(root))
-	cfg, err := config.Load(r.Root)
-	if err != nil {
-		return r, ExitUsage, err
-	}
 	if r.Command = o.Command; len(r.Command) == 0 {
-		r.Command = cfg.Verify
-	}
-	if len(r.Command) == 0 {
-		return r, ExitUsage, errors.New("no verification command; give one after -- or set verify in " + config.File)
+		return r, ExitUsage, errors.New("no verification command; give one after --")
 	}
 	if r.Head, err = gitx.Commit(r.Root, "HEAD"); err != nil {
 		return r, GitFailure(err), err
@@ -96,8 +87,8 @@ func Run(o Options) (Result, int, error) {
 	if err != nil {
 		return r, ExitChanged, err
 	}
-	if r.Dirty = len(before) > 0; r.Dirty && !o.AllowDirty {
-		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them or pass --allow-dirty", before[0].Path)
+	if len(before) > 0 {
+		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them first", before[0].Path)
 	}
 	changes, err := gitx.Changes(r.Root, r.Base, r.Head)
 	if err == nil {
@@ -319,17 +310,14 @@ func checkRefs(r Result, body string) Refs {
 
 // Facts renders the facts block (docs/design.md §5): a line for the person, the command and tests folded.
 func Facts(r Result, refs Refs) string {
-	state, verdict := "", "**실패**"
-	if r.Dirty {
-		state = " · **커밋 안 된 변경 포함 — 증거 아님**"
-	}
+	verdict := "**실패**"
 	if r.Pass {
 		verdict = "**통과**"
 	}
-	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`)%s · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
+	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`) · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
 		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s · 리뷰 %s\n"+
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n`%s` · 테스트 추가 %s · 수정 %s%s · 삭제 %s\n</details>\n%s",
-		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
+		openMark, r.Head, r.Base, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
 		len(r.NewTests.Paths), len(r.ChangedTests.Paths), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
 		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), r.Review, inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
 }
