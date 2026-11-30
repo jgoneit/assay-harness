@@ -325,6 +325,9 @@ func TestBrief(t *testing.T) {
 	if want := []string{"main.go", "fee.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
 		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
 	}
+	if refs := checkRefs(r, "See `label`a.go:3` here."); refs.Total != 0 { // a.go:3 is outside any pair
+		t.Errorf("a reference outside a paired code span was counted: %+v", refs)
+	}
 
 	// A command or a path holding a newline or the closing marker cannot end the block early.
 	odd := r
