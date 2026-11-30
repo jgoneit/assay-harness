@@ -108,15 +108,19 @@ func Export(dir, rev, dest string) error {
 		}
 		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil && f[0] == "120000" {
 			links = append(links, [2]string{string(body), p})
-		} else if e == nil {
-			e = os.WriteFile(p, body, mode)
+		} else if e == nil { // O_EXCL: a name taken twice on a case-insensitive file system is an error
+			var fh *os.File
+			if fh, e = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); e == nil {
+				_, e = fh.Write(body)
+				e = errors.Join(e, fh.Close())
+			}
 		}
 	}
 	for _, l := range links {
-		err = errors.Join(err, e)
-		if err == nil {
-			e = os.Symlink(l[0], l[1]) // fails when the name is already taken
+		if err = errors.Join(err, e); err != nil {
+			return err
 		}
+		e = os.Symlink(l[0], l[1]) // fails when the name is already taken
 	}
 	return errors.Join(err, e)
 }

@@ -308,18 +308,22 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 	}
 }
 
-// TestExportLinksLast builds a tree with a link A to an outside folder and a file a/evil.txt.
-// On a case-insensitive file system a/ is A, so writing it after making A would land outside.
-func TestExportLinksLast(t *testing.T) {
-	dir, outside, tmp := newRepo(t), t.TempDir(), t.TempDir()
-	writeFiles(t, tmp, "target", outside, "evil", "pwned\n")
-	link := gitMust(t, dir, "hash-object", "-w", filepath.Join(tmp, "target"))
-	evil := gitMust(t, dir, "hash-object", "-w", filepath.Join(tmp, "evil"))
-	gitMust(t, dir, "update-index", "--add", "--cacheinfo", "120000,"+link+",A", "--cacheinfo", "100644,"+evil+",a/evil.txt")
+// TestExportCollisions builds a tree with a link A to an outside folder, a file a/evil.txt, and
+// files B and b. On a case-insensitive file system a/ is A and b is B: Export must neither write
+// through A nor let b overwrite B. On a case-sensitive one it exports all of them.
+func TestExportCollisions(t *testing.T) {
+	dir, outside, tmp, out := newRepo(t), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "out")
+	writeFiles(t, tmp, "target", outside, "evil", "pwned\n", "one", "one\n", "two", "two\n")
+	id := func(name string) string { return gitMust(t, dir, "hash-object", "-w", filepath.Join(tmp, name)) }
+	gitMust(t, dir, "update-index", "--add", "--cacheinfo", "120000,"+id("target")+",A", "--cacheinfo", "100644,"+id("evil")+",a/evil.txt",
+		"--cacheinfo", "100644,"+id("one")+",B", "--cacheinfo", "100644,"+id("two")+",b")
 	gitMust(t, dir, "commit", "-qm", "collide")
-	_ = Export(dir, "HEAD", filepath.Join(t.TempDir(), "out")) // refused on a case-insensitive file system
-	if left, err := os.ReadDir(outside); err != nil || len(left) != 0 {
-		t.Fatalf("Export wrote outside dest: %v (%v)", left, err)
+	err := Export(dir, "HEAD", out) // refused on a case-insensitive file system
+	if left, e := os.ReadDir(outside); e != nil || len(left) != 0 {
+		t.Fatalf("Export wrote outside dest: %v (%v)", left, e)
+	}
+	if b, e := os.ReadFile(filepath.Join(out, "B")); (e == nil || err == nil) && string(b) != "one\n" {
+		t.Fatalf("B = %q (%v, export %v): a colliding name overwrote it", b, e, err)
 	}
 }
 
