@@ -61,6 +61,7 @@ type Result struct {
 	NewTests               Counts
 	ChangedTests           Counts // test files that existed at base and were modified or renamed
 	DeletedTests           Counts // test files that existed at base and are gone
+	Review                 string // the review report for this tree: 최신, 낡음 or 없음 (§5-9)
 }
 
 // Run verifies once. The code is one of the Exit constants; err explains every code except
@@ -91,6 +92,7 @@ func Run(o Options) (Result, int, error) {
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
 		return r, ExitChanged, err
 	}
+	r.Review = ReviewState(r.Root, r.Tree)
 	before, err := gitx.Status(r.Root, Private)
 	if err != nil {
 		return r, ExitChanged, err
@@ -326,11 +328,23 @@ func Facts(r Result, refs Refs) string {
 		verdict = "**통과**"
 	}
 	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`)%s · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
-		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s\n"+
+		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s · 리뷰 %s\n"+
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n`%s` · 테스트 추가 %s · 수정 %s%s · 삭제 %s\n</details>\n%s",
 		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
 		len(r.NewTests.Paths), len(r.ChangedTests.Paths), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
-		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
+		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), r.Review, inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
+}
+
+// ReviewState is §5-9: 최신 when tree's report table has an ok row (answers are not read), 낡음 when only others exist.
+func ReviewState(root, tree string) string {
+	dir := filepath.Join(root, Private, "reviews")
+	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
+	if table, _, _ := strings.Cut(string(b), "\n\n## "); err == nil && strings.Contains(table, " | ok |") {
+		return "최신"
+	} else if others, _ := filepath.Glob(filepath.Join(dir, "*.md")); len(others) > 0 {
+		return "낡음"
+	}
+	return "없음"
 }
 
 // String is how many files and how many lines they gained and lost: "2 +10/-3".

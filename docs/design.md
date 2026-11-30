@@ -101,14 +101,14 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
 7. **브리프 갱신** (PASS·FAIL일 때만): `--brief`(기본 `.assay-harness/brief.md`, 상대경로는 저장소 최상위 기준)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
 8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지. 참조의 경로에는 공백이 없다(`` `ratio 3:2` `` 같은 글을 참조로 세지 않으려는 것; 공백이 든 경로의 줄 참조는 확인하지 않는다). 코드 구간은 본문을 백틱으로 나눴을 때 짝지어진 백틱 사이의 글이다(닫히지 않은 백틱 뒤는 아니다). 참조는 통째로 `path:line`·`path:a-b`인 코드 구간이고, 이름을 댄다는 것은 코드 구간이 경로 그대로이거나 `path:`로 시작한다는 뜻이다. 더 긴 경로의 일부나 코드 구간 밖 글은 치지 않는다.
-9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
+9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`의 상태 표에 `ok`인 리뷰어가 1명 이상이면 `fresh`(사실 줄에는 `리뷰 최신`), 그 밖에 리포트가 있으면 `stale`(`리뷰 낡음`), 없으면 `none`(`리뷰 없음`). 리뷰어의 답 본문은 읽지 않으므로, 답에 적힌 표 줄이 상태를 속이지 못한다. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
 10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
 
 **헤더** (브리프 맨 위, 사람이 읽는 한 줄 + 접은 근거):
 
 ```markdown
 <!-- assay-harness:facts -->
-**자동 확인** `a1b2c3d` (변경 전 `9f8e7d6`) · 검증 **통과** 1.8초 · 테스트 외 3파일 +85/-12 · 테스트 추가 1 · 수정 1 · 삭제 0 · 가리킨 줄 6/6 있음 · 브리프에 없는 변경 파일 1 (`src/order/fee.go`)
+**자동 확인** `a1b2c3d` (변경 전 `9f8e7d6`) · 검증 **통과** 1.8초 · 테스트 외 3파일 +85/-12 · 테스트 추가 1 · 수정 1 · 삭제 0 · 가리킨 줄 6/6 있음 · 브리프에 없는 변경 파일 1 (`src/order/fee.go`) · 리뷰 없음
 <details><summary>검증 명령과 테스트 파일</summary>
 
 `go test ./...` · 테스트 추가 1 +24/-0 · 수정 1 +2/-7 (`order_test.go`) · 삭제 0 +0/-0
@@ -119,7 +119,7 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
 - 한 줄에는 판단에 쓰는 수만 둔다. 이름은 삭제한 테스트와 브리프에 없는 변경 파일만 단다. 둘 다 사람이 바로 따져야 하는 것이다.
 - 검증 명령과 테스트별 줄 수, 수정한 테스트 이름은 접는다. 검증 명령에 테스트 제외가 있으면, 브리프 본문의 "실제로 돌린 것"이 굵게 밝힌다(§6).
 - 커밋 안 된 변경으로 돌렸으면 `(변경 전 …)` 뒤에 `**커밋 안 된 변경 포함 — 증거 아님**`을 단다. 실패는 `검증 **실패**`.
-- 리뷰 신선도 칸(§5-9)은 Phase 2부터 한 줄 끝에 붙는다.
+- 한 줄 끝은 리뷰 신선도(§5-9)다.
 
 **`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 
@@ -158,7 +158,7 @@ Track · [AUTO] 판단 · 시나리오와 테스트 이름 · 보지 않은 것
 assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 ```
 
-1. **리뷰어**: `--reviewer`(반복 가능) → `.assay-harness.json`의 `reviewers` → 없으면 exit 2. `claude`, `codex`, `agy` 셋만.
+1. **리뷰어**: `--reviewer`(반복 가능) → `.assay-harness.json`의 `reviewers` → 없으면 exit 2. `claude`, `codex`, `agy` 셋만, 같은 이름 두 번은 exit 2. 이름이 곧 실행 파일이므로, 저장소에 커밋된 설정이 다른 프로그램(예: `sh`)에 패킷을 넘기지 못하게 하는 검사이기도 하다.
 2. **패킷** (모두에게 같은 바이트): 리뷰 지시(영어 ~25줄) → 저장소 `REVIEW.md`(있으면) → `.assay-harness/brief.md`(있으면) → `--context` 파일(호스트가 쓴 10~30줄: 결정표, diff 밖 소비자, 공격 관점, 이미 정리된 판단) → 바뀐 파일 목록 → 테스트 diff → 그 밖의 diff. 잠금 파일(`go.sum`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`)은 본문 대신 `+N/-M omitted` 1줄. diff는 `--no-ext-diff --no-textconv`로 만들어, 저장소 속성이 외부 프로그램을 실행하지 못하게 한다.
 3. **상한**: 256KiB 고정. 넘으면 모델을 부르지 않고 exit 2와 큰 파일 상위 5개. 변경을 나눠 다시 리뷰한다. `--max-bytes`(최대 900,000)는 Phase 2 구현에서 줄 예산 때문에 뺐다: 256KiB를 넘는 diff는 사람도 리뷰하지 않는다는 근거와도 맞다.
 4. **리뷰 지시의 계약**: 지적마다 ① 깨지는 규칙·불변식 ② 재현 가능한 실패 시나리오 ③ `path:line`. 스타일·추측·테스트 헬퍼 과잉 방어 금지. 브리프가 diff와 어긋나면(숨은 `[AUTO]`, 빠진 Mock 경계) 지적한다. 없으면 `NO_FINDINGS`.
@@ -168,7 +168,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
    - claude: `claude -p --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --disable-slash-commands [--model m]`, 패킷은 stdin
    - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지. `--ignore-user-config` 때문에 사용자 설정 모델이 아니라 codex 기본 모델로 돈다(Day 1: `gpt-6.2-sol`)
    - agy: `agy -p "<짧은 안내: PACKET.md를 읽고 지시대로 답하라>" --sandbox --disable-slash-commands --print-timeout 600s [--model m]`, 패킷은 `src/.assay-harness/PACKET.md`(chmod 전에 씀. 저장소에 원래 있는 `PACKET.md`와 겹치지 않게 비공개 폴더에 둔다. HEAD에 그 경로가 이미 있으면 리뷰하지 않는다). Linux 단일 인자 상한(128KiB) 때문에 argv로 넘기지 않는다. `--mode plan`은 `--disable-slash-commands`와 함께면 효과가 없다고 agy가 경고해 뺐다
-8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과(프로세스 그룹째 종료) → 그 리뷰어만 `unavailable: <stderr 마지막 줄>`. 재시도·대체·429 분류 없음.
+8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과(프로세스 그룹째 종료) → 그 리뷰어만 `unavailable: <사유>`. 사유는 stderr 마지막 줄, 없으면 `exit N`, 실행 파일이 없으면 시작 오류, 시간 초과면 `timed out after 10m0s`. 답이 비어도 `unavailable`. 재시도·대체·429 분류 없음.
 9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
 10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` ref 없음 · `4` 전원 실패, 또는 원본이 바뀜.
 

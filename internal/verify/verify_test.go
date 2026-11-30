@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -254,14 +255,33 @@ func TestIsTest(t *testing.T) {
 	}
 }
 
+func TestReviewState(t *testing.T) {
+	root, tree := t.TempDir(), strings.Repeat("c", 40)
+	dir := filepath.Join(root, Private, "reviews")
+	report := func(name, table, body string) {
+		head := "HEAD `h`\nbase `b`\npacket 1 bytes\n\n| reviewer | status |\n| --- | --- |\n"
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, name), []byte(head+table+"\n## claude\n\n"+body), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps := []func(){func() {}, func() { report("dddddddddddd.md", "| codex | ok |\n", "x\n") },
+		func() { report("cccccccccccc.md", "| claude | unavailable: x |\n", "| claude | ok |\n") },
+		func() { report("cccccccccccc.md", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") }}
+	for i, want := range []string{"없음", "낡음", "낡음", "최신"} { // a reviewer's answer cannot claim a status
+		if steps[i](); ReviewState(root, tree) != want {
+			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree), want)
+		}
+	}
+}
+
 func TestFacts(t *testing.T) {
 	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond,
 		Command: []string{"go", "test", "./..."}, Other: Counts{Paths: []string{"a.go", "b.go"}, Added: 85, Deleted: 12},
-		ChangedTests: Counts{Paths: []string{"order_test.go"}, Added: 2, Deleted: 7}}
+		ChangedTests: Counts{Paths: []string{"order_test.go"}, Added: 2, Deleted: 7}, Review: "없음"}
 	refs := Refs{Total: 6, OK: 5, Unmentioned: []string{"b.go"}}
 	want := "<!-- assay-harness:facts -->\n" +
 		"**자동 확인** `aaaaaaa` (변경 전 `bbbbbbb`) · 검증 **통과** 1.8초 · 테스트 외 2파일 +85/-12 · " +
-		"테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`)\n" +
+		"테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`) · 리뷰 없음\n" +
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n" +
 		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 1 +2/-7 (`order_test.go`) · 삭제 0 +0/-0\n" +
 		"</details>\n" +
@@ -272,7 +292,7 @@ func TestFacts(t *testing.T) {
 	r.Pass, r.Dirty = false, true
 	r.DeletedTests = Counts{Paths: []string{"old_test.go"}, Deleted: 9}
 	if got := Facts(r, Refs{}); !strings.Contains(got, "(변경 전 `bbbbbbb`) · **커밋 안 된 변경 포함 — 증거 아님** · 검증 **실패** ") ||
-		!strings.Contains(got, "· 삭제 1 (`old_test.go`) · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 0\n") ||
+		!strings.Contains(got, "· 삭제 1 (`old_test.go`) · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 0 · 리뷰 없음\n") ||
 		!strings.Contains(got, "· 삭제 1 +0/-9\n") {
 		t.Errorf("Facts =\n%s", got)
 	}

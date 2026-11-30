@@ -27,7 +27,7 @@ In a brownfield area, also search for every consumer of what you change and comp
    - 4: the command changed the repository, or git could not run.
 3. Read the facts line at the top of `.assay-harness/brief.md`. It counts the `path:line` and `path:a-b` references that exist at HEAD (가리킨 줄): fix the rest. It lists changed non-test files the brief never names (브리프에 없는 변경 파일): name each one in backticks, as `path` or `path:line`, in the fold if not above it.
 4. Write the brief as described below. Write every path in backticks. Rerun verify after each edit; it rewrites only the facts block.
-5. Track 2: ask the user for an independent review by another model family. Fix, reject or defer each finding, and say which in the fold.
+5. Track 2: run `assay-harness review --reviewer <name>` with a model family other than yours (`claude`, `codex` or `agy`), adding `--context <file>` with your decision table, consumers outside the diff, and what to attack. It reviews committed HEAD in a read-only snapshot and writes `.assay-harness/reviews/`. Fix, reject or defer each finding in the report, and say which in the fold. If no reviewer could answer, say so in bold under 실제로 돌린 것.
 6. After any new commit, rerun verify so the facts describe HEAD. Then open the pull request with the brief as its body: `gh pr create --body-file .assay-harness/brief.md`.
 
 ## The brief
