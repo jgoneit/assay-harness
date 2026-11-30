@@ -80,6 +80,14 @@ func TestRun(t *testing.T) {
 		{name: "signal", command: []string{"sh", "-c", "kill -TERM $$"}, wantCode: ExitFail, wantExit: -1},
 		{name: "dirty refused", setup: func(t *testing.T, d string) { write(t, d, "x.txt", "x") },
 			command: []string{"touch", "ran"}, wantCode: ExitRefused},
+		{name: "HEAD tracks the private folder", setup: func(t *testing.T, d string) {
+			write(t, d, "docs/a.md", "a")
+			if err := os.Symlink("docs", filepath.Join(d, Private)); err != nil {
+				t.Fatal(err)
+			}
+			git(t, d, "add", "-f", ".")
+			git(t, d, "commit", "-qm", "link")
+		}, command: []string{"touch", "ran"}, wantCode: ExitRefused},
 		{name: "private folder is not dirt", setup: func(t *testing.T, d string) { write(t, d, ".assay-harness/brief.md", "b") },
 			command: []string{"true"}, wantCode: ExitPass},
 		{name: "creates a file", command: []string{"touch", "new.txt"}, wantCode: ExitChanged},

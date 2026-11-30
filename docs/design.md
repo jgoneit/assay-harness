@@ -121,13 +121,13 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 - 실패는 `검증 **실패**`.
 - 한 줄 끝은 리뷰 신선도(§5-9)다.
 
-**`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
+**`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 
-**exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·설정 오류 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님) · `4` 실행이 저장소를 바꿈, 또는 git 실행 실패.
+**exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·브리프 오류, 명령을 시작할 수 없음 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님, HEAD가 `.assay-harness/`를 추적) · `4` 실행이 저장소를 바꿈, 또는 git 실행 실패.
 
 ## 6. 검수 브리프
 
-`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다: 브리프와 리뷰 리포트를 쓸 때 그 폴더에 `*` 한 줄짜리 `.gitignore`를 함께 써서, 저장소마다 ignore 설정을 하지 않아도 `git add -A`에 들어가지 않는다.
+`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다: HEAD가 `.assay-harness/`를 추적하면 `verify`는 exit 3, `review`는 exit 4로 거부하고(커밋된 링크가 쓰기를 다른 폴더로 돌릴 수 있다), 브리프와 리뷰 리포트를 쓸 때마다 그 폴더에 `*` 한 줄짜리 `.gitignore`를 다시 써서, 저장소마다 ignore 설정을 하지 않아도 `git add -A`에 들어가지 않는다.
 
 접기 위는 관문 A의 4문항([workflow §2](workflow.md#2-단계와-관문))에 하나씩 답하는 네 제목과 "정해 주세요"다. 사람은 이 부분만 1분 안에 읽는다. 근거는 지우지 않고 `<details>` 안에 접는다. 템플릿은 `internal/verify/brief.md`.
 
