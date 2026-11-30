@@ -13,7 +13,7 @@ import (
 
 const (
 	modulePath   = "github.com/jgoneit/assay-harness"
-	maxProdLines = 700 // Phase 1 limit; Phase 2 raises this to the 1,200 hard cap.
+	maxProdLines = 1200 // the hard cap from Phase 2 on (docs/design.md §0); Phase 1 held 700.
 	maxTestLines = 1500
 )
 

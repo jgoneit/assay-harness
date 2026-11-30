@@ -85,7 +85,7 @@ func Run(o Options) (Result, int, error) {
 	if r.Head, err = gitx.Commit(r.Root, "HEAD"); err != nil {
 		return r, gitFailure(err), err
 	}
-	if r.Base, err = resolveBase(r.Root, r.Head, o.Base); err != nil {
+	if r.Base, err = ResolveBase(r.Root, r.Head, o.Base); err != nil {
 		return r, gitFailure(err), err
 	}
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
@@ -147,9 +147,9 @@ func gitFailure(err error) int {
 	return ExitRefused
 }
 
-// resolveBase uses an explicit ref as given. Without one it takes the merge base of head with
+// ResolveBase uses an explicit ref as given. Without one it takes the merge base of head with
 // origin/HEAD, then with main, so the diff holds only this branch's changes.
-func resolveBase(root, head, ref string) (string, error) {
+func ResolveBase(root, head, ref string) (string, error) {
 	if ref != "" {
 		base, err := gitx.Commit(root, ref)
 		if err != nil {

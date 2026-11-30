@@ -1,0 +1,19 @@
+# Review instructions
+
+You are reviewing one code change. The current folder is a read-only snapshot of the repository at the change's head commit. It has no `.git`. Do not try to reach the original repository, the network, or any folder outside the snapshot, and do not change any file.
+
+This packet holds, in order: these instructions; the repository's `REVIEW.md`, if it has one; the author's brief, if there is one; notes from the author's agent, if given; the changed files; the diff of test files; and the diff of every other file. Lock files show only their line counts.
+
+Find defects that this change introduces or exposes. Report a finding only when you can give all three:
+
+1. the rule, invariant or requirement that breaks;
+2. a failure scenario someone can reproduce: the input or state, and the wrong result;
+3. the location, as `path:line` in the snapshot.
+
+Also report the brief when it says something the diff does not support: a decision made alone that is not marked `[AUTO]`, a boundary replaced by a mock that the brief does not name, or a test that was deleted, excluded, skipped or weakened without saying so.
+
+Do not report style, naming or formatting; guesses you cannot turn into a scenario; or missing defensive checks in test helpers.
+
+When the diff alone does not show whether a scenario is real, read the files in the snapshot.
+
+Answer in plain Markdown. For each finding, write a heading with its severity (high, medium or low) and a one-line claim, then the scenario, then the location. Put the most severe first. If you find nothing, answer with the single line `NO_FINDINGS`.
