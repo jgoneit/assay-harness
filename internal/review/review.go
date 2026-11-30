@@ -20,15 +20,13 @@ import (
 //go:embed instructions.md
 var instructions string
 
-const (
-	DefaultMaxBytes = 256 << 10
-	MaxMaxBytes     = 900_000
-	PacketPath      = ".assay-harness/PACKET.md" // inside the snapshot
-)
+// MaxBytes is the packet limit (§7-3): a larger change is split, not reviewed whole. Tests lower it.
+var MaxBytes = 256 << 10
+
+const PacketPath = ".assay-harness/PACKET.md" // inside the snapshot
 
 type Options struct {
 	Root, Base, Head, Context string // Root is repo top; Base, Head are full commit ids; Context "" for none
-	MaxBytes                  int    // 0 means DefaultMaxBytes
 }
 
 type FileSize struct {
@@ -43,22 +41,17 @@ type TooLarge struct {
 }
 
 func (e *TooLarge) Error() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "review packet is %d bytes (limit %d)", e.Size, e.Max)
+	s := fmt.Sprintf("review packet is %d bytes (limit %d)", e.Size, e.Max)
 	for _, f := range e.Largest {
-		fmt.Fprintf(&b, "\n  %s: %d bytes", f.Path, f.Bytes)
+		s += fmt.Sprintf("\n  %s: %d bytes", f.Path, f.Bytes)
 	}
-	return b.String()
+	return s
 }
 
 var lockFiles = map[string]bool{"go.sum": true, "package-lock.json": true, "pnpm-lock.yaml": true, "yarn.lock": true, "Cargo.lock": true, "poetry.lock": true}
 
 // Packet builds the review packet of docs/design.md §7-2.
 func Packet(o Options) ([]byte, error) {
-	maxBytes := cmp.Or(o.MaxBytes, DefaultMaxBytes)
-	if maxBytes < 0 || maxBytes > MaxMaxBytes {
-		return nil, fmt.Errorf("review: max-bytes %d out of range (1..%d)", maxBytes, MaxMaxBytes)
-	}
 	var buf bytes.Buffer
 	buf.WriteString(instructions)
 	add := func(title, body string) {
@@ -116,7 +109,7 @@ func Packet(o Options) ([]byte, error) {
 		return nil, err
 	}
 	add("Other diff", cmp.Or(d, "(none)\n"))
-	if buf.Len() <= maxBytes {
+	if buf.Len() <= MaxBytes {
 		return buf.Bytes(), nil
 	}
 	sizes := make([]FileSize, len(changes))
@@ -128,7 +121,7 @@ func Packet(o Options) ([]byte, error) {
 		sizes[i] = FileSize{c.Path, len(d)}
 	}
 	slices.SortFunc(sizes, func(a, b FileSize) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Path, b.Path)) })
-	return nil, &TooLarge{Size: buf.Len(), Max: maxBytes, Largest: sizes[:min(len(sizes), 5)]}
+	return nil, &TooLarge{Size: buf.Len(), Max: MaxBytes, Largest: sizes[:min(len(sizes), 5)]}
 }
 
 func diffSection(o Options, changes []gitx.Change) (string, error) {
@@ -176,11 +169,8 @@ func Snapshot(root, head string, packet []byte) (src string, cleanup func() erro
 		return
 	}
 	dst := filepath.Join(dir, PacketPath)
-	if fi, e := os.Lstat(filepath.Dir(dst)); (e == nil && !fi.IsDir()) || (e != nil && !errors.Is(e, fs.ErrNotExist)) {
-		return "", nil, cmp.Or(e, fmt.Errorf("review: %s parent is not a directory", PacketPath))
-	}
-	if _, e := os.Lstat(dst); !errors.Is(e, fs.ErrNotExist) {
-		return "", nil, cmp.Or(e, fmt.Errorf("review: snapshot already contains %s", PacketPath))
+	if _, e := os.Lstat(filepath.Dir(dst)); !errors.Is(e, fs.ErrNotExist) { // a committed link there could redirect the report
+		return "", nil, cmp.Or(e, fmt.Errorf("review: HEAD tracks %s/, the private folder that is never committed", verify.Private))
 	}
 	if err = os.MkdirAll(filepath.Dir(dst), 0o755); err == nil {
 		if err = os.WriteFile(dst, packet, 0o644); err == nil {

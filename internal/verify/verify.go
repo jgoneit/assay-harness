@@ -61,6 +61,7 @@ type Result struct {
 	NewTests               Counts
 	ChangedTests           Counts // test files that existed at base and were modified or renamed
 	DeletedTests           Counts // test files that existed at base and are gone
+	Review                 string // the review report for this tree: 최신, 낡음 or 없음 (§5-9)
 }
 
 // Run verifies once. The code is one of the Exit constants; err explains every code except
@@ -69,7 +70,7 @@ func Run(o Options) (Result, int, error) {
 	var r Result
 	root, err := gitx.Run(o.Dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return r, gitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
+		return r, GitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
 	}
 	r.Root = strings.TrimSpace(string(root))
 	cfg, err := config.Load(r.Root)
@@ -83,10 +84,10 @@ func Run(o Options) (Result, int, error) {
 		return r, ExitUsage, errors.New("no verification command; give one after -- or set verify in " + config.File)
 	}
 	if r.Head, err = gitx.Commit(r.Root, "HEAD"); err != nil {
-		return r, gitFailure(err), err
+		return r, GitFailure(err), err
 	}
 	if r.Base, err = ResolveBase(r.Root, r.Head, o.Base); err != nil {
-		return r, gitFailure(err), err
+		return r, GitFailure(err), err
 	}
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
 		return r, ExitChanged, err
@@ -131,16 +132,16 @@ func Run(o Options) (Result, int, error) {
 	if head != r.Head || !slices.Equal(before, after) {
 		return r, ExitChanged, errors.New("the verification command changed the repository; its result is not evidence")
 	}
-	if r.ExitCode != 0 {
+	if r.Review = ReviewState(r.Root, r.Tree); r.ExitCode != 0 { // after the command, which may write or remove a report
 		return r, ExitFail, nil
 	}
 	r.Pass = true
 	return r, ExitPass, nil
 }
 
-// gitFailure is the exit code for a git error before the run: git that could not start is
+// GitFailure is the exit code for a git error before the run: git that could not start is
 // exit 4, any other failure (no repository, unknown ref) is a refusal.
-func gitFailure(err error) int {
+func GitFailure(err error) int {
 	if e, ok := errors.AsType[*gitx.Error](err); ok && e.ExitCode == -1 {
 		return ExitChanged
 	}
@@ -270,14 +271,19 @@ func Brief(path string, r Result) (Refs, error) {
 		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
 	}
 	refs := checkRefs(r, before+after)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return refs, err
-	}
+	return refs, WriteFile(path, []byte(before+Facts(r, refs)+after))
+}
+
+// WriteFile replaces path through a temporary file and a rename, creating its folder.
+func WriteFile(path string, b []byte) error {
 	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, []byte(before+Facts(r, refs)+after), 0o644); err != nil {
-		return refs, err
+	err := os.MkdirAll(filepath.Dir(path), 0o755)
+	if err == nil {
+		if err = os.WriteFile(tmp, b, 0o644); err == nil {
+			return os.Rename(tmp, path)
+		}
 	}
-	return refs, os.Rename(tmp, path)
+	return errors.Join(err, os.Remove(tmp))
 }
 
 // checkRefs counts the references in body whose file exists at HEAD and holds the lines named.
@@ -321,11 +327,23 @@ func Facts(r Result, refs Refs) string {
 		verdict = "**통과**"
 	}
 	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`)%s · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
-		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s\n"+
+		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s · 리뷰 %s\n"+
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n`%s` · 테스트 추가 %s · 수정 %s%s · 삭제 %s\n</details>\n%s",
 		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
 		len(r.NewTests.Paths), len(r.ChangedTests.Paths), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
-		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
+		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), r.Review, inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
+}
+
+// ReviewState is §5-9: 최신 when tree's report table has an ok row (answers are not read), 낡음 when only others exist.
+func ReviewState(root, tree string) string {
+	dir := filepath.Join(root, Private, "reviews")
+	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
+	if table, _, _ := strings.Cut(string(b), "\n\n## "); err == nil && strings.Contains(table, " | ok |") {
+		return "최신"
+	} else if es, _ := os.ReadDir(dir); slices.ContainsFunc(es, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".md") }) {
+		return "낡음"
+	}
+	return "없음"
 }
 
 // String is how many files and how many lines they gained and lost: "2 +10/-3".

@@ -21,6 +21,15 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// setMax lowers or raises the packet limit for one test.
+func setMax(t *testing.T, n int) {
+	old := MaxBytes
+	MaxBytes = n
+	t.Cleanup(func() { MaxBytes = old })
+}
+
+func second[T any](_ T, err error) error { return err }
+
 func newRepo(t *testing.T) string {
 	t.Helper()
 	root, dir := t.TempDir(), t.TempDir()
@@ -118,8 +127,7 @@ func TestPacket(t *testing.T) {
 		t.Errorf("unexpected empty packet:\n%s", es)
 	}
 	for _, bad := range []Options{
-		{Root: dir, Base: base, Head: "no-such-head"}, {Root: dir, Base: base, Head: head, MaxBytes: MaxMaxBytes + 1},
-		{Root: dir, Base: base, Head: head, MaxBytes: -1}, {Root: dir, Base: base, Head: head, Context: filepath.Join(t.TempDir(), "missing")},
+		{Root: dir, Base: base, Head: "no-such-head"}, {Root: dir, Base: base, Head: head, Context: filepath.Join(t.TempDir(), "missing")},
 	} {
 		if _, err := Packet(bad); err == nil {
 			t.Errorf("Packet(%+v): expected error", bad)
@@ -135,7 +143,7 @@ func TestPacketTextconv(t *testing.T) {
 	git(t, dir, "config", "diff.evil.command", "sh -c 'touch "+marker+"'")
 	_, err := Packet(Options{Root: dir, Base: base, Head: head})
 	must(t, err)
-	if _, err := Packet(Options{Root: dir, Base: base, Head: head, MaxBytes: 1}); !errors.As(err, new(*TooLarge)) {
+	if setMax(t, 1); !errors.As(second(Packet(Options{Root: dir, Base: base, Head: head})), new(*TooLarge)) {
 		t.Fatalf("expected *TooLarge, got %v", err)
 	}
 	if _, err := os.Stat(marker); !errors.Is(err, fs.ErrNotExist) {
@@ -149,7 +157,8 @@ func TestPacketTooLarge(t *testing.T) {
 	head := commit(t, dir, "many", "c.go", strings.Repeat("c", 500)+"\n", "d.go", strings.Repeat("d", 400)+"\n",
 		"b.go", strings.Repeat("b", 300)+"\n", "a.go", strings.Repeat("a", 300)+"\n",
 		"e.go", strings.Repeat("e", 200)+"\n", "f.go", strings.Repeat("f", 100)+"\n", "go.sum", strings.Repeat("lock\n", 400))
-	_, err := Packet(Options{Root: dir, Base: base, Head: head, MaxBytes: 100})
+	setMax(t, 100)
+	_, err := Packet(Options{Root: dir, Base: base, Head: head})
 	tl, ok := errors.AsType[*TooLarge](err)
 	want := []string{"c.go", "d.go", "a.go", "b.go", "e.go"}
 	if !ok || tl.Max != 100 || tl.Size <= 100 || len(tl.Largest) != len(want) || !strings.Contains(tl.Error(), "c.go") {
@@ -168,7 +177,8 @@ func TestPacketLongPaths(t *testing.T) {
 	for i := range 300 { // about 79 KiB of pathspecs: more than one git call
 		kv = append(kv, fmt.Sprintf("%s/f%03d.go", strings.Repeat("d", 240), i), "x\n")
 	}
-	p, err := Packet(Options{Root: dir, Base: base, Head: commit(t, dir, "many", kv...), MaxBytes: MaxMaxBytes})
+	setMax(t, 900_000)
+	p, err := Packet(Options{Root: dir, Base: base, Head: commit(t, dir, "many", kv...)})
 	if n := strings.Count(string(p), "\ndiff --git "); err != nil || n != 300 {
 		t.Fatalf("diffs = %d (%v), want 300", n, err)
 	}
@@ -215,6 +225,11 @@ func TestSnapshot(t *testing.T) {
 	git(t, dir, "commit", "-qm", "submodule at the packet path")
 	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD"), []byte("pkt")); err == nil {
 		t.Fatal("Snapshot with a submodule at PacketPath: expected error")
+	}
+	linked := newRepo(t) // HEAD tracks a link in the private folder: the report would follow it into docs/
+	must(t, errors.Join(os.Mkdir(filepath.Join(linked, verify.Private), 0o755), os.Symlink("../docs", filepath.Join(linked, verify.Private, "reviews"))))
+	if _, _, err := Snapshot(linked, commit(t, linked, "committed private link", "a.go", "x\n"), nil); err == nil {
+		t.Fatal("Snapshot of a HEAD that tracks .assay-harness/reviews: expected error")
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Fatalf("a failed Snapshot left %v (%v)", left, err)
