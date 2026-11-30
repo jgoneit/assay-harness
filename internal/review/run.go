@@ -59,15 +59,15 @@ func Run(o RunOptions) (r Report, code int, err error) {
 			return r, verify.ExitUsage, fmt.Errorf("invalid or duplicate reviewer %q", name)
 		}
 	}
-	if r.Head, err = gitx.Commit(root, "HEAD"); err == nil {
+	before, err := Capture(root) // its HEAD is the one reviewed, so a checkout during the run counts as a change
+	if r.Head = before.Head; err == nil {
 		r.Base, err = verify.ResolveBase(root, r.Head, o.Base)
 	}
 	if err != nil {
 		return r, verify.GitFailure(err), err
 	}
-	before, err := Capture(root)
-	tree, terr := gitx.Tree(root, r.Head)
-	if err = cmp.Or(err, terr); err != nil {
+	tree, err := gitx.Tree(root, r.Head)
+	if err != nil {
 		return r, verify.ExitChanged, err
 	}
 	if len(before.Status) > 0 && o.Stderr != nil {
@@ -122,13 +122,15 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 	if name != "agy" {
 		cmd.Stdin = bytes.NewReader(packet)
 	}
-	cmd.Cancel = func() error {
-		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); !errors.Is(err, syscall.ESRCH) {
-			return err
-		}
-		return os.ErrProcessDone
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	err := cmd.Run()
+	if cmd.Process != nil { // also after a normal exit: a child left behind could write after the origin check
+		_ = cmd.Cancel()
 	}
-	if err := cmd.Run(); err != nil {
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() {
+		err = nil // the reviewer exited 0 while a child held its output open; that child is killed above
+	}
+	if err != nil {
 		reason := err.Error()
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() >= 0 {
 			reason = fmt.Sprintf("exit %d", ee.ExitCode())
@@ -143,7 +145,7 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 		}
 		return Outcome{Reviewer: name, Status: "unavailable: " + reason}
 	}
-	out, err := stdout.Bytes(), error(nil)
+	out := stdout.Bytes()
 	if name == "codex" {
 		out, err = os.ReadFile(codexOut)
 	}
@@ -162,11 +164,7 @@ func formatReport(r Report) []byte {
 	flat := strings.NewReplacer("|", "/", "\r\n", " ", "\n", " ", "\r", " ")
 	for _, o := range r.Outcomes {
 		fmt.Fprintf(&b, "| %s | %s |\n", o.Reviewer, flat.Replace(o.Status))
-		ans := "(unavailable)"
-		if o.Status == "ok" && strings.TrimSpace(o.Output) != "" {
-			ans = strings.TrimRight(o.Output, "\r\n")
-		}
-		fmt.Fprintf(&body, "\n## %s\n\n%s\n", o.Reviewer, ans)
+		fmt.Fprintf(&body, "\n## %s\n\n%s\n", o.Reviewer, cmp.Or(strings.TrimRight(o.Output, "\r\n"), "(unavailable)"))
 	}
 	return append(b.Bytes(), body.Bytes()...)
 }

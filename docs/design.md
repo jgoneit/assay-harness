@@ -41,7 +41,7 @@
 | post-verify 훅 | 유지 | 삭제 | 유지 | **유지, Phase 4에 출시** | 실제 소비자가 있다: 오너 환경의 Herdr 판정 칩 브리지(비공개)가 지금 `JAEKIT_POST_VERIFY_HOOK`을 읽는다(확인). 이름이 바뀌므로 훅을 출시할 때 브리지도 `ASSAY_HARNESS_POST_VERIFY_HOOK`으로 옮긴다. 두 이름을 함께 받지 않는다. Phase 1 예산에 들어가지 않아 `--json`과 함께 Phase 4(저장소 밖 관측)로 옮겼다. 그때까지 브리지는 v1 훅을 읽는다 |
 | 리뷰어 격리 | `git worktree` | 패킷만 든 임시 폴더 | `git archive` 스냅샷 + `chmod a-w` | **`git archive` 스냅샷** | worktree의 `.git` 파일은 원본 저장소를 가리켜 리뷰어가 ref·config를 바꿀 길이 남는다. 스냅샷은 원본으로 가는 경로가 없다 |
 | 리뷰 출력 | JSON 스키마 + 결정론 필터 | 평문 | 평문 | **평문 Markdown, 바이너리는 파싱하지 않음** | agy는 평문에서 품질이 좋고, 파싱이 없으면 CLI 출력 형식이 바뀌어도 깨질 것이 없다 |
-| 패킷 상한 | 900KB | 64KiB | 400KB / 900KB | **256KiB 기본, `--max-bytes` 최대 900,000** | 256KiB를 넘는 diff는 사람도 리뷰하지 않는다. 900,000은 Codex 입력 상한(1,048,576자) 아래 |
+| 패킷 상한 | 900KB | 64KiB | 400KB / 900KB | **256KiB 고정** (처음엔 `--max-bytes` 최대 900,000까지 열었으나 Phase 2 구현에서 줄 예산으로 뺐다, §7-3) | 256KiB를 넘는 diff는 사람도 리뷰하지 않는다. 큰 변경은 나눈다 |
 | 기본 리뷰어 | `codex` | 반드시 지정 | 호스트 감지 자동 선택 | **기본값·필수 리뷰어 없음. `--reviewer`나 `reviewers` 설정으로 고른다 (오너 결정)** | 호스트 감지 환경 변수는 확인되지 않은 가정. 스킬이 "다른 모델 계열을 고르라"고 지시 |
 | Windows | 폐기 | 유지 | 폐기 | **폐기 (오너 결정)** | v1 CI·릴리스 비용의 큰 몫이었고 외부 사용자가 없다 |
 | 플러그인·스킬 | 1벌, 3호스트 | 첫 릴리스엔 없음 | 1벌, 3호스트 | **1벌, Phase 1에 포함** | 브리프 형식을 에이전트에게 전달하는 유일한 경로. 다른 저장소 dogfood에 필요 |
@@ -163,14 +163,14 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 3. **상한**: 256KiB 고정. 넘으면 모델을 부르지 않고 exit 2와 큰 파일 상위 5개. 변경을 나눠 다시 리뷰한다. `--max-bytes`(최대 900,000)는 Phase 2 구현에서 줄 예산 때문에 뺐다: 256KiB를 넘는 diff는 사람도 리뷰하지 않는다는 근거와도 맞다.
 4. **리뷰 지시의 계약**: 지적마다 ① 깨지는 규칙·불변식 ② 재현 가능한 실패 시나리오 ③ `path:line`. 스타일·추측·테스트 헬퍼 과잉 방어 금지. 브리프가 diff와 어긋나면(숨은 `[AUTO]`, 빠진 Mock 경계) 지적한다. 없으면 `NO_FINDINGS`.
 5. **격리**: HEAD의 tree를 git에 저장된 바이트 그대로(`git ls-tree` + `git cat-file --batch`) 임시 폴더 `src/`에 쓰고 쓰기 권한을 모두 뺀다(심볼릭 링크는 따라가지 않는다. 링크가 스냅샷 밖 파일을 가리킬 수 있다). `git archive`는 쓰지 않는다: 저장소 속성의 `filter`가 외부 프로그램을 실행하고 `export-ignore`가 파일을 숨긴다. 심볼릭 링크는 맨 마지막에 만들고, 파일은 새로 만들기만 한다. 그래서 대소문자나 유니코드 정규화로 같은 이름이 되는 파일·링크가 있으면 스냅샷 밖에 쓰거나 덮어쓰지 않고 리뷰를 거부한다. 경계: 그렇게 같은 이름이 되는 폴더는 하나로 합쳐진다(스냅샷 안에서만). 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
-6. **원본 무변경 확인**: 실행 전후 원본의 HEAD와 §5-3 status를 비교. 다르면 출력을 버리고 exit 4. 경계: Git이 무시하는 파일의 변경, 그리고 이미 바뀌었거나 추적되지 않은 파일의 내용이 또 바뀐 것은 보지 않는다(status 줄이 같으면 같다고 본다). 1차 방어는 리뷰어 CLI의 읽기 전용 모드이고, 이 확인은 그 뒤의 그물이다.
+6. **원본 무변경 확인**: 실행 전후 원본의 HEAD와 §5-3 status를 비교. 리뷰할 HEAD는 실행 전 확인에서 읽은 것을 쓰므로, 준비 중에 브랜치를 바꿔도 변경으로 잡힌다. 다르면 출력을 버리고 exit 4. 경계: Git이 무시하는 파일의 변경, 그리고 이미 바뀌었거나 추적되지 않은 파일의 내용이 또 바뀐 것은 보지 않는다(status 줄이 같으면 같다고 본다). 1차 방어는 리뷰어 CLI의 읽기 전용 모드이고, 이 확인은 그 뒤의 그물이다.
 7. **호출 argv** (2026-11-30 Day 1 스모크로 확인: claude 2.1.332, codex 0.172.0, agy 1.5.20. 셋 다 입력 대기 없이 exit 0으로 끝났고, 심어 둔 결함을 `path:line`으로 짚었고, 스냅샷은 그대로였다):
    - claude: `claude -p --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --disable-slash-commands [--model m]`, 패킷은 stdin
    - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지. `--ignore-user-config` 때문에 사용자 설정 모델이 아니라 codex 기본 모델로 돈다(Day 1: `gpt-6.2-sol`)
    - agy: `agy -p "<짧은 안내: PACKET.md를 읽고 지시대로 답하라>" --sandbox --disable-slash-commands --print-timeout 600s [--model m]`, 패킷은 `src/.assay-harness/PACKET.md`(chmod 전에 씀. 저장소에 원래 있는 `PACKET.md`와 겹치지 않게 비공개 폴더에 둔다. HEAD에 그 경로가 이미 있으면 리뷰하지 않는다). Linux 단일 인자 상한(128KiB) 때문에 argv로 넘기지 않는다. `--mode plan`은 `--disable-slash-commands`와 함께면 효과가 없다고 agy가 경고해 뺐다
-8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과(프로세스 그룹째 종료) → 그 리뷰어만 `unavailable: <사유>`. 사유는 stderr 마지막 줄, 없으면 `exit N`, 실행 파일이 없으면 시작 오류, 시간 초과면 `timed out after 10m0s`. 답이 비어도 `unavailable`. 재시도·대체·429 분류 없음.
+8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과 → 그 리뷰어만 `unavailable: <사유>`. 사유는 stderr 마지막 줄, 없으면 `exit N`, 실행 파일이 없으면 시작 오류, 시간 초과면 `timed out after 10m0s`. 답이 비어도 `unavailable`. 재시도·대체·429 분류 없음. 리뷰어마다 프로세스 그룹을 따로 두고, 시간 초과 때도 스스로 끝났을 때도 원본 확인 전에 그룹 전체를 종료한다(남은 자식이 확인 뒤에 쓰지 못하게). 리뷰어가 0으로 끝났는데 자식이 출력을 붙잡고 있으면, 1초 뒤 그 자식을 끊고 답은 받는다. 경계: 새 세션으로 빠져나간 자손(`setsid`)은 그룹 종료에 걸리지 않는다.
 9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
-10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` ref 없음 · `4` 전원 실패, 또는 원본이 바뀜.
+10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` ref 없음 · `4` 전원 실패, 원본이 바뀜, 스냅샷을 만들 수 없음(§7-5의 이름 충돌·예약 경로 포함), 또는 git 실행 실패.
 
 ## 8. 스킬과 호스트 배포
 

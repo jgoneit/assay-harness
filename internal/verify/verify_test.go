@@ -256,7 +256,7 @@ func TestIsTest(t *testing.T) {
 }
 
 func TestReviewState(t *testing.T) {
-	root, tree := t.TempDir(), strings.Repeat("c", 40)
+	root, tree := filepath.Join(t.TempDir(), "repo[1]"), strings.Repeat("c", 40) // [1] is not a pattern
 	dir := filepath.Join(root, Private, "reviews")
 	report := func(name, table, body string) {
 		head := "HEAD `h`\nbase `b`\npacket 1 bytes\n\n| reviewer | status |\n| --- | --- |\n"
@@ -271,6 +271,15 @@ func TestReviewState(t *testing.T) {
 		if steps[i](); ReviewState(root, tree) != want {
 			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree), want)
 		}
+	}
+}
+
+func TestRunReadsReviewAfterCommand(t *testing.T) {
+	dir := newRepo(t)
+	report := filepath.Join(Private, "reviews", git(t, dir, "rev-parse", "HEAD^{tree}")[:12]+".md")
+	cmd := "mkdir -p " + filepath.Dir(report) + " && printf '| claude | ok |\\n' > " + report
+	if r, code, err := Run(Options{Dir: dir, Command: []string{"sh", "-c", cmd}}); err != nil || code != ExitPass || r.Review != "최신" {
+		t.Fatalf("Run = %q, %d, %v; want 최신 from the report the command wrote", r.Review, code, err)
 	}
 }
 

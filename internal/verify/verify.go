@@ -92,7 +92,6 @@ func Run(o Options) (Result, int, error) {
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
 		return r, ExitChanged, err
 	}
-	r.Review = ReviewState(r.Root, r.Tree)
 	before, err := gitx.Status(r.Root, Private)
 	if err != nil {
 		return r, ExitChanged, err
@@ -133,7 +132,7 @@ func Run(o Options) (Result, int, error) {
 	if head != r.Head || !slices.Equal(before, after) {
 		return r, ExitChanged, errors.New("the verification command changed the repository; its result is not evidence")
 	}
-	if r.ExitCode != 0 {
+	if r.Review = ReviewState(r.Root, r.Tree); r.ExitCode != 0 { // after the command, which may write or remove a report
 		return r, ExitFail, nil
 	}
 	r.Pass = true
@@ -341,7 +340,7 @@ func ReviewState(root, tree string) string {
 	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
 	if table, _, _ := strings.Cut(string(b), "\n\n## "); err == nil && strings.Contains(table, " | ok |") {
 		return "최신"
-	} else if others, _ := filepath.Glob(filepath.Join(dir, "*.md")); len(others) > 0 {
+	} else if others, _ := os.ReadDir(dir); len(others) > 0 {
 		return "낡음"
 	}
 	return "없음"

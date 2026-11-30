@@ -23,6 +23,20 @@ func read(path string) string { b, _ := os.ReadFile(path); return string(b) } //
 // holds only git, tar, sh and the fakes, so a real claude, codex or agy can never start. A fake
 // sees $OUT, a folder outside the repository and the snapshot; $REPO, the original repository;
 // and $CAT and $SLEEP, the real programs.
+// childGone fails unless the process whose pid a fake wrote to $OUT/child.pid is gone within 5 s.
+func childGone(t *testing.T, out, _ string) {
+	pid, err := strconv.Atoi(strings.TrimSpace(read(filepath.Join(out, "child.pid"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for start := time.Now(); syscall.Kill(pid, 0) == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 5*time.Second {
+			syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("child %d of the reviewer is still running", pid)
+		}
+	}
+}
+
 func TestReview(t *testing.T) {
 	tools := map[string]string{}
 	for _, name := range []string{"git", "tar", "sh", "cat", "sleep"} {
@@ -75,18 +89,10 @@ func TestReview(t *testing.T) {
 		{name: "timeout kills the group, all unavailable", args: all[:4], code: 4, timeout: time.Second,
 			fakes:  map[string]string{"claude": `"$SLEEP" 30 & echo $! > "$OUT/child.pid"; "$SLEEP" 30`, "codex": fails},
 			rows:   []string{"claude: unavailable: timed out after 1s", "codex: unavailable: rate limited: try later"},
-			stderr: []string{"all reviewers unavailable"}, check: func(t *testing.T, out, _ string) {
-				pid, err := strconv.Atoi(strings.TrimSpace(read(filepath.Join(out, "child.pid"))))
-				if err != nil {
-					t.Fatal(err)
-				}
-				for start := time.Now(); syscall.Kill(pid, 0) == nil; time.Sleep(10 * time.Millisecond) {
-					if time.Since(start) > 5*time.Second {
-						syscall.Kill(pid, syscall.SIGKILL)
-						t.Fatalf("child %d of the timed-out reviewer is still running", pid)
-					}
-				}
-			}},
+			stderr: []string{"all reviewers unavailable"}, check: childGone},
+		{name: "a child left by a reviewer that exits is killed, its answer kept", args: one, rows: []string{"claude: ok"},
+			fakes: map[string]string{"claude": `"$SLEEP" 30 & echo $! > "$OUT/child.pid"; echo NO_FINDINGS`}, check: childGone},
+		{name: "duplicate reviewer", args: append(one, one...), code: 2, stderr: []string{"duplicate"}},
 		{name: "over the limit", fakes: map[string]string{"claude": `: > "$OUT/started"; echo NO_FINDINGS`}, args: one, code: 2, max: 10,
 			stderr: []string{"(limit 10)", "a.go: ", "a_test.go: "}, check: func(t *testing.T, out, _ string) {
 				if _, err := os.Stat(filepath.Join(out, "started")); !errors.Is(err, fs.ErrNotExist) {
