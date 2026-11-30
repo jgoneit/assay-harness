@@ -27,6 +27,11 @@ func newRepo(t *testing.T) string {
 	} {
 		t.Setenv(k, v)
 	}
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
 	git(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "a.go", "package a\n")
 	write(t, dir, "a_test.go", "package a\n\n// one\n// two\n")
@@ -82,6 +87,12 @@ func TestRun(t *testing.T) {
 		{name: "writes the private folder", command: []string{"sh", "-c", "mkdir -p .assay-harness && touch .assay-harness/x"}, wantCode: ExitPass},
 		{name: "cannot start", command: []string{"no-such-command-for-assay-harness"}, wantCode: ExitUsage},
 		{name: "no command", wantCode: ExitUsage},
+		{name: "command from config", setup: commitConfig(`{"verify": ["sh", "-c", "exit 5"]}`), wantCode: ExitFail, wantExit: 5},
+		{name: "argv wins over config", setup: commitConfig(`{"verify": ["false"]}`), command: []string{"true"}, wantCode: ExitPass},
+		{name: "unknown config key", setup: commitConfig(`{"verfy": ["true"]}`), command: []string{"true"}, wantCode: ExitUsage},
+		{name: "broken config", setup: commitConfig(`{"verify": `), command: []string{"true"}, wantCode: ExitUsage},
+		{name: "git cannot start", setup: func(t *testing.T, d string) { t.Setenv("PATH", t.TempDir()) },
+			command: []string{"/usr/bin/true"}, wantCode: ExitChanged},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,6 +119,15 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// commitConfig commits .assay-harness.json with the given content.
+func commitConfig(content string) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		write(t, dir, ".assay-harness.json", content)
+		git(t, dir, "add", ".")
+		git(t, dir, "commit", "-qm", "config")
+	}
+}
+
 func TestBase(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -117,6 +137,23 @@ func TestBase(t *testing.T) {
 	}{
 		{name: "default is the merge base with main", setup: func(t *testing.T, d string) string { return git(t, d, "rev-parse", "main") }},
 		{name: "explicit base", base: "main", setup: func(t *testing.T, d string) string { return git(t, d, "rev-parse", "main") }},
+		{name: "explicit base ahead of HEAD is used as given", base: "main", setup: func(t *testing.T, d string) string {
+			git(t, d, "switch", "-q", "main")
+			write(t, d, "later_test.go", "package a\n")
+			git(t, d, "add", ".")
+			git(t, d, "commit", "-qm", "main moves on")
+			git(t, d, "switch", "-q", "feat")
+			return git(t, d, "rev-parse", "main")
+		}},
+		{name: "origin/HEAD without shared history falls back to main", setup: func(t *testing.T, d string) string {
+			want := git(t, d, "rev-parse", "main")
+			git(t, d, "switch", "-q", "--orphan", "other")
+			git(t, d, "commit", "-q", "--allow-empty", "-m", "unrelated")
+			git(t, d, "update-ref", "refs/remotes/origin/other", "HEAD")
+			git(t, d, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/other")
+			git(t, d, "switch", "-q", "feat")
+			return want
+		}},
 		{name: "origin/HEAD wins over main", setup: func(t *testing.T, d string) string {
 			git(t, d, "commit", "--allow-empty", "-qm", "on feat")
 			fork := git(t, d, "rev-parse", "HEAD")
@@ -157,14 +194,18 @@ func TestTally(t *testing.T) {
 	// Contents share no lines, so git pairs only the explicit git mv as a rename.
 	write(t, dir, "old_test.go", "old-1\nold-2\nold-3\n")
 	write(t, dir, "keep_test.go", "keep-1\nkeep-2\n")
+	write(t, dir, "helper.go", "help-1\n")
+	write(t, dir, "fixtures/case.json", "{}\n")
+	write(t, dir, ".assay-harness.json", `{"test_paths": ["fixtures/"]}`)
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "more tests")
 	git(t, dir, "branch", "-qf", "main")
 	write(t, dir, "a.go", "package a\n\nvar X = 1\n")
 	write(t, dir, "b_test.go", "new-1\nnew-2\n")
 	write(t, dir, "a_test.go", "package a\n\n// one\n")
-	git(t, dir, "rm", "-q", "old_test.go")
+	git(t, dir, "rm", "-q", "old_test.go", "fixtures/case.json")
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
+	git(t, dir, "mv", "helper.go", "helper_test.go")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -177,9 +218,9 @@ func TestTally(t *testing.T) {
 		got, want Counts
 	}{
 		{"Other", r.Other, Counts{Files: 1, Added: 2}},
-		{"NewTests", r.NewTests, Counts{Files: 1, Added: 2}},
-		{"ChangedTests", r.ChangedTests, Counts{Files: 2, Deleted: 1}},
-		{"DeletedTests", r.DeletedTests, Counts{Files: 1, Deleted: 3}},
+		{"NewTests", r.NewTests, Counts{Files: 2, Added: 2}},
+		{"ChangedTests", r.ChangedTests, Counts{Files: 1, Deleted: 1}},
+		{"DeletedTests", r.DeletedTests, Counts{Files: 3, Deleted: 4}},
 	}
 	for _, c := range checks {
 		if c.got != c.want {
@@ -187,7 +228,7 @@ func TestTally(t *testing.T) {
 		}
 	}
 	slices.Sort(r.TestFiles)
-	if want := []string{"a_test.go", "keep_test.go", "old_test.go"}; !slices.Equal(r.TestFiles, want) {
+	if want := []string{"a_test.go", "fixtures/case.json", "keep_test.go", "old_test.go"}; !slices.Equal(r.TestFiles, want) {
 		t.Errorf("TestFiles = %v, want %v", r.TestFiles, want)
 	}
 }
@@ -198,7 +239,7 @@ func TestIsTest(t *testing.T) {
 		"web/a.test.ts": true, "web/a.spec.jsx": true, "test/x.sh": true, "src/test/java/A.java": true,
 		"pkg/testdata/in.txt": true, "web/__tests__/a.js": true, "spec/a_spec.rb": true, "fixtures/a.json": true,
 		"a.go": false, "test.go": false, "contest.py": false, "testing/a.go": false, "lib.rs": false,
-		"latest.txt": false, "pkg/test": false, "": false,
+		"latest.txt": false, "pkg/test": false,
 	} {
 		if got := IsTest(path, []string{"fixtures/"}); got != want {
 			t.Errorf("IsTest(%q) = %v, want %v", path, got, want)
@@ -207,13 +248,14 @@ func TestIsTest(t *testing.T) {
 }
 
 func TestSummary(t *testing.T) {
-	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond}
+	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond,
+		Command: []string{"go", "test", "./..."}}
 	want := "- HEAD `aaaaaaa` · base `bbbbbbb` · clean · verify **PASS** 1.8s `go test ./...`"
-	if got := Summary(r, []string{"go", "test", "./..."}); got != want {
+	if got := Summary(r); got != want {
 		t.Errorf("Summary = %q\nwant      %q", got, want)
 	}
 	r.Pass, r.Dirty = false, true
-	if got := Summary(r, []string{"x"}); !strings.Contains(got, "dirty — not evidence · verify **FAIL**") {
+	if got := Summary(r); !strings.Contains(got, "dirty — not evidence · verify **FAIL**") {
 		t.Errorf("Summary = %q", got)
 	}
 }

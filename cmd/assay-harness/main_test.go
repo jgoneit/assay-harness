@@ -17,6 +17,7 @@ func TestRun(t *testing.T) {
 		{name: "--help", args: []string{"--help"}, wantCode: 0, outPrefix: "usage: assay-harness"},
 		{name: "no args", wantCode: 2, errPrefix: "usage: assay-harness"},
 		{name: "unknown", args: []string{"x"}, wantCode: 2, errSubstr: `unknown command "x"`},
+		{name: "verify -h is not a pass", args: []string{"verify", "-h", "--", "true"}, wantCode: 2, errSubstr: "-base"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

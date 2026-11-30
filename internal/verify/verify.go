@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jgoneit/assay-harness/internal/config"
 	"github.com/jgoneit/assay-harness/internal/gitx"
 )
 
@@ -19,9 +20,9 @@ import (
 const (
 	ExitPass    = 0 // the command exited 0 and left the repository as it was
 	ExitFail    = 1 // the command exited nonzero or was killed by a signal
-	ExitUsage   = 2 // no command, or the command could not start
+	ExitUsage   = 2 // no command, a bad .assay-harness.json, or the command could not start
 	ExitRefused = 3 // not a repository, no usable base, or a dirty work tree
-	ExitChanged = 4 // the command changed the repository, or git failed
+	ExitChanged = 4 // the command changed the repository, or git could not run
 )
 
 // Private is the top-level folder assay-harness writes to. Changes in it never make the tree dirty.
@@ -30,10 +31,9 @@ const Private = ".assay-harness"
 // Options are the inputs of one run.
 type Options struct {
 	Dir            string   // any directory inside the repository
-	Base           string   // ref to compare against; "" means origin/HEAD, then main
+	Base           string   // commit to compare against; "" means the merge base with origin/HEAD, then main
 	AllowDirty     bool     // run even with uncommitted changes; the result is then not evidence
-	Command        []string // argv, run without a shell
-	TestPaths      []string // extra path prefixes that count as tests
+	Command        []string // argv, run without a shell; empty means the config's verify
 	Stdout, Stderr io.Writer
 }
 
@@ -43,6 +43,7 @@ type Counts struct{ Files, Added, Deleted int }
 // Result is what one run observed.
 type Result struct {
 	Root, Head, Base, Tree string
+	Command                []string // the argv that ran
 	Dirty, Pass            bool
 	ExitCode               int // the command's exit code; -1 when a signal ended it
 	Duration               time.Duration
@@ -57,19 +58,26 @@ type Result struct {
 // ExitPass and ExitFail.
 func Run(o Options) (Result, int, error) {
 	var r Result
-	if len(o.Command) == 0 {
-		return r, ExitUsage, errors.New("no verification command; give one after --")
-	}
 	root, err := gitx.Run(o.Dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return r, ExitRefused, fmt.Errorf("not inside a git work tree: %w", err)
+		return r, gitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
 	}
 	r.Root = strings.TrimSpace(string(root))
+	cfg, err := config.Load(r.Root)
+	if err != nil {
+		return r, ExitUsage, err
+	}
+	if r.Command = o.Command; len(r.Command) == 0 {
+		r.Command = cfg.Verify
+	}
+	if len(r.Command) == 0 {
+		return r, ExitUsage, errors.New("no verification command; give one after -- or set verify in " + config.File)
+	}
 	if r.Head, err = gitx.Commit(r.Root, "HEAD"); err != nil {
-		return r, ExitRefused, err
+		return r, gitFailure(err), err
 	}
 	if r.Base, err = resolveBase(r.Root, r.Head, o.Base); err != nil {
-		return r, ExitRefused, err
+		return r, gitFailure(err), err
 	}
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
 		return r, ExitChanged, err
@@ -85,9 +93,9 @@ func Run(o Options) (Result, int, error) {
 	if err != nil {
 		return r, ExitChanged, err
 	}
-	r.tally(changes, o.TestPaths)
+	r.tally(changes, cfg.TestPaths)
 
-	cmd := exec.Command(o.Command[0], o.Command[1:]...)
+	cmd := exec.Command(r.Command[0], r.Command[1:]...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = r.Root, o.Stdout, o.Stderr
 	start := time.Now()
 	err = cmd.Run()
@@ -98,7 +106,7 @@ func Run(o Options) (Result, int, error) {
 	case errors.As(err, &exitErr):
 		r.ExitCode = exitErr.ExitCode()
 	default:
-		return r, ExitUsage, fmt.Errorf("cannot start %s: %w", o.Command[0], err)
+		return r, ExitUsage, fmt.Errorf("cannot start %s: %w", r.Command[0], err)
 	}
 
 	head, err := gitx.Commit(r.Root, "HEAD")
@@ -119,39 +127,59 @@ func Run(o Options) (Result, int, error) {
 	return r, ExitPass, nil
 }
 
-// resolveBase returns the merge base of head and ref, so the diff holds only this branch's
-// changes. With no ref it tries origin/HEAD, then main.
-func resolveBase(root, head, ref string) (string, error) {
-	if ref != "" {
-		if _, err := gitx.Commit(root, ref); err != nil {
-			return "", fmt.Errorf("unknown base %q: %w", ref, err)
-		}
-		return gitx.MergeBase(root, head, ref)
+// gitFailure is the exit code for a git error before the run: git that could not start is
+// exit 4, any other failure (no repository, unknown ref) is a refusal.
+func gitFailure(err error) int {
+	if e, ok := errors.AsType[*gitx.Error](err); ok && e.ExitCode == -1 {
+		return ExitChanged
 	}
-	for _, c := range []string{"origin/HEAD", "main"} {
-		if _, err := gitx.Commit(root, c); err == nil {
-			return gitx.MergeBase(root, head, c)
-		}
-	}
-	return "", errors.New("no base: neither origin/HEAD nor main exists; pass --base")
+	return ExitRefused
 }
 
+// resolveBase uses an explicit ref as given. Without one it takes the merge base of head with
+// origin/HEAD, then with main, so the diff holds only this branch's changes.
+func resolveBase(root, head, ref string) (string, error) {
+	if ref != "" {
+		base, err := gitx.Commit(root, ref)
+		if err != nil {
+			return "", fmt.Errorf("unknown base %q: %w", ref, err)
+		}
+		return base, nil
+	}
+	for _, c := range []string{"origin/HEAD", "main"} {
+		if _, err := gitx.Commit(root, c); err != nil {
+			continue
+		}
+		if base, err := gitx.MergeBase(root, head, c); err == nil {
+			return base, nil
+		}
+	}
+	return "", errors.New("no base: neither origin/HEAD nor main shares history with HEAD; pass --base")
+}
+
+// tally sorts each change by whether it was a test at base and is one at head: a test renamed to
+// a non-test name counts as deleted, a file renamed to a test name as a new test.
 func (r *Result) tally(changes []gitx.Change, extra []string) {
 	for _, c := range changes {
+		was, is, name := IsTest(c.Path, extra), IsTest(c.Path, extra), c.Path
+		switch c.Status {
+		case 'A':
+			was = false
+		case 'D':
+			is = false
+		case 'R':
+			was, name = IsTest(c.OldPath, extra), c.OldPath
+		}
 		group := &r.Other
 		switch {
-		case c.Status == 'A' && IsTest(c.Path, extra):
-			group = &r.NewTests
-		case c.Status == 'D' && IsTest(c.Path, extra):
-			group = &r.DeletedTests
-		case c.Status != 'A' && c.Status != 'D' && (IsTest(c.Path, extra) || IsTest(c.OldPath, extra)):
+		case was && is:
 			group = &r.ChangedTests
+		case was:
+			group = &r.DeletedTests
+		case is:
+			group = &r.NewTests
 		}
-		if group == &r.ChangedTests || group == &r.DeletedTests {
-			name := c.Path
-			if c.Status == 'R' {
-				name = c.OldPath // the test that existed at base
-			}
+		if was {
 			r.TestFiles = append(r.TestFiles, name)
 		}
 		group.Files++
@@ -164,9 +192,6 @@ func (r *Result) tally(changes []gitx.Change, extra []string) {
 // JavaScript or TypeScript test name, a file under a test folder, or a path under one of extra.
 // Tests written inside product files (such as Rust's #[cfg(test)]) are not detected.
 func IsTest(path string, extra []string) bool {
-	if path == "" {
-		return false
-	}
 	dirs := strings.Split(path, "/")
 	name := dirs[len(dirs)-1]
 	if strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, "_test.py") ||
@@ -189,7 +214,7 @@ func IsTest(path string, extra []string) bool {
 }
 
 // Summary is the first line of the brief's facts block.
-func Summary(r Result, command []string) string {
+func Summary(r Result) string {
 	state, verdict := "clean", "**FAIL**"
 	if r.Dirty {
 		state = "dirty — not evidence"
@@ -198,5 +223,5 @@ func Summary(r Result, command []string) string {
 		verdict = "**PASS**"
 	}
 	return fmt.Sprintf("- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`",
-		r.Head, r.Base, state, verdict, r.Duration.Seconds(), strings.Join(command, " "))
+		r.Head, r.Base, state, verdict, r.Duration.Seconds(), strings.Join(r.Command, " "))
 }
