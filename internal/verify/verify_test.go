@@ -316,6 +316,13 @@ func TestBrief(t *testing.T) {
 		t.Errorf("a second run changed the brief (err %v)", err)
 	}
 
+	// A path counts as named only as a whole token: a longer path or name that contains it does not.
+	mentions := checkRefs(Result{Other: Counts{Paths: []string{"main.go", "cmd/tool/main.go", "fee.go", "x.go"}}},
+		"See `cmd/tool/main.go`, fee.go.bak and data_x.go, then fee.go.")
+	if want := []string{"main.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
+		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
+	}
+
 	write(t, dir, Private+"/brief.md", "no block\n")
 	if _, err := Brief(path, r); err == nil || read() != "no block\n" {
 		t.Errorf("a brief without a facts block: err %v, brief %q", err, read())

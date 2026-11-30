@@ -1,4 +1,4 @@
-// Command assay-harness verifies changes and runs read-only model reviews.
+// Command assay-harness verifies a change and writes the facts of its brief.
 package main
 
 import (
@@ -15,7 +15,6 @@ const usage = `usage: assay-harness <command> [arguments]
 
 commands:
   verify   run the verification command on a clean commit and write the brief's facts
-  review   have other models review the change from a read-only snapshot
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -31,9 +30,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "verify":
 		return runVerify(args[1:], stdout, stderr)
-	case "review":
-		fmt.Fprintf(stderr, "assay-harness: %s: not implemented yet\n", args[0])
-		return 2
 	default:
 		fmt.Fprintf(stderr, "assay-harness: unknown command %q\n%s", args[0], usage)
 		return 2
@@ -64,10 +60,10 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		path = filepath.Join(r.Root, path)
 	}
 	refs, err := verify.Brief(path, r)
-	fmt.Fprintln(stdout, verify.Facts(r, refs))
-	if err != nil {
+	if err != nil { // no facts are printed: the brief checks they report did not run
 		fmt.Fprintf(stderr, "assay-harness verify: brief: %v\n", err)
 		return verify.ExitUsage
 	}
+	fmt.Fprintln(stdout, verify.Facts(r, refs))
 	return code
 }

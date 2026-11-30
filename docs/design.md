@@ -33,7 +33,7 @@
 | 쟁점 | Claude | Codex | agy | 결정 | 이유 |
 | --- | --- | --- | --- | --- | --- |
 | `review`를 언제 | Phase 2 | 실사용 3건 뒤 필요가 보일 때만 | Phase 2 | **Phase 2, 단 Phase 1 실사용 2건 관문 뒤** | 크로스모델 리뷰의 효용은 v1에서 이미 측정됐다(Spar 게이트 뒤 PR당 외부 리뷰 지적 감소). 관문은 Codex 안을 받아 `verify`를 먼저 굳히기 위함 |
-| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 700** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄. Phase 1 상한은 처음에 600이었다. 600줄 추정은 Day 2·3 리뷰에서 재현된 정확성 수정(rev 벗기기, 두 diff 대조, 설정 검증, base 규칙, 테스트 경계를 넘는 rename, 약 170줄)을 세지 않았고, Day 4가 남은 상태에서 600을 넘어 700으로 올렸다. Day 4는 `test_paths`를 지우고 `--json`·훅을 Phase 4로 옮겨 700 안에 들어갔다 |
+| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 700** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄. Phase 1 상한은 처음에 600이었다. 600줄 추정은 Day 2·3 리뷰에서 재현된 정확성 수정(rev 벗기기, 두 diff 대조, 설정 검증, base 규칙, 테스트 경계를 넘는 rename, 약 170줄)을 세지 않았고, 그 수정만으로 600을 넘어 700으로 올렸다. `test_paths`를 두지 않고 `--json`·훅을 Phase 4로 옮긴 것도 이 상한 때문이다 |
 | 헤더 전달 | 브리프 파일에 직접 씀 | stdout 복사 | 파일에 직접 씀 | **파일에 직접 씀 + stdout** | 복사 단계가 없어야 낡은 헤더가 안 남는다 |
 | 테스트 경로 분류 | 경로 규칙 + 지워진 테스트 이름 | 하지 않음 | 3분류 + glob 7종 | **2분류(`tests` / `other`) + 기존 테스트 파일 변경을 이름으로** | 초안의 핵심 가치(기존 테스트 약화 노출)는 남기되, 분류 밖은 `product`라고 주장하지 않고 `other`로 둔다. 테스트 함수 이름 추출은 언어별 규칙이 늘어나므로 뺀다 |
 | 검증 명령이 트리를 바꾸면 | — | PASS 아님 | — | **PASS 아님 (exit 4)** | 실행 뒤 HEAD·status 재확인은 몇 줄로 끝나는 결정론적 사실 |
@@ -67,13 +67,13 @@
 cmd/assay-harness/main.go                 서브커맨드 분기, 플래그              ~70
 internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~250
 internal/config/                   .assay-harness.json 읽기                      ~45
-internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조         ~335
+internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조         ~340
+internal/verify/brief.md           브리프 템플릿 (바이너리에 embed. 스킬은 복사본을 두지 않는다)
 internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
 plugin/plugin.json                 agy 매니페스트
 plugin/skills/assay-harness/SKILL.md      공용 스킬 (영어, ≤70줄)
-plugin/skills/assay-harness/brief.md      브리프 템플릿
 .claude-plugin/marketplace.json    Claude Code 마켓플레이스
 .agents/plugins/marketplace.json   Codex 로컬 카탈로그
 scripts/check.sh                   단일 검증 진입점

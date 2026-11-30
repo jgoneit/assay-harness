@@ -241,6 +241,9 @@ const (
 // refPattern finds the brief's `path:line` and `path:first-last` references.
 var refPattern = regexp.MustCompile("`([^`\\s:]+):([0-9]+)(?:-([0-9]+))?`")
 
+// wordPattern finds the path-like words of the brief; a changed file is named only as a whole one.
+var wordPattern = regexp.MustCompile(`[\w./-]+`)
+
 // Refs is how many of the brief's references point at lines that exist at HEAD, and which
 // changed files outside the tests the brief never names.
 type Refs struct {
@@ -294,8 +297,12 @@ func checkRefs(r Result, body string) Refs {
 			refs.OK++
 		}
 	}
+	named := map[string]bool{}
+	for _, w := range wordPattern.FindAllString(body, -1) {
+		named[strings.TrimRight(w, ".")] = true // a sentence may end right after a path
+	}
 	for _, p := range r.Other.Paths {
-		if !strings.Contains(body, p) {
+		if !named[p] {
 			refs.Unmentioned = append(refs.Unmentioned, p)
 		}
 	}
