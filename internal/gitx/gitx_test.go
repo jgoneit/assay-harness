@@ -1,7 +1,10 @@
 package gitx
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,7 +235,7 @@ func TestChanges(t *testing.T) {
 	must(t, err)
 	want := []Change{
 		{Status: 'A', Path: "add.txt", Added: 3},
-		{Status: 'A', Path: "bin.dat"},
+		{Status: 'A', Path: "bin.dat", Binary: true},
 		{Status: 'D', Path: "del.txt", Deleted: 2},
 		{Status: 'M', Path: "mod.txt", Added: 1, Deleted: 1},
 		{Status: 'M', Path: "mode.txt"},
@@ -305,5 +308,32 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 	want := commitFile(t, dir, "a.txt", "hello\n")
 	if got, err := Commit(dir, "HEAD"); err != nil || got != want {
 		t.Fatalf("Commit(HEAD) = (%q, %v), want %q", got, err, want)
+	}
+}
+
+func TestArchive(t *testing.T) {
+	dir := newRepo(t)
+	writeFiles(t, dir, "a.txt", "committed\n", "sub/b.txt", "nested\n")
+	head := commitAll(t, dir, "init")
+	writeFiles(t, dir, "a.txt", "edited\n", "untracked.txt", "nope\n")
+	raw, err := Archive(filepath.Join(dir, "sub"), head)
+	must(t, err)
+	got := map[string]string{}
+	for tr := tar.NewReader(bytes.NewReader(raw)); ; {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		must(t, err)
+		if b, err := io.ReadAll(tr); h.Typeflag == tar.TypeReg {
+			must(t, err)
+			got[h.Name] = string(b)
+		}
+	}
+	if got["a.txt"] != "committed\n" || got["sub/b.txt"] != "nested\n" || len(got) != 2 {
+		t.Fatalf("Archive entries = %#v, want only committed files", got)
+	}
+	if _, err := Archive(dir, "--output=/tmp/nope"); err == nil {
+		t.Fatal("Archive with flag-like rev: expected error")
 	}
 }

@@ -58,6 +58,15 @@ func MergeBase(dir, a, b string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// Archive returns the tar stream of rev's tree (git archive --format=tar rev).
+func Archive(dir, rev string) ([]byte, error) {
+	top, err := Run(dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	return Run(strings.TrimRight(string(top), "\r\n"), "archive", "--format=tar", "--end-of-options", rev)
+}
+
 func peel(dir, rev, kind string) (string, error) {
 	sha, err := revParse(dir, rev)
 	if err != nil {
@@ -120,6 +129,7 @@ type Change struct {
 	Status         byte   // 'A', 'M', 'D', 'R' or 'T'
 	Path, OldPath  string // OldPath is set for 'R'
 	Added, Deleted int    // both 0 for a binary file
+	Binary         bool
 }
 
 // Changes lists files changed from base to head, in git's order, with rename detection (-M).
@@ -135,7 +145,7 @@ func Unrenamed(dir, base, head string, paths ...string) ([]Change, error) {
 
 func changes(dir, base, head, renames string, paths ...string) ([]Change, error) {
 	diff := func(flag string) ([]string, error) {
-		args := []string{"diff", "--no-color", "--no-ext-diff", "--no-relative", "-z", renames, flag, "--end-of-options", base, head, "--"}
+		args := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-z", renames, flag, "--end-of-options", base, head, "--"}
 		for _, p := range paths {
 			args = append(args, ":(top,literal)"+p)
 		}
@@ -183,6 +193,7 @@ func parseChanges(nsToks, numToks []string) ([]Change, error) {
 			OldPath: old,
 			Added:   s.Added,
 			Deleted: s.Deleted,
+			Binary:  s.Binary,
 		})
 	}
 	if len(stats) != 0 {
@@ -201,7 +212,9 @@ func parseNumstat(toks []string) (map[string]Change, error) {
 			return nil, fmt.Errorf("gitx: bad numstat %q", tok)
 		}
 		var s Change
-		if a != "-" || d != "-" { // numstat prints "-" for both counts of a binary file
+		if a == "-" && d == "-" { // numstat prints "-" for both counts of a binary file
+			s.Binary = true
+		} else {
 			add, errA := strconv.Atoi(a)
 			del, errD := strconv.Atoi(d)
 			if errA != nil || errD != nil || add < 0 || del < 0 {
