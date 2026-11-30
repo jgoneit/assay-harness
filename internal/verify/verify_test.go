@@ -302,10 +302,10 @@ func TestBrief(t *testing.T) {
 	}
 
 	head := "intro\n"
-	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `d d.go:1`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
+	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `d d.go:1`, `ratio 3:2`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
 	write(t, dir, Private+"/brief.md", head+openMark+"\nstale\n"+closeMark+tail)
 	refs, err = Brief(path, r)
-	if want := (Refs{Total: 8, OK: 4, Unmentioned: []string{"b.go", "d d.go"}}); err != nil || refs.Total != want.Total ||
+	if want := (Refs{Total: 7, OK: 3, Unmentioned: []string{"b.go"}}); err != nil || refs.Total != want.Total ||
 		refs.OK != want.OK || !slices.Equal(refs.Unmentioned, want.Unmentioned) {
 		t.Errorf("refs = %+v (err %v), want %+v", refs, err, want)
 	}
@@ -317,22 +317,34 @@ func TestBrief(t *testing.T) {
 		t.Errorf("a second run changed the brief (err %v)", err)
 	}
 
-	// A path counts as named only as a whole token: a longer path or name that contains it does not.
-	mentions := checkRefs(Result{Other: Counts{Paths: []string{"main.go", "cmd/tool/main.go", "fee.go", "x.go"}}},
-		"See `cmd/tool/main.go`, fee.go.bak and data_x.go, then fee.go.")
-	if want := []string{"main.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
+	// A path is named only in backticks, alone or before a colon: never as part of a longer path,
+	// and never in plain text.
+	mentions := checkRefs(Result{Other: Counts{Paths: []string{"main.go", "cmd/tool/main.go", "fee.go", "x.go", "d d.go", "web/+page.svelte"}}},
+		"See `cmd/tool/main.go`, `old+main.go`, fee.go, `x.go.bak`, `d d.go` and `web/+page.svelte:3`."+
+			" Not inside a pair: `label`x.go: and `y`fee.go`z`, then an unclosed `main.go:1")
+	if want := []string{"main.go", "fee.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
 		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
 	}
 
-	// A command that prints the closing marker cannot end the block early.
+	// A command or a path holding a newline or the closing marker cannot end the block early.
 	odd := r
-	odd.Command = []string{"echo", "x\n" + closeMark + " " + closeMark}
+	odd.Command = []string{"echo", "x\n" + closeMark + " " + closeMark, "<!--\n/assay-harness:facts -->"}
+	odd.DeletedTests = Counts{Paths: []string{"y\n" + closeMark + "_test.go"}}
 	if _, err := Brief(path, odd); err != nil {
 		t.Fatal(err)
 	}
 	once := read()
 	if _, err := Brief(path, odd); err != nil || read() != once || strings.Count(once, openMark) != 1 {
 		t.Errorf("a marker in the command broke the block (err %v):\n%s", err, read())
+	}
+
+	// The block is opened by the first opening marker and closed by the first closing marker after
+	// it, on one line or several; a marker further down, as in a quoted example, is text.
+	quoted := " tail\n```\n" + closeMark + "\n```\n"
+	write(t, dir, Private+"/brief.md", "intro "+openMark+" old "+closeMark+quoted)
+	refs, err = Brief(path, r)
+	if want := "intro " + Facts(r, refs) + quoted; err != nil || read() != want {
+		t.Errorf("one-line block (err %v) =\n%s\nwant\n%s", err, read(), want)
 	}
 
 	write(t, dir, Private+"/brief.md", "no block\n")
