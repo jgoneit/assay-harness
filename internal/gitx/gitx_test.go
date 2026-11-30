@@ -1,10 +1,7 @@
 package gitx
 
 import (
-	"archive/tar"
-	"bytes"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -235,7 +232,7 @@ func TestChanges(t *testing.T) {
 	must(t, err)
 	want := []Change{
 		{Status: 'A', Path: "add.txt", Added: 3},
-		{Status: 'A', Path: "bin.dat", Binary: true},
+		{Status: 'A', Path: "bin.dat"},
 		{Status: 'D', Path: "del.txt", Deleted: 2},
 		{Status: 'M', Path: "mod.txt", Added: 1, Deleted: 1},
 		{Status: 'M', Path: "mode.txt"},
@@ -311,29 +308,33 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 	}
 }
 
-func TestArchive(t *testing.T) {
-	dir := newRepo(t)
-	writeFiles(t, dir, "a.txt", "committed\n", "sub/b.txt", "nested\n")
+func TestExport(t *testing.T) {
+	dir, marker := newRepo(t), filepath.Join(t.TempDir(), "ran")
+	gitMust(t, dir, "config", "filter.evil.smudge", "sh -c 'touch "+marker+"; tr a-z A-Z'")
+	writeFiles(t, dir, ".gitattributes", "a.txt filter=evil\nhidden.txt export-ignore\n",
+		"a.txt", "committed\n", "hidden.txt", "kept\n", "sub/run.sh", "#!/bin/sh\n")
+	must(t, os.Chmod(filepath.Join(dir, "sub/run.sh"), 0o755))
+	must(t, os.Symlink("a.txt", filepath.Join(dir, "link")))
 	head := commitAll(t, dir, "init")
 	writeFiles(t, dir, "a.txt", "edited\n", "untracked.txt", "nope\n")
-	raw, err := Archive(filepath.Join(dir, "sub"), head)
-	must(t, err)
-	got := map[string]string{}
-	for tr := tar.NewReader(bytes.NewReader(raw)); ; {
-		h, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		must(t, err)
-		if b, err := io.ReadAll(tr); h.Typeflag == tar.TypeReg {
-			must(t, err)
-			got[h.Name] = string(b)
+	dest := filepath.Join(t.TempDir(), "out")
+	must(t, Export(filepath.Join(dir, "sub"), head, dest))
+	for p, want := range map[string]string{"a.txt": "committed\n", "hidden.txt": "kept\n", "sub/run.sh": "#!/bin/sh\n"} {
+		if b, err := os.ReadFile(filepath.Join(dest, p)); err != nil || string(b) != want {
+			t.Errorf("%s = %q (%v), want %q as stored", p, b, err, want)
 		}
 	}
-	if got["a.txt"] != "committed\n" || got["sub/b.txt"] != "nested\n" || len(got) != 2 {
-		t.Fatalf("Archive entries = %#v, want only committed files", got)
+	fi, err := os.Stat(filepath.Join(dest, "sub/run.sh"))
+	if target, _ := os.Readlink(filepath.Join(dest, "link")); err != nil || fi.Mode()&0o111 == 0 || target != "a.txt" {
+		t.Errorf("mode or symlink lost: %v %v %q", fi, err, target)
 	}
-	if _, err := Archive(dir, "--output=/tmp/nope"); err == nil {
-		t.Fatal("Archive with flag-like rev: expected error")
+	if _, err := os.Stat(filepath.Join(dest, "untracked.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("an uncommitted file was exported")
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the tree's filter attribute ran a program")
+	}
+	if Export(dir, "--output=/tmp/nope", dest) == nil {
+		t.Error("Export with a flag-like rev: expected error")
 	}
 }

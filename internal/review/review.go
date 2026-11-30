@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -100,9 +99,6 @@ func Packet(o Options) ([]byte, error) {
 	var tests, other []gitx.Change
 	for _, c := range changes {
 		stat, tag := fmt.Sprintf("+%d/-%d", c.Added, c.Deleted), ""
-		if c.Binary {
-			stat = "(binary)"
-		}
 		if verify.IsTest(c.Path) {
 			tests, tag = append(tests, c), " [test]"
 		} else {
@@ -147,41 +143,36 @@ func diffSection(o Options, changes []gitx.Change) (string, error) {
 			args = append(args, ":(top,literal)"+c.Path)
 		}
 	}
-	if len(args) == base {
-		return locks.String(), nil
+	var out []byte
+	for i := base; i < len(args); i += 1000 { // a huge change must not overflow the argument list
+		d, err := gitx.Run(o.Root, append(args[:base:base], args[i:min(i+1000, len(args))]...)...)
+		if err != nil {
+			return "", err
+		}
+		out = append(out, d...)
 	}
-	out, err := gitx.Run(o.Root, args...)
-	return string(out) + locks.String(), err
+	return string(out) + locks.String(), nil
 }
 
-// Snapshot extracts head's tree into src/ of a new temporary folder, writes packet to
-// src/<PacketPath>, and makes src read-only; cleanup restores folder write bits and deletes it.
+// Snapshot writes head's tree, exactly as stored, into src/ of a new temporary folder, writes
+// packet to src/<PacketPath>, and makes src read-only; cleanup restores folder write bits and deletes it.
 func Snapshot(root, head string, packet []byte) (src string, cleanup func() error, err error) {
-	archive, err := gitx.Archive(root, head)
-	if err != nil {
-		return "", nil, err
-	}
 	tmp, err := os.MkdirTemp("", "assay-harness-review-*")
 	if err != nil {
 		return "", nil, err
 	}
-	src = filepath.Join(tmp, "src")
-	clean := func() error { return errors.Join(chmodTree(src, true), os.RemoveAll(tmp)) }
+	dir := filepath.Join(tmp, "src")
+	clean := func() error { return errors.Join(chmodTree(dir, true), os.RemoveAll(tmp)) }
 	defer func() {
 		if err != nil {
 			_ = clean()
 			src, cleanup = "", nil
 		}
 	}()
-	if err = os.Mkdir(src, 0o755); err != nil {
+	if err = gitx.Export(root, head, dir); err != nil {
 		return
 	}
-	cmd := exec.Command("tar", "-x", "-f", "-", "-C", src)
-	cmd.Stdin = bytes.NewReader(archive)
-	if out, e := cmd.CombinedOutput(); e != nil {
-		return "", nil, fmt.Errorf("tar extract: %w: %s", e, strings.TrimSpace(string(out)))
-	}
-	dst := filepath.Join(src, PacketPath)
+	dst := filepath.Join(dir, PacketPath)
 	if fi, e := os.Lstat(filepath.Dir(dst)); (e == nil && !fi.IsDir()) || (e != nil && !errors.Is(e, fs.ErrNotExist)) {
 		return "", nil, cmp.Or(e, fmt.Errorf("review: %s parent is not a directory", PacketPath))
 	}
@@ -190,10 +181,10 @@ func Snapshot(root, head string, packet []byte) (src string, cleanup func() erro
 	}
 	if err = os.MkdirAll(filepath.Dir(dst), 0o755); err == nil {
 		if err = os.WriteFile(dst, packet, 0o644); err == nil {
-			err = chmodTree(src, false)
+			err = chmodTree(dir, false)
 		}
 	}
-	return src, clean, err
+	return dir, clean, err
 }
 
 // chmodTree strips write bits (writable=false) or restores folder owner write bits, skipping symlinks.
