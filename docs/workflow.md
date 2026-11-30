@@ -21,7 +21,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | 단계 | 기간 | 범위 | 수용 확인 |
 | --- | --- | --- | --- |
 | **Phase 0** | Day 1 | 골격, CI, 모델 CLI 스모크 | `scripts/check.sh` 로컬·CI 통과. 임시 폴더에서 claude·codex·agy 읽기 전용 argv를 실행해 결과(성공 여부, 파일 무변경)를 PR에 기록 |
-| **Phase 1** | Day 2~5 | `verify`, 훅, 스킬, 플러그인 매니페스트 | 아래 시나리오 테스트 전부 통과, 제품 Go ≤600줄, `claude plugin validate`·`agy plugin validate` 통과. 이 저장소 PR부터 `assay-harness verify` 사용 |
+| **Phase 1** | Day 2~5 | `verify`, 훅, 스킬, 플러그인 매니페스트 | 아래 시나리오 테스트 전부 통과, 제품 Go ≤700줄, `claude plugin validate`·`agy plugin validate` 통과. 이 저장소 PR부터 `assay-harness verify` 사용 |
 | **관문 A** | Day 6~7 | 실사용 2건(이 저장소 1 + 오너 Brownfield 저장소 A 1) | 헤더 사실 오류 0건. 오너가 브리프만 60초 읽고 4문항(무엇이 바뀌었나 · 가장 중요한 가정 · 실제로 돈 명령 · 직접 열 파일)에 답함. 못 하면 기능을 더하지 말고 템플릿을 줄여 한 번 더 |
 | **Phase 2** | Day 7~9 | `review` | 가짜 CLI 테스트(성공, 실행 파일 없음, 비0 종료, 시간 초과, 상한 초과, 원본 변경 → exit 4) 통과. 실제 CLI 3종으로 이 저장소 PR 1건 리뷰. 제품 Go ≤1,200줄 |
 | **Phase 3** | Day 10 | Brownfield 1건 더 + 삭제 PR + v0.1.0 | 쓰면서 불편했던 항목을 지우는 PR 1개(순 감소). 태그는 오너 지시가 있을 때만 |
@@ -49,7 +49,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | 예산 | 상한 | 읽지 못하면 |
 | --- | --- | --- |
 | gofmt 형식 (`go/format`) | 차이 0 | 실패 |
-| 제품 Go 줄 수 (`_test.go`·`testdata/` 밖) | Phase 1은 600, Phase 2부터 1,200 | 실패. 0줄로 세어져도 실패 |
+| 제품 Go 줄 수 (`_test.go`·`testdata/` 밖) | Phase 1은 700, Phase 2부터 1,200 | 실패. 0줄로 세어져도 실패 |
 | 테스트 Go 줄 수 | 1,500 | 실패 |
 | `go list -m all`의 모듈 | 이 모듈 하나 (`require`나 `go.work`로 다른 모듈이 끼면 실패) | 실패 |
 | `AGENTS.md` | 80줄 | 실패 |

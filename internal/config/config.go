@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -21,21 +22,29 @@ type Config struct {
 	Reviewers []string `json:"reviewers"`  // reviewers for assay-harness review
 }
 
-// Load reads root/.assay-harness.json. A missing file is an empty Config; an unreadable file,
-// invalid JSON or an unknown key is an error.
+// Load reads root/.assay-harness.json. A missing file is an empty Config.
 func Load(root string) (Config, error) {
-	var c Config
 	b, err := os.ReadFile(filepath.Join(root, File))
 	if errors.Is(err, fs.ErrNotExist) {
-		return c, nil
+		return Config{}, nil
 	}
 	if err != nil {
-		return c, err
+		return Config{}, err
 	}
+	return Parse(b)
+}
+
+// Parse decodes one configuration object. Invalid JSON, an unknown key or anything after the
+// object is an error.
+func Parse(b []byte) (Config, error) {
+	var c Config
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
 		return c, fmt.Errorf("%s: %w", File, err)
+	}
+	if dec.Decode(new(json.RawMessage)) != io.EOF {
+		return c, fmt.Errorf("%s: data after the configuration object", File)
 	}
 	return c, nil
 }

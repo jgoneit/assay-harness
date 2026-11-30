@@ -89,11 +89,17 @@ func Run(o Options) (Result, int, error) {
 	if r.Dirty = len(before) > 0; r.Dirty && !o.AllowDirty {
 		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them or pass --allow-dirty", before[0].Path)
 	}
+	extra, code, err := testPaths(r.Root, r.Base, cfg)
+	if err != nil {
+		return r, code, err
+	}
 	changes, err := gitx.Changes(r.Root, r.Base, r.Head)
+	if err == nil {
+		err = r.tally(changes, extra)
+	}
 	if err != nil {
 		return r, ExitChanged, err
 	}
-	r.tally(changes, cfg.TestPaths)
 
 	cmd := exec.Command(r.Command[0], r.Command[1:]...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = r.Root, o.Stdout, o.Stderr
@@ -157,9 +163,28 @@ func resolveBase(root, head, ref string) (string, error) {
 	return "", errors.New("no base: neither origin/HEAD nor main shares history with HEAD; pass --base")
 }
 
-// tally sorts each change by whether it was a test at base and is one at head: a test renamed to
-// a non-test name counts as deleted, a file renamed to a test name as a new test.
-func (r *Result) tally(changes []gitx.Change, extra []string) {
+// testPaths joins test_paths from the configuration at head and the one committed at base, so a
+// change cannot hide a test by dropping its path from test_paths.
+func testPaths(root, base string, head config.Config) ([]string, int, error) {
+	listed, err := gitx.Run(root, "ls-tree", "-z", "--name-only", base, "--", config.File)
+	if err != nil || len(listed) == 0 {
+		return head.TestPaths, ExitChanged, err
+	}
+	blob, err := gitx.Run(root, "cat-file", "blob", base+":"+config.File)
+	if err != nil {
+		return nil, ExitChanged, err
+	}
+	old, err := config.Parse(blob)
+	if err != nil {
+		return nil, ExitUsage, fmt.Errorf("at base: %w", err)
+	}
+	return append(old.TestPaths, head.TestPaths...), ExitPass, nil
+}
+
+// tally sorts each change by whether it was a test at base and is one at head. A rename into or
+// out of the tests counts as git shows it without -M: the old file deleted and the new one
+// added, each in full.
+func (r *Result) tally(changes []gitx.Change, extra []string) error {
 	for _, c := range changes {
 		was, is, name := IsTest(c.Path, extra), IsTest(c.Path, extra), c.Path
 		switch c.Status {
@@ -169,6 +194,16 @@ func (r *Result) tally(changes []gitx.Change, extra []string) {
 			is = false
 		case 'R':
 			was, name = IsTest(c.OldPath, extra), c.OldPath
+		}
+		if c.Status == 'R' && was != is {
+			split, err := gitx.Unrenamed(r.Root, r.Base, r.Head, c.OldPath, c.Path)
+			if err == nil {
+				err = r.tally(split, extra)
+			}
+			if err != nil {
+				return err
+			}
+			continue
 		}
 		group := &r.Other
 		switch {
@@ -186,6 +221,7 @@ func (r *Result) tally(changes []gitx.Change, extra []string) {
 		group.Added += c.Added
 		group.Deleted += c.Deleted
 	}
+	return nil
 }
 
 // IsTest reports whether a slash-separated repository path is a test file: a Go, Python,

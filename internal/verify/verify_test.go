@@ -27,10 +27,11 @@ func newRepo(t *testing.T) string {
 	} {
 		t.Setenv(k, v)
 	}
-	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX"} {
-		t.Setenv(k, "")
-		os.Unsetenv(k)
+	for _, kv := range os.Environ() { // a Git hook exports GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS, ...
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
+			t.Setenv(k, "")
+			os.Unsetenv(k)
+		}
 	}
 	git(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "a.go", "package a\n")
@@ -91,6 +92,8 @@ func TestRun(t *testing.T) {
 		{name: "argv wins over config", setup: commitConfig(`{"verify": ["false"]}`), command: []string{"true"}, wantCode: ExitPass},
 		{name: "unknown config key", setup: commitConfig(`{"verfy": ["true"]}`), command: []string{"true"}, wantCode: ExitUsage},
 		{name: "broken config", setup: commitConfig(`{"verify": `), command: []string{"true"}, wantCode: ExitUsage},
+		{name: "config with a second object", setup: commitConfig(`{"verify": ["true"]} {"verfy": 1}`), wantCode: ExitUsage},
+		{name: "config with a trailing brace", setup: commitConfig(`{"verify": ["true"]}}`), wantCode: ExitUsage},
 		{name: "git cannot start", setup: func(t *testing.T, d string) { t.Setenv("PATH", t.TempDir()) },
 			command: []string{"/usr/bin/true"}, wantCode: ExitChanged},
 	}
@@ -206,6 +209,7 @@ func TestTally(t *testing.T) {
 	git(t, dir, "rm", "-q", "old_test.go", "fixtures/case.json")
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
 	git(t, dir, "mv", "helper.go", "helper_test.go")
+	write(t, dir, ".assay-harness.json", `{}`)
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -217,10 +221,12 @@ func TestTally(t *testing.T) {
 		name      string
 		got, want Counts
 	}{
-		{"Other", r.Other, Counts{Files: 1, Added: 2}},
-		{"NewTests", r.NewTests, Counts{Files: 2, Added: 2}},
+		// a.go +2, .assay-harness.json +1/-1, keep.txt +2 and helper.go -1 (renames across the
+		// test boundary count in full)
+		{"Other", r.Other, Counts{Files: 4, Added: 5, Deleted: 2}},
+		{"NewTests", r.NewTests, Counts{Files: 2, Added: 3}},
 		{"ChangedTests", r.ChangedTests, Counts{Files: 1, Deleted: 1}},
-		{"DeletedTests", r.DeletedTests, Counts{Files: 3, Deleted: 4}},
+		{"DeletedTests", r.DeletedTests, Counts{Files: 3, Deleted: 6}},
 	}
 	for _, c := range checks {
 		if c.got != c.want {

@@ -125,8 +125,22 @@ type Change struct {
 
 // Changes lists files changed from base to head, in git's order, with rename detection (-M).
 func Changes(dir, base, head string) ([]Change, error) {
+	return changes(dir, base, head, "-M")
+}
+
+// Unrenamed lists the changes to paths from base to head without rename detection, so a renamed
+// file shows as deleted at its old path and added at its new one.
+func Unrenamed(dir, base, head string, paths ...string) ([]Change, error) {
+	return changes(dir, base, head, "--no-renames", paths...)
+}
+
+func changes(dir, base, head, renames string, paths ...string) ([]Change, error) {
 	diff := func(flag string) ([]string, error) {
-		return runZ(dir, "diff", "--no-color", "--no-ext-diff", "--no-relative", "-z", "-M", flag, "--end-of-options", base, head, "--")
+		args := []string{"diff", "--no-color", "--no-ext-diff", "--no-relative", "-z", renames, flag, "--end-of-options", base, head, "--"}
+		for _, p := range paths {
+			args = append(args, ":(top,literal)"+p)
+		}
+		return runZ(dir, args...)
 	}
 	nsToks, err := diff("--name-status")
 	if err != nil {
