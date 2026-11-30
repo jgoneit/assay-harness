@@ -1,6 +1,6 @@
 # assay-harness 설계
 
-- 상태: 설계 확정안 (구현 전) · 기준일 2026-11-30 · 제품·저장소·실행 파일 이름 `assay-harness` (오너 결정 1, 2026-11-30). Jaekit v1을 대신하는 새 제품
+- 상태: 설계 확정안 · 기준일 2026-11-30 · 구현 진행 상태는 README에만 적는다 · 제품·저장소·실행 파일 이름 `assay-harness` (오너 결정 1, 2026-11-30). Jaekit v1을 대신하는 새 제품
 - 입력: 오너 초안 5편(`.local/inputs/v2-draft/`), Claude·Codex·agy 독립 제안 3편(`.local/proposals/`, Git 무시)
 - 작업 방식은 [workflow.md](workflow.md)
 
@@ -50,7 +50,7 @@
 ## 3. 기술 스택
 
 - **Go**: `go.mod`의 `go 1.26`(로컬 `go1.27.3`). Git·프로세스·JSON·크로스빌드가 표준 라이브러리로 끝나고 v1 경험이 그대로 쓰인다. 병목이 `git`과 모델 CLI 호출이라 Rust의 이점이 없고, Python·Node는 대상 저장소 런타임과 부딪힌다.
-- **의존성 0개**: `go.mod`에 `require`가 없다. TOML이 필요 없도록 설정은 JSON.
+- **의존성 0개**: `go list -m all`이 이 모듈 하나만 낸다(`require`도 `go.work`도 없음). TOML이 필요 없도록 설정은 JSON.
 - **Git**: 사용자의 `git` CLI를 `os/exec` argv로. 셸 문자열 금지.
 - **설정 `.assay-harness.json`** (선택, `DisallowUnknownFields`):
   ```json

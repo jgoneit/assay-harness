@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	modulePath     = "github.com/jgoneit/assay-harness"
 	maxProdLines   = 600 // Phase 1 limit; Phase 2 raises this to the 1,200 hard cap.
 	maxTestLines   = 1500
 	maxAgentsLines = 80
@@ -51,19 +52,21 @@ func TestBudget(t *testing.T) {
 			prod += countLines(content)
 		}
 	}
-	read := func(path string) []byte {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+	mods, err := exec.Command("go", "list", "-m", "all").Output()
+	if err != nil {
+		if ee, ok := errors.AsType[*exec.ExitError](err); ok && len(ee.Stderr) > 0 {
+			t.Fatalf("go list -m all: %v: %s", err, bytes.TrimSpace(ee.Stderr))
 		}
-		return b
+		t.Fatalf("go list -m all: %v", err)
 	}
-	for line := range strings.SplitSeq(string(read("go.mod")), "\n") {
-		if s := strings.TrimSpace(line); strings.HasPrefix(s, "require") {
-			t.Errorf("go.mod has forbidden dependency: %s", s)
-		}
+	if got := strings.TrimSpace(string(mods)); got != modulePath {
+		t.Errorf("go list -m all = %q, want %q", got, modulePath)
 	}
-	agents := countLines(read("AGENTS.md"))
+	b, err := os.ReadFile("AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := countLines(b)
 	t.Logf("prod=%d/%d test=%d/%d AGENTS.md=%d/%d", prod, maxProdLines, test, maxTestLines, agents, maxAgentsLines)
 	if prod == 0 || prod > maxProdLines {
 		t.Errorf("prod Go lines = %d, want 1..%d", prod, maxProdLines)

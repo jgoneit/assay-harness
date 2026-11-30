@@ -51,7 +51,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | gofmt 형식 (`go/format`) | 차이 0 | 실패 |
 | 제품 Go 줄 수 (`_test.go`·`testdata/` 밖) | Phase 1은 600, Phase 2부터 1,200 | 실패. 0줄로 세어져도 실패 |
 | 테스트 Go 줄 수 | 1,500 | 실패 |
-| `go.mod`의 `require` | 0개 | 실패 |
+| `go list -m all`의 모듈 | 이 모듈 하나 (`require`·`go.work` 없음) | 실패 |
 | `AGENTS.md` | 80줄 | 실패 |
 | `SKILL.md` (Day 5에 추가) | 70줄 | 실패 |
 
@@ -86,7 +86,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | 4 | 첫 Brownfield 대상 | **결정됨: Track 1 오너 Brownfield 저장소 A, Track 2 DB 경계가 있는 오너 Brownfield 저장소 B** (실제 이름은 Git이 무시하는 개인 폴더에만 기록) | — |
 | 5 | 리뷰어 | **결정됨: 제품에는 기본값·필수 리뷰어 없음**, `--reviewer`나 `reviewers` 설정으로 고른다. **이 저장소를 만드는 동안에는 claude·codex·agy 셋 다** 쓴다 | — |
 
-다섯 가지 모두 정해졌다. 다음 오너 결정은 v0.1.0 태그와 공개 여부다.
+다섯 가지 모두 정해졌다. 다음 오너 결정은 v0.1.0 태그다.
 
 ## 7. 로컬 기록
 
