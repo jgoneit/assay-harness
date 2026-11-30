@@ -23,7 +23,7 @@ In a brownfield area, also search for every consumer of what you change and comp
 2. Run `assay-harness verify -- <the project's check command>`. Exit 0 is the only pass. The other codes:
    - 1: the command failed;
    - 2: usage or brief error, or the command could not start;
-   - 3: refused (uncommitted changes, no base, not a repository, or a committed `.assay-harness/`);
+   - 3: refused (uncommitted changes, no base, not a repository, or `.assay-harness` that is not a real folder);
    - 4: the command changed the repository, or git could not run.
 3. Read the facts line at the top of `.assay-harness/brief.md`. It counts the `path:line` and `path:a-b` references that exist at HEAD (가리킨 줄): fix the rest. It lists changed non-test files the brief never names (브리프에 없는 변경 파일): name each one in backticks, as `path` or `path:line`, in the fold if not above it.
 4. Write the brief as described below. Write every path in backticks. Rerun verify after each edit; it rewrites only the facts block.
