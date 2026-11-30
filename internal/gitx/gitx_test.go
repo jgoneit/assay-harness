@@ -1,0 +1,254 @@
+package gitx
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newRepo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	cfg, dir := filepath.Join(root, "gitconfig"), filepath.Join(root, "repo")
+	must(t, os.WriteFile(cfg, nil, 0o600))
+	must(t, os.MkdirAll(dir, 0o755))
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": cfg, "GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+		"GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+		"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+	} {
+		t.Setenv(k, v)
+	}
+	gitMust(t, dir, "init", "-q", "-b", "main")
+	return dir
+}
+
+func gitMust(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func writeFiles(t *testing.T, dir string, kv ...string) {
+	t.Helper()
+	for i := 0; i < len(kv); i += 2 {
+		p := filepath.Join(dir, kv[i])
+		must(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		must(t, os.WriteFile(p, []byte(kv[i+1]), 0o644))
+	}
+}
+
+func commitAll(t *testing.T, dir, msg string) string {
+	t.Helper()
+	gitMust(t, dir, "add", "-A")
+	gitMust(t, dir, "commit", "-q", "-m", msg)
+	return gitMust(t, dir, "rev-parse", "HEAD")
+}
+
+func commitFile(t *testing.T, dir, rel, content string) string {
+	t.Helper()
+	writeFiles(t, dir, rel, content)
+	return commitAll(t, dir, rel)
+}
+
+func isHex40(s string) bool { return len(s) == 40 && strings.Trim(s, "0123456789abcdef") == "" }
+
+func TestCommitAndTree(t *testing.T) {
+	empty, dir := newRepo(t), newRepo(t)
+	wantCommit := commitFile(t, dir, "a.txt", "hello\n")
+
+	commit, err := Commit(dir, "HEAD")
+	if err != nil || !isHex40(commit) || commit != wantCommit {
+		t.Fatalf("Commit(HEAD) = (%q, %v), want 40-hex %q", commit, err, wantCommit)
+	}
+	tree, err := Tree(dir, "HEAD")
+	if err != nil || !isHex40(tree) || tree == commit {
+		t.Fatalf("Tree(HEAD) = (%q, %v), want distinct 40-hex from %q", tree, err, commit)
+	}
+	for _, tc := range []struct {
+		name, dir, rev string
+		wantGitErr     bool
+	}{
+		{"unknown rev", dir, "no-such-rev", true},
+		{"empty repo HEAD", empty, "HEAD", true},
+		{"leading dash", dir, "--all", true},
+		{"negated rev", dir, "^HEAD", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, fn := range []func(string, string) (string, error){Commit, Tree} {
+				_, err := fn(tc.dir, tc.rev)
+				if ge, ok := errors.AsType[*Error](err); err == nil || (tc.wantGitErr && (!ok || ge.ExitCode == 0 || ge.Stderr == "")) {
+					t.Fatalf("err = %T (%v), want error (gitErr=%v)", err, err, tc.wantGitErr)
+				}
+			}
+		})
+	}
+}
+
+func TestMergeBase(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		setup   func(t *testing.T, dir string) (a, b, want string)
+		wantErr bool
+	}{
+		{"forked branches", func(t *testing.T, dir string) (string, string, string) {
+			fork := commitFile(t, dir, "f.txt", "base\n")
+			gitMust(t, dir, "checkout", "-q", "-b", "side")
+			commitFile(t, dir, "side.txt", "side\n")
+			gitMust(t, dir, "checkout", "-q", "main")
+			commitFile(t, dir, "main.txt", "main\n")
+			return "main", "side", fork
+		}, false},
+		{"unrelated histories", func(t *testing.T, dir string) (string, string, string) {
+			commitFile(t, dir, "a.txt", "a\n")
+			gitMust(t, dir, "checkout", "-q", "--orphan", "other")
+			gitMust(t, dir, "rm", "-rf", "-q", ".")
+			commitFile(t, dir, "b.txt", "b\n")
+			return "main", "other", ""
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := newRepo(t)
+			a, b, want := tc.setup(t, dir)
+			got, err := MergeBase(dir, a, b)
+			if tc.wantErr != (err != nil) || (!tc.wantErr && got != want) {
+				t.Fatalf("MergeBase(%q, %q) = (%q, %v), want (%q, err=%v)", a, b, got, err, want, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		setup   func(t *testing.T, dir string)
+		sub     string
+		exclude []string
+		want    []Entry
+	}{
+		{"clean", nil, "", nil, nil},
+		{"modified tracked", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "changed\n") }, "", nil, []Entry{{" M", "a.txt", ""}}},
+		{"staged mod", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "staged\n"); gitMust(t, d, "add", "a.txt") }, "", nil, []Entry{{"M ", "a.txt", ""}}},
+		{"untracked", func(t *testing.T, d string) { writeFiles(t, d, "new.txt", "x\n") }, "", nil, []Entry{{"??", "new.txt", ""}}},
+		{"excluded dir", func(t *testing.T, d string) { writeFiles(t, d, ".assay-harness/brief.md", "b\n") }, "", []string{".assay-harness"}, nil},
+		{"excluded dir without exclude", func(t *testing.T, d string) { writeFiles(t, d, ".assay-harness/brief.md", "b\n") }, "", nil, []Entry{{"??", ".assay-harness/brief.md", ""}}},
+		{"ignored file", func(t *testing.T, d string) { writeFiles(t, d, "skip.log", "log\n") }, "", nil, nil},
+		{"path with space", func(t *testing.T, d string) { writeFiles(t, d, "a b.txt", "s\n") }, "", nil, []Entry{{"??", "a b.txt", ""}}},
+		{"staged rename", func(t *testing.T, d string) { gitMust(t, d, "mv", "old.txt", "new.txt") }, "", nil, []Entry{{"R ", "new.txt", "old.txt"}}},
+		{"subdir top-level exclude", func(t *testing.T, d string) { writeFiles(t, d, ".assay-harness/brief.md", "b\n", "root.txt", "r\n") }, "sub", []string{".assay-harness"}, []Entry{{"??", "root.txt", ""}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := newRepo(t)
+			writeFiles(t, dir, ".gitignore", "*.log\n", "a.txt", "a\n", "old.txt", "old\n", "sub/keep.txt", "k\n")
+			commitAll(t, dir, "base")
+			if tc.setup != nil {
+				tc.setup(t, dir)
+			}
+			got, err := Status(filepath.Join(dir, tc.sub), tc.exclude...)
+			must(t, err)
+			if !slices.Equal(got, tc.want) || (tc.want == nil && got != nil) {
+				t.Fatalf("Status = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+	if _, err := Status(newRepo(t), ""); err == nil {
+		t.Fatal("Status with empty exclude: expected error")
+	}
+}
+
+func TestChanges(t *testing.T) {
+	dir := newRepo(t)
+	writeFiles(t, dir,
+		"del.txt", "gone1\ngone2\n", "mod.txt", "line1\nline2\nline3\n", "mode.txt", "script\n",
+		"ren_edit.txt", "a\nb\nc\nd\ne\n", "ren_same.txt", "same1\nsame2\nsame3\n",
+		"type.txt", "regular\n", "with space.txt", "s1\n", "with\ttab.txt", "t1\n",
+	)
+	base := commitAll(t, dir, "base")
+
+	gitMust(t, dir, "rm", "-q", "del.txt")
+	must(t, os.Chmod(filepath.Join(dir, "mode.txt"), 0o755))
+	gitMust(t, dir, "mv", "ren_edit.txt", "ren_edit_new.txt")
+	gitMust(t, dir, "mv", "ren_same.txt", "ren_same_new.txt")
+	must(t, os.Remove(filepath.Join(dir, "type.txt")))
+	must(t, os.Symlink("mod.txt", filepath.Join(dir, "type.txt")))
+	writeFiles(t, dir,
+		"add.txt", "1\n2\n3\n", "bin.dat", "\x00\x01\x02\x03", "mod.txt", "line1\nLINE2\nline3\n",
+		"ren_edit_new.txt", "a\nb\nc\nd\nE\n", "with space.txt", "s1\ns2\n", "with\ttab.txt", "t1\nt2\n",
+	)
+	head := commitAll(t, dir, "head")
+
+	got, err := Changes(dir, base, head)
+	must(t, err)
+	want := []Change{
+		{Status: 'A', Path: "add.txt", Added: 3},
+		{Status: 'A', Path: "bin.dat", Binary: true},
+		{Status: 'D', Path: "del.txt", Deleted: 2},
+		{Status: 'M', Path: "mod.txt", Added: 1, Deleted: 1},
+		{Status: 'M', Path: "mode.txt"},
+		{Status: 'R', Path: "ren_edit_new.txt", OldPath: "ren_edit.txt", Added: 1, Deleted: 1},
+		{Status: 'R', Path: "ren_same_new.txt", OldPath: "ren_same.txt"},
+		{Status: 'T', Path: "type.txt", Added: 1, Deleted: 1},
+		{Status: 'M', Path: "with\ttab.txt", Added: 1},
+		{Status: 'M', Path: "with space.txt", Added: 1},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Changes mismatch:\ngot:  %#v\nwant: %#v", got, want)
+	}
+	if same, err := Changes(dir, head, head); err != nil || same != nil {
+		t.Fatalf("Changes(head, head) = (%#v, %v), want (nil, nil)", same, err)
+	}
+}
+
+func TestRunError(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir string
+		wantCode  int
+	}{
+		{"not a repo", t.TempDir(), 128},
+		{"missing dir", filepath.Join(t.TempDir(), "nope"), -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Run(tc.dir, "status")
+			ge, ok := errors.AsType[*Error](err)
+			if !ok || ge.ExitCode != tc.wantCode || ge.Stderr == "" || !strings.HasPrefix(ge.Error(), "git status: exit ") {
+				t.Fatalf("err = %T (%#v), want *Error exit %d", err, err, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestParseChangesErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ns, num []string
+	}{
+		{"missing in numstat", []string{"A", "a.txt"}, nil},
+		{"extra in numstat", nil, []string{"1\t0\ta.txt"}},
+		{"bad count", []string{"M", "a.txt"}, []string{"x\t0\ta.txt"}},
+		{"half binary", []string{"M", "a.txt"}, []string{"-\t1\ta.txt"}},
+		{"rename old mismatch", []string{"R100", "a", "b"}, []string{"0\t0\t", "c", "b"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := parseChanges(tc.ns, tc.num); err == nil {
+				t.Fatalf("parseChanges = %#v, want error", got)
+			}
+		})
+	}
+}
