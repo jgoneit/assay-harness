@@ -101,7 +101,8 @@ func write(t *testing.T, path, content string) {
 }
 
 // TestVerifyBrief runs verify from a subfolder of an isolated repository: a brief whose facts
-// block cannot be written is exit 2 with no facts printed, and a written brief is ignored by Git.
+// block cannot be written is exit 2 with no facts printed, and a missing brief is created at the
+// repository top.
 func TestVerifyBrief(t *testing.T) {
 	repo := newRepo(t)
 	write(t, filepath.Join(repo, ".assay-harness", "brief.md"), "no block\n")
@@ -117,7 +118,7 @@ func TestVerifyBrief(t *testing.T) {
 	if code := run([]string{"verify", "--", "true"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "<!-- assay-harness:facts -->") {
 		t.Errorf("new brief: code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
-	if s := strings.TrimSpace(git(t, "-C", repo, "status", "--porcelain", "--untracked-files=all")); s != "" {
-		t.Errorf("the brief is not ignored: git status %q", s)
+	if _, err := os.Stat(filepath.Join(repo, ".assay-harness", "brief.md")); err != nil {
+		t.Errorf("the brief was not written at the repository top: %v", err)
 	}
 }

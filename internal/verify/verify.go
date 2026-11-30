@@ -27,7 +27,7 @@ const (
 	ExitPass    = 0 // the command exited 0 and left the repository as it was
 	ExitFail    = 1 // the command exited nonzero or was killed by a signal
 	ExitUsage   = 2 // no command, a brief whose facts block cannot be written, or the command could not start
-	ExitRefused = 3 // not a repository, no usable base, a dirty work tree, or a Private that is not a folder
+	ExitRefused = 3 // not a repository, no usable base, or a dirty work tree
 	ExitChanged = 4 // the command changed the repository, or git could not run
 )
 
@@ -82,9 +82,6 @@ func Run(o Options) (Result, int, error) {
 	}
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
 		return r, ExitChanged, err
-	}
-	if fi, err := os.Lstat(filepath.Join(r.Root, Private)); err == nil && !fi.IsDir() { // §6: a link would send the brief elsewhere
-		return r, ExitRefused, fmt.Errorf("%s is not a folder; assay-harness writes only into a real one", Private)
 	}
 	before, err := gitx.Status(r.Root, Private)
 	if err != nil {
@@ -268,14 +265,10 @@ func Brief(path string, r Result) (Refs, error) {
 	return refs, WriteFile(path, []byte(before+Facts(r, refs)+after))
 }
 
-// WriteFile replaces path through a temporary file and a rename, creating its folder and, when the
-// folder has none, a .gitignore of "*": nothing assay-harness writes is committed (§6).
+// WriteFile replaces path through a temporary file and a rename, creating its folder.
 func WriteFile(path string, b []byte) error {
-	tmp, ignore := fmt.Sprintf("%s.%d.tmp", path, os.Getpid()), filepath.Join(filepath.Dir(path), ".gitignore")
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
 	err := os.MkdirAll(filepath.Dir(path), 0o755)
-	if _, e := os.Lstat(ignore); err == nil && errors.Is(e, fs.ErrNotExist) { // an existing one is never replaced
-		err = os.WriteFile(ignore, []byte("*\n"), 0o644)
-	}
 	if err == nil {
 		if err = os.WriteFile(tmp, b, 0o644); err == nil {
 			return os.Rename(tmp, path)

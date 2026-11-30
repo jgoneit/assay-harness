@@ -80,19 +80,6 @@ func TestRun(t *testing.T) {
 		{name: "signal", command: []string{"sh", "-c", "kill -TERM $$"}, wantCode: ExitFail, wantExit: -1},
 		{name: "dirty refused", setup: func(t *testing.T, d string) { write(t, d, "x.txt", "x") },
 			command: []string{"touch", "ran"}, wantCode: ExitRefused},
-		{name: "private folder is an untracked link", setup: func(t *testing.T, d string) {
-			if err := os.Symlink(t.TempDir(), filepath.Join(d, Private)); err != nil {
-				t.Fatal(err)
-			}
-		}, command: []string{"touch", "ran"}, wantCode: ExitRefused},
-		{name: "private folder is a committed link", setup: func(t *testing.T, d string) {
-			write(t, d, "docs/a.md", "a")
-			if err := os.Symlink("docs", filepath.Join(d, Private)); err != nil {
-				t.Fatal(err)
-			}
-			git(t, d, "add", "-f", ".")
-			git(t, d, "commit", "-qm", "link")
-		}, command: []string{"touch", "ran"}, wantCode: ExitRefused},
 		{name: "private folder is not dirt", setup: func(t *testing.T, d string) { write(t, d, ".assay-harness/brief.md", "b") },
 			command: []string{"true"}, wantCode: ExitPass},
 		{name: "creates a file", command: []string{"touch", "new.txt"}, wantCode: ExitChanged},
@@ -266,17 +253,6 @@ func TestReviewState(t *testing.T) {
 		if steps[i](); ReviewState(root, tree) != want {
 			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree), want)
 		}
-	}
-}
-
-func TestWriteFileKeepsGitignore(t *testing.T) {
-	dir := t.TempDir()
-	ignore := filepath.Join(dir, ".gitignore")
-	if err := errors.Join(os.WriteFile(ignore, []byte("*.log\n"), 0o644), WriteFile(filepath.Join(dir, "brief.md"), []byte("b"))); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(ignore); string(b) != "*.log\n" {
-		t.Fatalf(".gitignore = %q, want the existing one kept", b)
 	}
 }
 
