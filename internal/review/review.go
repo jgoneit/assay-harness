@@ -169,11 +169,8 @@ func Snapshot(root, head string, packet []byte) (src string, cleanup func() erro
 		return
 	}
 	dst := filepath.Join(dir, PacketPath)
-	if fi, e := os.Lstat(filepath.Dir(dst)); (e == nil && !fi.IsDir()) || (e != nil && !errors.Is(e, fs.ErrNotExist)) {
-		return "", nil, cmp.Or(e, fmt.Errorf("review: %s parent is not a directory", PacketPath))
-	}
-	if _, e := os.Lstat(dst); !errors.Is(e, fs.ErrNotExist) {
-		return "", nil, cmp.Or(e, fmt.Errorf("review: snapshot already contains %s", PacketPath))
+	if _, e := os.Lstat(filepath.Dir(dst)); !errors.Is(e, fs.ErrNotExist) { // a committed link there could redirect the report
+		return "", nil, cmp.Or(e, fmt.Errorf("review: HEAD tracks %s/, the private folder that is never committed", verify.Private))
 	}
 	if err = os.MkdirAll(filepath.Dir(dst), 0o755); err == nil {
 		if err = os.WriteFile(dst, packet, 0o644); err == nil {

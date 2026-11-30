@@ -271,16 +271,13 @@ func Brief(path string, r Result) (Refs, error) {
 		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
 	}
 	refs := checkRefs(r, before+after)
-	return refs, WriteFile(r.Root, path, []byte(before+Facts(r, refs)+after))
+	return refs, WriteFile(path, []byte(before+Facts(r, refs)+after))
 }
 
-// WriteFile replaces path through a temporary file and a rename, creating its folder; below root, a folder reached through a link is refused.
-func WriteFile(root, path string, b []byte) error {
-	tmp, dir := fmt.Sprintf("%s.%d.tmp", path, os.Getpid()), filepath.Dir(path)
-	err := os.MkdirAll(dir, 0o755)
-	if real, _ := filepath.EvalSymlinks(dir); err == nil && real != dir && strings.HasPrefix(dir, root+string(filepath.Separator)) { // a committed link
-		err = fmt.Errorf("%s leads through a link; not writing there", dir)
-	}
+// WriteFile replaces path through a temporary file and a rename, creating its folder.
+func WriteFile(path string, b []byte) error {
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
+	err := os.MkdirAll(filepath.Dir(path), 0o755)
 	if err == nil {
 		if err = os.WriteFile(tmp, b, 0o644); err == nil {
 			return os.Rename(tmp, path)

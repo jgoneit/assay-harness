@@ -226,6 +226,11 @@ func TestSnapshot(t *testing.T) {
 	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD"), []byte("pkt")); err == nil {
 		t.Fatal("Snapshot with a submodule at PacketPath: expected error")
 	}
+	linked := newRepo(t) // HEAD tracks a link in the private folder: the report would follow it into docs/
+	must(t, errors.Join(os.Mkdir(filepath.Join(linked, verify.Private), 0o755), os.Symlink("../docs", filepath.Join(linked, verify.Private, "reviews"))))
+	if _, _, err := Snapshot(linked, commit(t, linked, "committed private link", "a.go", "x\n"), nil); err == nil {
+		t.Fatal("Snapshot of a HEAD that tracks .assay-harness/reviews: expected error")
+	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Fatalf("a failed Snapshot left %v (%v)", left, err)
 	}

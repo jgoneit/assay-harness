@@ -275,21 +275,6 @@ func TestReviewState(t *testing.T) {
 	}
 }
 
-func TestWriteFileRefusesLink(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	docs := filepath.Join(root, "docs")
-	if err = errors.Join(err, os.MkdirAll(docs, 0o755), os.MkdirAll(filepath.Join(root, Private), 0o755), os.Symlink("../docs", filepath.Join(root, Private, "reviews"))); err != nil {
-		t.Fatal(err)
-	}
-	err = WriteFile(root, filepath.Join(root, Private, "reviews", "x.md"), []byte("r"))
-	if es, _ := os.ReadDir(docs); err == nil || len(es) > 0 {
-		t.Fatalf("WriteFile through a committed link: err %v, %d files in docs", err, len(es))
-	}
-	if err := WriteFile(root, filepath.Join(t.TempDir(), "brief.md"), nil); err != nil { // outside root, as the user gave it
-		t.Fatal(err)
-	}
-}
-
 func TestRunReadsReviewAfterCommand(t *testing.T) {
 	dir := newRepo(t)
 	report := filepath.Join(Private, "reviews", git(t, dir, "rev-parse", "HEAD^{tree}")[:12]+".md")
@@ -335,7 +320,7 @@ func TestBrief(t *testing.T) {
 	if code != ExitPass {
 		t.Fatalf("code = %d, err %v", code, err)
 	}
-	path := filepath.Join(r.Root, Private, "brief.md") // the root git reports: no link on the way
+	path := filepath.Join(dir, Private, "brief.md")
 	read := func() string {
 		t.Helper()
 		b, err := os.ReadFile(path)

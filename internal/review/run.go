@@ -97,7 +97,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("the review changed the original repository"))
 	}
 	path := filepath.Join(root, verify.Private, "reviews", tree[:min(len(tree), 12)]+".md")
-	if err = verify.WriteFile(root, path, formatReport(r)); err != nil {
+	if err = verify.WriteFile(path, formatReport(r)); err != nil {
 		return r, verify.ExitChanged, err
 	}
 	r.Path = path
