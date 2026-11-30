@@ -65,24 +65,32 @@ func MergeBase(dir, a, b string) (string, error) {
 
 // Export writes rev's files under dest as git stores them. Unlike git archive, no filter,
 // text conversion or export attribute of the tree applies, so the tree cannot start a
-// program or hide a file. Submodules are left out.
+// program or hide a file. A submodule becomes an empty folder, as in git archive.
+// Symbolic links are made last, so no write goes through a link that the tree put
+// under dest, even when names collide on a case-insensitive file system.
 func Export(dir, rev, dest string) error {
 	toks, err := runZ(dir, "ls-tree", "-r", "-z", "--full-tree", "--end-of-options", rev)
 	if err != nil {
 		return err
 	}
 	var ids strings.Builder
-	var files [][2]string // mode, path
+	var files, links [][2]string // mode and path; target and path
 	for _, tok := range toks {
 		meta, path, _ := strings.Cut(tok, "\t")
-		if f := strings.Fields(meta); len(f) == 3 && f[1] == "blob" {
+		f := strings.Fields(meta)
+		if len(f) != 3 || !filepath.IsLocal(path) {
+			return fmt.Errorf("gitx: cannot export %q", path)
+		}
+		if f[1] == "commit" {
+			err = errors.Join(err, os.MkdirAll(filepath.Join(dest, path), 0o755))
+		} else if f[1] == "blob" {
 			ids.WriteString(f[2] + "\n")
 			files = append(files, [2]string{f[0], path})
 		}
 	}
-	out, err := run(dir, strings.NewReader(ids.String()), "cat-file", "--batch")
+	out, e := run(dir, strings.NewReader(ids.String()), "cat-file", "--batch")
 	for _, f := range files {
-		if err != nil {
+		if err = errors.Join(err, e); err != nil {
 			return err
 		}
 		header, rest, _ := bytes.Cut(out, []byte("\n"))
@@ -91,20 +99,26 @@ func Export(dir, rev, dest string) error {
 		if len(h) == 3 {
 			size, _ = strconv.Atoi(h[2])
 		}
-		if size < 0 || size >= len(rest) || !filepath.IsLocal(f[1]) {
+		if size < 0 || size >= len(rest) {
 			return fmt.Errorf("gitx: cannot export %q", f[1])
 		}
 		body, p, mode := rest[:size], filepath.Join(dest, f[1]), os.FileMode(0o644)
 		if out = rest[size+1:]; f[0] == "100755" {
 			mode = 0o755
 		}
-		if err = os.MkdirAll(filepath.Dir(p), 0o755); err == nil && f[0] == "120000" {
-			err = os.Symlink(string(body), p)
-		} else if err == nil {
-			err = os.WriteFile(p, body, mode)
+		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil && f[0] == "120000" {
+			links = append(links, [2]string{string(body), p})
+		} else if e == nil {
+			e = os.WriteFile(p, body, mode)
 		}
 	}
-	return err
+	for _, l := range links {
+		err = errors.Join(err, e)
+		if err == nil {
+			e = os.Symlink(l[0], l[1]) // fails when the name is already taken
+		}
+	}
+	return errors.Join(err, e)
 }
 
 func peel(dir, rev, kind string) (string, error) {

@@ -144,8 +144,11 @@ func diffSection(o Options, changes []gitx.Change) (string, error) {
 		}
 	}
 	var out []byte
-	for i := base; i < len(args); i += 1000 { // a huge change must not overflow the argument list
-		d, err := gitx.Run(o.Root, append(args[:base:base], args[i:min(i+1000, len(args))]...)...)
+	for i, j := base, base; i < len(args); i = j { // at most 64 KiB of paths per git call
+		for n := 0; j < len(args) && (j == i || n+len(args[j]) < 64<<10); j++ {
+			n += len(args[j])
+		}
+		d, err := gitx.Run(o.Root, append(args[:base:base], args[i:j]...)...)
 		if err != nil {
 			return "", err
 		}

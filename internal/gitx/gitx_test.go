@@ -308,6 +308,21 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 	}
 }
 
+// TestExportLinksLast builds a tree with a link A to an outside folder and a file a/evil.txt.
+// On a case-insensitive file system a/ is A, so writing it after making A would land outside.
+func TestExportLinksLast(t *testing.T) {
+	dir, outside, tmp := newRepo(t), t.TempDir(), t.TempDir()
+	writeFiles(t, tmp, "target", outside, "evil", "pwned\n")
+	link := gitMust(t, dir, "hash-object", "-w", filepath.Join(tmp, "target"))
+	evil := gitMust(t, dir, "hash-object", "-w", filepath.Join(tmp, "evil"))
+	gitMust(t, dir, "update-index", "--add", "--cacheinfo", "120000,"+link+",A", "--cacheinfo", "100644,"+evil+",a/evil.txt")
+	gitMust(t, dir, "commit", "-qm", "collide")
+	_ = Export(dir, "HEAD", filepath.Join(t.TempDir(), "out")) // refused on a case-insensitive file system
+	if left, err := os.ReadDir(outside); err != nil || len(left) != 0 {
+		t.Fatalf("Export wrote outside dest: %v (%v)", left, err)
+	}
+}
+
 func TestExport(t *testing.T) {
 	dir, marker := newRepo(t), filepath.Join(t.TempDir(), "ran")
 	gitMust(t, dir, "config", "filter.evil.smudge", "sh -c 'touch "+marker+"; tr a-z A-Z'")

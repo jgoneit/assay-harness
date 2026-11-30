@@ -3,6 +3,7 @@ package review
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -161,6 +162,18 @@ func TestPacketTooLarge(t *testing.T) {
 	}
 }
 
+func TestPacketLongPaths(t *testing.T) {
+	dir := newRepo(t)
+	base, kv := commit(t, dir, "base", "init.txt", "0\n"), []string{}
+	for i := range 300 { // about 79 KiB of pathspecs: more than one git call
+		kv = append(kv, fmt.Sprintf("%s/f%03d.go", strings.Repeat("d", 240), i), "x\n")
+	}
+	p, err := Packet(Options{Root: dir, Base: base, Head: commit(t, dir, "many", kv...), MaxBytes: MaxMaxBytes})
+	if n := strings.Count(string(p), "\ndiff --git "); err != nil || n != 300 {
+		t.Fatalf("diffs = %d (%v), want 300", n, err)
+	}
+}
+
 func TestSnapshot(t *testing.T) {
 	dir, outside := newRepo(t), filepath.Join(t.TempDir(), "outside.txt")
 	must(t, os.WriteFile(outside, []byte("ok"), 0o644))
@@ -196,6 +209,12 @@ func TestSnapshot(t *testing.T) {
 	hidden := commit(t, dir, "clash", PacketPath, "clash", ".gitattributes", "/.assay-harness/PACKET.md export-ignore\n")
 	if _, _, err := Snapshot(dir, hidden, []byte("pkt")); err == nil {
 		t.Fatal("Snapshot with PacketPath at head, hidden by export-ignore: expected error")
+	}
+	git(t, dir, "rm", "-q", "--cached", PacketPath)
+	git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+hidden+","+PacketPath)
+	git(t, dir, "commit", "-qm", "submodule at the packet path")
+	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD"), []byte("pkt")); err == nil {
+		t.Fatal("Snapshot with a submodule at PacketPath: expected error")
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Fatalf("a failed Snapshot left %v (%v)", left, err)
