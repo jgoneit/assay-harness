@@ -15,7 +15,7 @@
 | 산출물 | `.assay-harness/brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `.assay-harness/reviews/<tree>.md` |
 | 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
-| 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1 동안은 600), 테스트 Go 1,500줄. `scripts/check.sh`의 `go test`가 강제 |
+| 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1 동안은 700), 테스트 Go 1,500줄. `scripts/check.sh`의 `go test`가 강제 |
 | 리뷰 | 일상은 호스트 서브에이전트. Track 2만 크로스모델. AI 리뷰는 게이트가 아니다 |
 
 ## 1. 제품 정의
@@ -33,7 +33,7 @@
 | 쟁점 | Claude | Codex | agy | 결정 | 이유 |
 | --- | --- | --- | --- | --- | --- |
 | `review`를 언제 | Phase 2 | 실사용 3건 뒤 필요가 보일 때만 | Phase 2 | **Phase 2, 단 Phase 1 실사용 2건 관문 뒤** | 크로스모델 리뷰의 효용은 v1에서 이미 측정됐다(Spar 게이트 뒤 PR당 외부 리뷰 지적 감소). 관문은 Codex 안을 받아 `verify`를 먼저 굳히기 위함 |
-| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 600** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄 |
+| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 700** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄. Phase 1은 처음에 600이었으나, Day 2·3 리뷰에서 재현된 정확성 수정(rev 벗기기, 두 diff 대조, 설정 검증, base 규칙, 테스트 경계를 넘는 rename)이 추정에 없던 ~170줄을 더해 700으로 올렸다 |
 | 헤더 전달 | 브리프 파일에 직접 씀 | stdout 복사 | 파일에 직접 씀 | **파일에 직접 씀 + stdout** | 복사 단계가 없어야 낡은 헤더가 안 남는다 |
 | 테스트 경로 분류 | 경로 규칙 + 지워진 테스트 이름 | 하지 않음 | 3분류 + glob 7종 | **2분류(`tests` / `other`) + 기존 테스트 파일 변경을 이름으로** | 초안의 핵심 가치(기존 테스트 약화 노출)는 남기되, 분류 밖은 `product`라고 주장하지 않고 `other`로 둔다. 테스트 함수 이름 추출은 언어별 규칙이 늘어나므로 뺀다 |
 | 검증 명령이 트리를 바꾸면 | — | PASS 아님 | — | **PASS 아님 (exit 4)** | 실행 뒤 HEAD·status 재확인은 몇 줄로 끝나는 결정론적 사실 |
@@ -64,9 +64,10 @@
 ## 4. 구조
 
 ```text
-cmd/assay-harness/main.go                 서브커맨드 분기, 설정 로드          ~100
-internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~150
-internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~350
+cmd/assay-harness/main.go                 서브커맨드 분기, 플래그              ~70
+internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~250
+internal/config/                   .assay-harness.json 읽기                      ~50
+internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~330
 internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
@@ -80,7 +81,7 @@ budget_test.go                     줄 수·의존성·AGENTS.md 예산
 AGENTS.md, CLAUDE.md, README.md, docs/
 ```
 
-Phase 1 끝 예상 ~600줄, Phase 2 끝 ~1,050줄.
+Phase 1 끝 예상 ~700줄, Phase 2 끝 ~1,150줄.
 
 ## 5. `assay-harness verify`
 
@@ -95,11 +96,13 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
 6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
    - `tests`: 기본 규칙(`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, 경로 조각 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`)에 `test_paths`를 더한 것. 새 파일 / 기존 파일 변경 / 기존 파일 삭제로 나눈다.
+   - `test_paths`는 base 커밋의 설정에서 읽는다. 검토 중인 변경이 자기 파일의 분류를 바꾸지 못하게 하려는 것이다. 그 파일은 지나간 기록이라 모르는 키와 객체 뒤 잔여 데이터는 무시한다.
+   - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부.
    - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
 7. **브리프 갱신**: `--brief`(기본 `.assay-harness/brief.md`)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 같은 입력이면 같은 바이트.
 8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지.
-9. **리뷰 신선도**: `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
+9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
 10. **훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
 
 **헤더** (브리프 맨 위, 3줄):
@@ -111,6 +114,8 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-
 - brief refs 6/6 ok · unmentioned changed files 1 (`src/order/fee.go`) · review fresh (codex ok, agy unavailable)
 <!-- /assay-harness:facts -->
 ```
+
+헤더 셋째 줄의 `review …` 칸은 Phase 2부터 나온다(§5-9).
 
 **`--json`**: `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 

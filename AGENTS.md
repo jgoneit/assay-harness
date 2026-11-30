@@ -6,7 +6,7 @@ assay-harness, the successor to Jaekit v1: one Go binary (`assay-harness verify`
 
 1. Delete before you guard. When a review finding class repeats, narrow the contract or remove the feature; do not add a check, shim or special case.
 2. No compatibility code: no rule versions, no reading old formats, no deprecated flags. A behavior change removes the old path in the same PR.
-3. Production Go stays at or under 1,200 lines (600 during Phase 1) and test Go at or under 1,500 (`scripts/check.sh` enforces it). Every PR body states net lines for production Go, test Go and docs.
+3. Production Go stays at or under 1,200 lines (700 during Phase 1) and test Go at or under 1,500 (`scripts/check.sh` enforces it). Every PR body states net lines for production Go, test Go and docs.
 4. Go standard library only: `go list -m all` lists this module and nothing else, so neither a `require` nor a `go.work` may bring in another module. Configuration is JSON.
 5. Run commands as argv through `os/exec`, never as shell strings. Use the user's `git` CLI.
 6. Output is deterministic: same repository state and inputs give the same bytes. The binary never calls a model except inside `assay-harness review`, and never reads the clock except to measure durations.
