@@ -4,36 +4,41 @@ on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', 'scripts/release-build.sh']
 
 permissions:
   contents: read
 
 jobs:
-  release:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: scripts/check.sh
+      - run: scripts/release-build.sh
+
+  # The only job with a write token: it runs on tag pushes, after build, and runs no tests.
+  publish:
+    needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false # the write token reaches only the publish step, not the tests
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: false
-      - run: scripts/check.sh
-      - name: Build darwin and linux binaries and SHA256SUMS
-        run: |
-          set -eu
-          mkdir dist
-          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-            os=${target%/*} arch=${target#*/}
-            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "dist/assay-harness_${os}_${arch}" ./cmd/assay-harness
-          done
-          cd dist && sha256sum assay-harness_* > SHA256SUMS && cat SHA256SUMS
-      - name: Publish the release (tags only)
-        if: github.event_name == 'push'
-        env:
+      - run: scripts/release-build.sh
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes "Binaries for darwin and linux (amd64, arm64), checked by SHA256SUMS."
