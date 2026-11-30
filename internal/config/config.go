@@ -34,6 +34,14 @@ func Load(root string) (Config, error) {
 	return Parse(b)
 }
 
+// TestPathsAt reads test_paths from a configuration committed earlier. Unknown keys and data
+// after the first object are ignored: that file is history, not the configuration being run.
+func TestPathsAt(b []byte) ([]string, error) {
+	var c Config
+	err := json.NewDecoder(bytes.NewReader(b)).Decode(&c)
+	return c.TestPaths, err
+}
+
 // Parse decodes one configuration object. Invalid JSON, an unknown key or anything after the
 // object is an error.
 func Parse(b []byte) (Config, error) {

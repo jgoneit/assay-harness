@@ -64,9 +64,10 @@
 ## 4. 구조
 
 ```text
-cmd/assay-harness/main.go                 서브커맨드 분기, 설정 로드          ~100
-internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~150
-internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~350
+cmd/assay-harness/main.go                 서브커맨드 분기, 플래그              ~70
+internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~250
+internal/config/                   .assay-harness.json 읽기                      ~50
+internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~330
 internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
@@ -95,6 +96,8 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
 6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
    - `tests`: 기본 규칙(`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, 경로 조각 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`)에 `test_paths`를 더한 것. 새 파일 / 기존 파일 변경 / 기존 파일 삭제로 나눈다.
+   - `test_paths`는 base 커밋의 설정에서 읽는다. 검토 중인 변경이 자기 파일의 분류를 바꾸지 못하게 하려는 것이다. 그 파일은 지나간 기록이라 모르는 키와 객체 뒤 잔여 데이터는 무시한다.
+   - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부.
    - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
 7. **브리프 갱신**: `--brief`(기본 `.assay-harness/brief.md`)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 같은 입력이면 같은 바이트.
@@ -111,6 +114,8 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-
 - brief refs 6/6 ok · unmentioned changed files 1 (`src/order/fee.go`) · review fresh (codex ok, agy unavailable)
 <!-- /assay-harness:facts -->
 ```
+
+헤더 셋째 줄의 `review …` 칸은 Phase 2부터 나온다(§5-9).
 
 **`--json`**: `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 

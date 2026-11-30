@@ -20,24 +20,28 @@ func newRepo(t *testing.T) string {
 	if err := os.WriteFile(empty, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range map[string]string{
-		"GIT_CONFIG_GLOBAL": empty, "GIT_CONFIG_NOSYSTEM": "1",
-		"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
-		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
-	} {
-		t.Setenv(k, v)
-	}
 	for _, kv := range os.Environ() { // a Git hook exports GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS, ...
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
 			t.Setenv(k, "")
 			os.Unsetenv(k)
 		}
 	}
+	for k, v := range map[string]string{ // no user, global or system Git files reach the repository
+		"HOME": filepath.Dir(empty), "XDG_CONFIG_HOME": filepath.Dir(empty),
+		"GIT_CONFIG_GLOBAL": empty, "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+	} {
+		t.Setenv(k, v)
+	}
 	git(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "a.go", "package a\n")
 	write(t, dir, "a_test.go", "package a\n\n// one\n// two\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "base")
+	if who := git(t, dir, "log", "-1", "--format=%an <%ae>"); who != "T <t@example.com>" {
+		t.Fatalf("commit author %q: the machine's Git identity leaked into the test", who)
+	}
 	git(t, dir, "switch", "-qc", "feat")
 	return dir
 }
@@ -199,7 +203,7 @@ func TestTally(t *testing.T) {
 	write(t, dir, "keep_test.go", "keep-1\nkeep-2\n")
 	write(t, dir, "helper.go", "help-1\n")
 	write(t, dir, "fixtures/case.json", "{}\n")
-	write(t, dir, ".assay-harness.json", `{"test_paths": ["fixtures/"]}`)
+	write(t, dir, ".assay-harness.json", `{"test_paths": ["fixtures/"], "retired": 1}}`)
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "more tests")
 	git(t, dir, "branch", "-qf", "main")
@@ -209,7 +213,8 @@ func TestTally(t *testing.T) {
 	git(t, dir, "rm", "-q", "old_test.go", "fixtures/case.json")
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
 	git(t, dir, "mv", "helper.go", "helper_test.go")
-	write(t, dir, ".assay-harness.json", `{}`)
+	write(t, dir, ".assay-harness.json", `{"test_paths": ["newfix/"]}`) // drops fixtures/, adds newfix/
+	write(t, dir, "newfix/a.json", "n\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -221,9 +226,9 @@ func TestTally(t *testing.T) {
 		name      string
 		got, want Counts
 	}{
-		// a.go +2, .assay-harness.json +1/-1, keep.txt +2 and helper.go -1 (renames across the
-		// test boundary count in full)
-		{"Other", r.Other, Counts{Files: 4, Added: 5, Deleted: 2}},
+		// a.go +2, .assay-harness.json +1/-1, newfix/a.json +1 (test_paths come from base),
+		// keep.txt +2 and helper.go -1 (renames across the test boundary count in full)
+		{"Other", r.Other, Counts{Files: 5, Added: 6, Deleted: 2}},
 		{"NewTests", r.NewTests, Counts{Files: 2, Added: 3}},
 		{"ChangedTests", r.ChangedTests, Counts{Files: 1, Deleted: 1}},
 		{"DeletedTests", r.DeletedTests, Counts{Files: 3, Deleted: 6}},

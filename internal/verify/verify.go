@@ -89,7 +89,7 @@ func Run(o Options) (Result, int, error) {
 	if r.Dirty = len(before) > 0; r.Dirty && !o.AllowDirty {
 		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them or pass --allow-dirty", before[0].Path)
 	}
-	extra, code, err := testPaths(r.Root, r.Base, cfg)
+	extra, code, err := testPaths(r.Root, r.Base)
 	if err != nil {
 		return r, code, err
 	}
@@ -163,22 +163,22 @@ func resolveBase(root, head, ref string) (string, error) {
 	return "", errors.New("no base: neither origin/HEAD nor main shares history with HEAD; pass --base")
 }
 
-// testPaths joins test_paths from the configuration at head and the one committed at base, so a
-// change cannot hide a test by dropping its path from test_paths.
-func testPaths(root, base string, head config.Config) ([]string, int, error) {
+// testPaths reads test_paths from the configuration committed at base, so the change under
+// review cannot alter how its own files are classified.
+func testPaths(root, base string) ([]string, int, error) {
 	listed, err := gitx.Run(root, "ls-tree", "-z", "--name-only", base, "--", config.File)
 	if err != nil || len(listed) == 0 {
-		return head.TestPaths, ExitChanged, err
+		return nil, ExitChanged, err
 	}
 	blob, err := gitx.Run(root, "cat-file", "blob", base+":"+config.File)
 	if err != nil {
 		return nil, ExitChanged, err
 	}
-	old, err := config.Parse(blob)
+	paths, err := config.TestPathsAt(blob)
 	if err != nil {
-		return nil, ExitUsage, fmt.Errorf("at base: %w", err)
+		return nil, ExitUsage, fmt.Errorf("%s at base: %w; pass another --base", config.File, err)
 	}
-	return append(old.TestPaths, head.TestPaths...), ExitPass, nil
+	return paths, ExitPass, nil
 }
 
 // tally sorts each change by whether it was a test at base and is one at head. A rename into or
