@@ -11,7 +11,7 @@
 | 무엇 | 에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개 + 스킬 1개 |
 | 바이너리 | `assay-harness verify`, `assay-harness review` 두 커맨드. `review`는 Phase 1 실사용 관문을 지난 뒤 만든다 |
 | 언어 | Go (`go.mod` `go 1.26`), 표준 라이브러리만, `require` 0개 |
-| 설정 | 선택 파일 `.assay-harness.json`, 키 3개 (`verify`, `test_paths`, `reviewers`) |
+| 설정 | 선택 파일 `.assay-harness.json`, 키 2개 (`verify`, `reviewers`) |
 | 산출물 | `.assay-harness/brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `.assay-harness/reviews/<tree>.md` |
 | 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
@@ -33,12 +33,12 @@
 | 쟁점 | Claude | Codex | agy | 결정 | 이유 |
 | --- | --- | --- | --- | --- | --- |
 | `review`를 언제 | Phase 2 | 실사용 3건 뒤 필요가 보일 때만 | Phase 2 | **Phase 2, 단 Phase 1 실사용 2건 관문 뒤** | 크로스모델 리뷰의 효용은 v1에서 이미 측정됐다(Spar 게이트 뒤 PR당 외부 리뷰 지적 감소). 관문은 Codex 안을 받아 `verify`를 먼저 굳히기 위함 |
-| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 700** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄. Phase 1은 처음에 600이었으나, Day 2·3 리뷰에서 재현된 정확성 수정(rev 벗기기, 두 diff 대조, 설정 검증, base 규칙, 테스트 경계를 넘는 rename)이 추정에 없던 ~170줄을 더해 700으로 올렸다 |
+| 줄 예산 | 1,200 하드 | 350 → 700 | 1,500 소프트 / 2,000 하드 | **1,200 하드, Phase 1 700** | agy 추정 1,520줄은 토큰 파싱·429 분류·`latest.json`·위험경로 힌트를 포함한 값. 그것들을 빼면 ~1,050줄. Phase 1 상한은 처음에 600이었다. 600줄 추정은 Day 2·3 리뷰에서 재현된 정확성 수정(rev 벗기기, 두 diff 대조, 설정 검증, base 규칙, 테스트 경계를 넘는 rename, 약 170줄)을 세지 않았고, 그 수정만으로 600을 넘어 700으로 올렸다. `test_paths`를 두지 않고 `--json`·훅을 Phase 4로 옮긴 것도 이 상한 때문이다 |
 | 헤더 전달 | 브리프 파일에 직접 씀 | stdout 복사 | 파일에 직접 씀 | **파일에 직접 씀 + stdout** | 복사 단계가 없어야 낡은 헤더가 안 남는다 |
 | 테스트 경로 분류 | 경로 규칙 + 지워진 테스트 이름 | 하지 않음 | 3분류 + glob 7종 | **2분류(`tests` / `other`) + 기존 테스트 파일 변경을 이름으로** | 초안의 핵심 가치(기존 테스트 약화 노출)는 남기되, 분류 밖은 `product`라고 주장하지 않고 `other`로 둔다. 테스트 함수 이름 추출은 언어별 규칙이 늘어나므로 뺀다 |
 | 검증 명령이 트리를 바꾸면 | — | PASS 아님 | — | **PASS 아님 (exit 4)** | 실행 뒤 HEAD·status 재확인은 몇 줄로 끝나는 결정론적 사실 |
 | `events.jsonl` | 최소 필드 | 없음 | 코어 밖 | **없음. `--json` + 훅 stdin** | 저장소마다 로그·스키마 부채가 생긴다. Phase 4 외부 수집기가 훅으로 받는다 |
-| post-verify 훅 | 유지 | 삭제 | 유지 | **유지** | 실제 소비자가 있다: 오너 환경의 Herdr 판정 칩 브리지(비공개)가 지금 `JAEKIT_POST_VERIFY_HOOK`을 읽는다(확인). 이름이 바뀌므로 훅을 출시할 때 브리지도 `ASSAY_HARNESS_POST_VERIFY_HOOK`으로 옮긴다. 두 이름을 함께 받지 않는다 |
+| post-verify 훅 | 유지 | 삭제 | 유지 | **유지, Phase 4에 출시** | 실제 소비자가 있다: 오너 환경의 Herdr 판정 칩 브리지(비공개)가 지금 `JAEKIT_POST_VERIFY_HOOK`을 읽는다(확인). 이름이 바뀌므로 훅을 출시할 때 브리지도 `ASSAY_HARNESS_POST_VERIFY_HOOK`으로 옮긴다. 두 이름을 함께 받지 않는다. Phase 1 예산에 들어가지 않아 `--json`과 함께 Phase 4(저장소 밖 관측)로 옮겼다. 그때까지 브리지는 v1 훅을 읽는다 |
 | 리뷰어 격리 | `git worktree` | 패킷만 든 임시 폴더 | `git archive` 스냅샷 + `chmod a-w` | **`git archive` 스냅샷** | worktree의 `.git` 파일은 원본 저장소를 가리켜 리뷰어가 ref·config를 바꿀 길이 남는다. 스냅샷은 원본으로 가는 경로가 없다 |
 | 리뷰 출력 | JSON 스키마 + 결정론 필터 | 평문 | 평문 | **평문 Markdown, 바이너리는 파싱하지 않음** | agy는 평문에서 품질이 좋고, 파싱이 없으면 CLI 출력 형식이 바뀌어도 깨질 것이 없다 |
 | 패킷 상한 | 900KB | 64KiB | 400KB / 900KB | **256KiB 기본, `--max-bytes` 최대 900,000** | 256KiB를 넘는 diff는 사람도 리뷰하지 않는다. 900,000은 Codex 입력 상한(1,048,576자) 아래 |
@@ -54,7 +54,7 @@
 - **Git**: 사용자의 `git` CLI를 `os/exec` argv로. 셸 문자열 금지.
 - **설정 `.assay-harness.json`** (선택, `DisallowUnknownFields`):
   ```json
-  {"verify": ["go", "test", "./..."], "test_paths": ["fixtures/"], "reviewers": ["codex"]}
+  {"verify": ["go", "test", "./..."], "reviewers": ["codex"]}
   ```
 - **배포**: 개발 중 `go install ./cmd/assay-harness`. v0.1.0부터 GitHub Release에 darwin·linux × amd64·arm64 바이너리 4개와 `SHA256SUMS`. Homebrew tap은 요청이 생길 때.
 - **CI**: GitHub Actions 워크플로 1개, `ubuntu-latest`·`macos-latest`에서 `scripts/check.sh`. 태그 릴리스 잡은 v0.1.0 때 추가.
@@ -66,14 +66,14 @@
 ```text
 cmd/assay-harness/main.go                 서브커맨드 분기, 플래그              ~70
 internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·archive  ~250
-internal/config/                   .assay-harness.json 읽기                      ~50
-internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~330
+internal/config/                   .assay-harness.json 읽기                      ~45
+internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조         ~340
+internal/verify/brief.md           브리프 템플릿 (바이너리에 embed. 스킬은 복사본을 두지 않는다)
 internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
 plugin/plugin.json                 agy 매니페스트
 plugin/skills/assay-harness/SKILL.md      공용 스킬 (영어, ≤70줄)
-plugin/skills/assay-harness/brief.md      브리프 템플릿
 .claude-plugin/marketplace.json    Claude Code 마켓플레이스
 .agents/plugins/marketplace.json   Codex 로컬 카탈로그
 scripts/check.sh                   단일 검증 진입점
@@ -86,7 +86,7 @@ Phase 1 끝 예상 ~700줄, Phase 2 끝 ~1,150줄.
 ## 5. `assay-harness verify`
 
 ```sh
-assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-- <cmd> [args...]]
+assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [args...]]
 ```
 
 1. **명령**: `--` 뒤 argv → `.assay-harness.json`의 `verify` → 없으면 exit 2.
@@ -95,29 +95,28 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [--json] [-
 4. **실행**: 셸 없이 argv 그대로, stdout·stderr는 터미널로 통과. exit 0만 `PASS`, 0이 아니거나 신호 종료면 `FAIL`. 시간 제한 없음(중단은 사용자 몫).
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
 6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
-   - `tests`: 기본 규칙(`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, 경로 조각 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`)에 `test_paths`를 더한 것. 새 파일 / 기존 파일 변경 / 기존 파일 삭제로 나눈다.
-   - `test_paths`는 base 커밋의 설정에서 읽는다. 검토 중인 변경이 자기 파일의 분류를 바꾸지 못하게 하려는 것이다. 그 파일은 지나간 기록이라 모르는 키와 객체 뒤 잔여 데이터는 무시한다.
-   - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부.
+   - `tests`: 고정 규칙(`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, 경로 조각 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`)에 맞는 파일. 새 파일 / 기존 파일 변경 / 기존 파일 삭제로 나눈다. 저장소별로 규칙을 더하는 설정(`test_paths`)은 두지 않는다. 검토 중인 변경이 자기 분류를 바꾸는 길이 생기고, Phase 1 예산에도 들어가지 않았다.
+   - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부. 테스트 안에서의 rename은 base 때의 이름으로 "기존 테스트 변경"에 넣는다.
    - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
-7. **브리프 갱신**: `--brief`(기본 `.assay-harness/brief.md`)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 같은 입력이면 같은 바이트.
-8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지.
+7. **브리프 갱신** (PASS·FAIL일 때만): `--brief`(기본 `.assay-harness/brief.md`, 상대경로는 저장소 최상위 기준)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
+8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지. 참조의 경로에는 공백이 없다(`` `ratio 3:2` `` 같은 글을 참조로 세지 않으려는 것; 공백이 든 경로의 줄 참조는 확인하지 않는다). 코드 구간은 본문을 백틱으로 나눴을 때 짝지어진 백틱 사이의 글이다(닫히지 않은 백틱 뒤는 아니다). 참조는 통째로 `path:line`·`path:a-b`인 코드 구간이고, 이름을 댄다는 것은 코드 구간이 경로 그대로이거나 `path:`로 시작한다는 뜻이다. 더 긴 경로의 일부나 코드 구간 밖 글은 치지 않는다.
 9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`가 있고 성공한 리뷰어가 1명 이상이면 `fresh`, 다른 tree의 리포트만 있으면 `stale`, 없으면 `none`. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
-10. **훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
+10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
 
 **헤더** (브리프 맨 위, 3줄):
 
 ```markdown
-<!-- assay-harness:facts (assay-harness verify가 다시 씀) -->
+<!-- assay-harness:facts -->
 - HEAD `a1b2c3d` · base `9f8e7d6` · clean · verify **PASS** 1.8s `go test ./...`
-- other +85/-12 (3 files) · tests new +24 (1) · tests changed +2/-7 (`order_test.go`) · tests deleted 0
+- other 3 +85/-12 · tests new 1 +24/-0 · tests changed 1 +2/-7 (`order_test.go`) · tests deleted 0 +0/-0
 - brief refs 6/6 ok · unmentioned changed files 1 (`src/order/fee.go`) · review fresh (codex ok, agy unavailable)
 <!-- /assay-harness:facts -->
 ```
 
-헤더 셋째 줄의 `review …` 칸은 Phase 2부터 나온다(§5-9).
+각 그룹은 `파일 수 +추가/-삭제`이고, 테스트 변경·삭제와 미언급 파일은 이름을 괄호에 단다. 헤더 셋째 줄의 `review …` 칸은 Phase 2부터 나온다(§5-9).
 
-**`--json`**: `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
+**`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 
 **exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·설정 오류 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님) · `4` 실행이 저장소를 바꿈, 또는 git 실행 실패.
 
@@ -199,7 +198,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [-
 | 브리프가 형식만 갖춘 사후 합리화가 됨 | 참조 대조·미언급 파일 수를 헤더에 표시, Track 2 리뷰어가 브리프·diff 대조, dogfood에서 60초 4문항 확인([workflow §2](workflow.md#2-단계와-관문)) |
 | 1,200줄 상한이 깨짐 | `check.sh`가 실패. 넘으면 기능을 지우고 범위를 낮춘다 |
 | 모델 CLI 플래그 변경 | 어댑터는 argv 표 3개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
-| 경로 분류의 맹점 | `other`로 정직하게 두고 README에 경계 명시. 규칙을 늘리기 전에 `test_paths`로 해결 |
+| 경로 분류의 맹점 | `other`로 정직하게 두고 README에 경계 명시. 규칙을 늘리기 전에 실사용에서 빠진 경로를 모은다 |
 | v1 습관(가드 추가) 재발 | AGENTS.md 첫 규칙, PR마다 순 증감 줄 수 |
 
 ## 근거·착안
