@@ -51,7 +51,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | gofmt 형식 (`go/format`) | 차이 0 | 실패 |
 | 제품 Go 줄 수 (`_test.go`·`testdata/` 밖) | Phase 1은 600, Phase 2부터 1,200 | 실패. 0줄로 세어져도 실패 |
 | 테스트 Go 줄 수 | 1,500 | 실패 |
-| `go list -m all`의 모듈 | 이 모듈 하나 (`require`·`go.work` 없음) | 실패 |
+| `go list -m all`의 모듈 | 이 모듈 하나 (`require`나 `go.work`로 다른 모듈이 끼면 실패) | 실패 |
 | `AGENTS.md` | 80줄 | 실패 |
 | `SKILL.md` (Day 5에 추가) | 70줄 | 실패 |
 
