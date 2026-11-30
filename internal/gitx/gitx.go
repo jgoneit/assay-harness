@@ -5,7 +5,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -24,10 +27,12 @@ func (e *Error) Error() string {
 }
 
 // Run runs git with args in dir and returns stdout. Any failure is an *Error.
-func Run(dir string, args ...string) ([]byte, error) {
+func Run(dir string, args ...string) ([]byte, error) { return run(dir, nil, args...) }
+
+func run(dir string, stdin io.Reader, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Stdin = dir, stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -56,6 +61,68 @@ func Tree(dir, rev string) (string, error) {
 func MergeBase(dir, a, b string) (string, error) {
 	out, err := Run(dir, "merge-base", "--", a, b)
 	return strings.TrimSpace(string(out)), err
+}
+
+// Export writes rev's files under dest as git stores them. Unlike git archive, no filter,
+// text conversion or export attribute of the tree applies, so the tree cannot start a
+// program or hide a file. A submodule becomes an empty folder, as in git archive.
+// Symbolic links are made last, so no write goes through a link that the tree put
+// under dest, even when names collide on a case-insensitive file system.
+func Export(dir, rev, dest string) error {
+	toks, err := runZ(dir, "ls-tree", "-r", "-z", "--full-tree", "--end-of-options", rev)
+	if err != nil {
+		return err
+	}
+	var ids strings.Builder
+	var files, links [][2]string // mode and path; target and path
+	for _, tok := range toks {
+		meta, path, _ := strings.Cut(tok, "\t")
+		f := strings.Fields(meta)
+		if len(f) != 3 || !filepath.IsLocal(path) {
+			return fmt.Errorf("gitx: cannot export %q", path)
+		}
+		if f[1] == "commit" {
+			err = errors.Join(err, os.MkdirAll(filepath.Join(dest, path), 0o755))
+		} else if f[1] == "blob" {
+			ids.WriteString(f[2] + "\n")
+			files = append(files, [2]string{f[0], path})
+		}
+	}
+	out, e := run(dir, strings.NewReader(ids.String()), "cat-file", "--batch")
+	for _, f := range files {
+		if err = errors.Join(err, e); err != nil {
+			return err
+		}
+		header, rest, _ := bytes.Cut(out, []byte("\n"))
+		h := strings.Fields(string(header))
+		size := -1
+		if len(h) == 3 {
+			size, _ = strconv.Atoi(h[2])
+		}
+		if size < 0 || size >= len(rest) {
+			return fmt.Errorf("gitx: cannot export %q", f[1])
+		}
+		body, p, mode := rest[:size], filepath.Join(dest, f[1]), os.FileMode(0o644)
+		if out = rest[size+1:]; f[0] == "100755" {
+			mode = 0o755
+		}
+		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil && f[0] == "120000" {
+			links = append(links, [2]string{string(body), p})
+		} else if e == nil { // O_EXCL: a name taken twice on a case-insensitive file system is an error
+			var fh *os.File
+			if fh, e = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); e == nil {
+				_, e = fh.Write(body)
+				e = errors.Join(e, fh.Close())
+			}
+		}
+	}
+	for _, l := range links {
+		if err = errors.Join(err, e); err != nil {
+			return err
+		}
+		e = os.Symlink(l[0], l[1]) // fails when the name is already taken
+	}
+	return errors.Join(err, e)
 }
 
 func peel(dir, rev, kind string) (string, error) {
@@ -135,7 +202,7 @@ func Unrenamed(dir, base, head string, paths ...string) ([]Change, error) {
 
 func changes(dir, base, head, renames string, paths ...string) ([]Change, error) {
 	diff := func(flag string) ([]string, error) {
-		args := []string{"diff", "--no-color", "--no-ext-diff", "--no-relative", "-z", renames, flag, "--end-of-options", base, head, "--"}
+		args := []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-z", renames, flag, "--end-of-options", base, head, "--"}
 		for _, p := range paths {
 			args = append(args, ":(top,literal)"+p)
 		}

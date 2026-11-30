@@ -307,3 +307,53 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 		t.Fatalf("Commit(HEAD) = (%q, %v), want %q", got, err, want)
 	}
 }
+
+// TestExportCollisions builds a tree with a link A to an outside folder, a file a/evil.txt, and
+// files B and b. On a case-insensitive file system a/ is A and b is B: Export must neither write
+// through A nor let b overwrite B. On a case-sensitive one it exports all of them.
+func TestExportCollisions(t *testing.T) {
+	dir, outside, tmp, out := newRepo(t), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "out")
+	writeFiles(t, tmp, "target", outside, "evil", "pwned\n", "one", "one\n", "two", "two\n")
+	id := func(name string) string { return gitMust(t, dir, "hash-object", "-w", filepath.Join(tmp, name)) }
+	gitMust(t, dir, "update-index", "--add", "--cacheinfo", "120000,"+id("target")+",A", "--cacheinfo", "100644,"+id("evil")+",a/evil.txt",
+		"--cacheinfo", "100644,"+id("one")+",B", "--cacheinfo", "100644,"+id("two")+",b")
+	gitMust(t, dir, "commit", "-qm", "collide")
+	err := Export(dir, "HEAD", out) // refused on a case-insensitive file system
+	if left, e := os.ReadDir(outside); e != nil || len(left) != 0 {
+		t.Fatalf("Export wrote outside dest: %v (%v)", left, e)
+	}
+	if b, e := os.ReadFile(filepath.Join(out, "B")); (e == nil || err == nil) && string(b) != "one\n" {
+		t.Fatalf("B = %q (%v, export %v): a colliding name overwrote it", b, e, err)
+	}
+}
+
+func TestExport(t *testing.T) {
+	dir, marker := newRepo(t), filepath.Join(t.TempDir(), "ran")
+	gitMust(t, dir, "config", "filter.evil.smudge", "sh -c 'touch "+marker+"; tr a-z A-Z'")
+	writeFiles(t, dir, ".gitattributes", "a.txt filter=evil\nhidden.txt export-ignore\n",
+		"a.txt", "committed\n", "hidden.txt", "kept\n", "sub/run.sh", "#!/bin/sh\n")
+	must(t, os.Chmod(filepath.Join(dir, "sub/run.sh"), 0o755))
+	must(t, os.Symlink("a.txt", filepath.Join(dir, "link")))
+	head := commitAll(t, dir, "init")
+	writeFiles(t, dir, "a.txt", "edited\n", "untracked.txt", "nope\n")
+	dest := filepath.Join(t.TempDir(), "out")
+	must(t, Export(filepath.Join(dir, "sub"), head, dest))
+	for p, want := range map[string]string{"a.txt": "committed\n", "hidden.txt": "kept\n", "sub/run.sh": "#!/bin/sh\n"} {
+		if b, err := os.ReadFile(filepath.Join(dest, p)); err != nil || string(b) != want {
+			t.Errorf("%s = %q (%v), want %q as stored", p, b, err, want)
+		}
+	}
+	fi, err := os.Stat(filepath.Join(dest, "sub/run.sh"))
+	if target, _ := os.Readlink(filepath.Join(dest, "link")); err != nil || fi.Mode()&0o111 == 0 || target != "a.txt" {
+		t.Errorf("mode or symlink lost: %v %v %q", fi, err, target)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "untracked.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("an uncommitted file was exported")
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the tree's filter attribute ran a program")
+	}
+	if Export(dir, "--output=/tmp/nope", dest) == nil {
+		t.Error("Export with a flag-like rev: expected error")
+	}
+}
