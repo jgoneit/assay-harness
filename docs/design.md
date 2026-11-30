@@ -175,7 +175,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [-
   - 마무리: `assay-harness verify` → 브리프 4블록 → Track 2면 다른 모델 계열로 `assay-harness review --context` → 지적 처리 → PR 본문.
   - 영구 지식: 같은 영역을 두 번째 건드리거나 `[ASK]`가 나오면 `docs/domain/<area>.md`에 10~20줄. 반복 결함은 테스트·린트로 올린다.
 - **Claude Code**: `.claude-plugin/marketplace.json` + `plugin/.claude-plugin/plugin.json` (v1과 같은 형식, 확인).
-- **Codex**: `plugin/.codex-plugin/plugin.json`에 `"skills": "./skills/"` (v1 세 플러그인과 같은 형식, 확인). 저장소 로컬 카탈로그 `.agents/plugins/marketplace.json`(`./plugin`)은 v1 방식을 따른 가정이며 Day 5 설치로 확인한다.
+- **Codex**: `plugin/.codex-plugin/plugin.json`에 `"skills": "./skills/"` (v1 세 플러그인과 같은 형식, 확인). 저장소 로컬 카탈로그 `.agents/plugins/marketplace.json`(`./plugin`)은 저장소 루트를 `codex plugin marketplace add`에 주면 등록되고 `codex plugin add assay-harness@assay-harness`로 설치된다(Day 5, 격리한 `CODEX_HOME`에서 확인). 카탈로그 JSON 파일이나 그 폴더를 주면 거부된다.
 - **agy**: Claude 형식만 있으면 `agy plugin validate`가 실패한다(`no plugin.json found`, 확인). `plugin/plugin.json`(`name`, `description`, `version`, `"skills": "./skills/"`)을 더하면 일반·`--strict` 검증 모두 통과한다(확인).
 - 저장소가 공개이므로 v1과 같은 MIT `LICENSE`를 둔다(Claude 플러그인 검증기도 공개 마켓 제출에 요구, 확인).
 - **호스트 훅 배포 안 함.** 안전은 호스트 샌드박스·권한에 맡긴다.
