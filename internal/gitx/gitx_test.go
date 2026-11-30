@@ -37,8 +37,11 @@ func newRepo(t *testing.T) string {
 	dir := filepath.Join(root, "repo")
 	must(t, os.WriteFile(cfg, nil, 0o600))
 	must(t, os.MkdirAll(dir, 0o755))
+	// HOME and XDG_CONFIG_HOME point into the temp root, so Git finds no user config, global
+	// ignore or attributes file; the two NOSYSTEM switches drop the system ones.
 	for k, v := range map[string]string{
-		"GIT_CONFIG_GLOBAL": cfg, "GIT_CONFIG_NOSYSTEM": "1",
+		"HOME": root, "XDG_CONFIG_HOME": root, "GIT_CONFIG_GLOBAL": cfg,
+		"GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
 		"GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
 		"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
@@ -293,7 +296,11 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "missing", "x")
 	t.Setenv("GIT_DIR", bad)
 	t.Setenv("GIT_INDEX_FILE", bad)
-	t.Setenv("GIT_CONFIG_PARAMETERS", "'commit.gpgsign'='true' 'status.renames'='false'")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "'commit.gpgsign'='true'")
+	home := t.TempDir() // a global ignore file that would make `git add a.txt` fail
+	writeFiles(t, home, "git/ignore", "a.txt\n")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
 	dir := newRepo(t)
 	want := commitFile(t, dir, "a.txt", "hello\n")
 	if got, err := Commit(dir, "HEAD"); err != nil || got != want {
