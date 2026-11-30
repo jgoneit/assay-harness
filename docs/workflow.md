@@ -31,7 +31,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 ## 3. PR 흐름
 
-1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. 순 증감 목표 ≤300줄.
+1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. production Go 순증 ≤300줄. 테스트는 test Go 예산(1,500줄)이 막는다.
 2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → `.assay-harness/brief.md`의 4블록 작성.
 3. PR 본문 = 브리프 + 한 줄 `prod Go before→after (net ±N / 1200) · test Go ±N · docs ±N`.
 4. 리뷰 (Track 1·2 모두): 라운드마다 claude·codex·agy 세 리뷰어를 다 쓴다. `assay-harness review`가 생기기 전에는 기존 clean-review 스킬, 생긴 뒤에는 `assay-harness review --reviewer claude --reviewer codex --reviewer agy` 자신. 한 리뷰어가 결과를 못 내면(quota 등) PR에 이유를 적고 나머지 결과로 진행한다. Track 2(`gitx`, 판정 로직, 리뷰 격리, exit 코드)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
