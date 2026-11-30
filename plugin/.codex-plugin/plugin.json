@@ -1,6 +1,6 @@
 {
   "name": "assay-harness",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Finish a code change so a person can decide in about a minute whether to trust it: verify it on a clean commit and write the one-page brief that becomes the pull request body.",
   "author": {
     "name": "jgoneit",
