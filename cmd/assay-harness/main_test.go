@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,11 +48,16 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// TestVerifyBrief runs verify from a subfolder of an isolated repository: a relative --brief is
-// resolved against the repository top, and a brief whose facts block cannot be written is exit
-// 2 with no facts printed.
-func TestVerifyBrief(t *testing.T) {
-	dir := t.TempDir()
+// newRepo makes a repository that shares nothing with the machine (no user, global or system Git
+// files; HOME in a temporary folder): a.go on main, then a feature commit on feat that changes it
+// and adds a_test.go. It changes into .assay-harness/sub, which Git status does not count and
+// which holds ctx.md.
+func newRepo(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // git prints the top with symbolic links resolved
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
 			t.Setenv(k, "")
@@ -64,18 +70,42 @@ func TestVerifyBrief(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	repo := filepath.Join(dir, "repo")
-	for _, args := range [][]string{{"init", "-q", "--template=", "-b", "main", repo}, {"-C", repo, "commit", "-q", "--allow-empty", "-m", "base"}} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	if err := os.MkdirAll(filepath.Join(repo, ".assay-harness", "sub"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, ".assay-harness", "brief.md"), []byte("no block\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	git(t, "init", "-q", "--template=", "-b", "main", repo)
+	write(t, filepath.Join(repo, "a.go"), "package a\n")
+	git(t, "-C", repo, "add", ".")
+	git(t, "-C", repo, "commit", "-qm", "base")
+	git(t, "-C", repo, "switch", "-qc", "feat")
+	write(t, filepath.Join(repo, "a.go"), "package a\n\nfunc A() {}\n")
+	write(t, filepath.Join(repo, "a_test.go"), "package a\n")
+	git(t, "-C", repo, "add", ".")
+	git(t, "-C", repo, "commit", "-qm", "feature")
+	write(t, filepath.Join(repo, ".assay-harness", "sub", "ctx.md"), "CONTEXT-NOTE\n")
 	t.Chdir(filepath.Join(repo, ".assay-harness", "sub"))
+	return repo
+}
+
+func git(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := cmp.Or(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(content), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestVerifyBrief runs verify from a subfolder of an isolated repository: a relative --brief is
+// resolved against the repository top, and a brief whose facts block cannot be written is exit
+// 2 with no facts printed.
+func TestVerifyBrief(t *testing.T) {
+	repo := newRepo(t)
+	write(t, filepath.Join(repo, ".assay-harness", "brief.md"), "no block\n")
 
 	var out, errOut bytes.Buffer
 	if code := run([]string{"verify", "--", "true"}, &out, &errOut); code != 2 || strings.Contains(out.String(), "assay-harness:facts") {
