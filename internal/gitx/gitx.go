@@ -28,7 +28,9 @@ func (e *Error) Error() string {
 func Run(dir string, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command("git", args...)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, &stdout, &stderr
+	cmd.Dir = dir
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		e := &Error{Args: append([]string(nil), args...), ExitCode: -1, Stderr: strings.TrimSpace(stderr.String())}
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -41,23 +43,46 @@ func Run(dir string, args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// Commit, Tree and MergeBase resolve revisions to full SHAs.
-func Commit(dir, rev string) (string, error) { return revParse(dir, rev+"^{commit}") }
-func Tree(dir, rev string) (string, error)   { return revParse(dir, rev+"^{tree}") }
+// Commit resolves rev to a full commit SHA.
+func Commit(dir, rev string) (string, error) {
+	return peel(dir, rev, "commit")
+}
+
+// Tree resolves rev to a full tree SHA.
+func Tree(dir, rev string) (string, error) {
+	return peel(dir, rev, "tree")
+}
+
+// MergeBase returns the full SHA of a best common ancestor of a and b.
 func MergeBase(dir, a, b string) (string, error) {
 	out, err := Run(dir, "merge-base", "--", a, b)
 	return strings.TrimSpace(string(out)), err
 }
+
+func peel(dir, rev, kind string) (string, error) {
+	sha, err := revParse(dir, rev)
+	if err != nil {
+		return "", err
+	}
+	return revParse(dir, sha+"^{"+kind+"}")
+}
+
 func revParse(dir, spec string) (string, error) {
 	out, err := Run(dir, "rev-parse", "--verify", "--end-of-options", spec)
-	if s := strings.TrimSpace(string(out)); err != nil || (s != "" && s[0] != '^') {
-		return s, err
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("gitx: invalid revision %q", spec)
+	s := strings.TrimSpace(string(out))
+	if s == "" || s[0] == '^' {
+		return "", fmt.Errorf("gitx: invalid revision %q", spec)
+	}
+	return s, nil
 }
 
 // Entry is one line of git status --porcelain=v1. Orig is set only for renames and copies.
-type Entry struct{ XY, Path, Orig string }
+type Entry struct {
+	XY, Path, Orig string
+}
 
 // Status lists work-tree changes, untracked files included, excluding top-level paths.
 func Status(dir string, exclude ...string) ([]Entry, error) {
@@ -69,75 +94,131 @@ func Status(dir string, exclude ...string) ([]Entry, error) {
 		args = append(args, ":(top,exclude,literal)"+p)
 	}
 	toks, err := runZ(dir, args...)
+	if err != nil {
+		return nil, err
+	}
 	var entries []Entry
 	for i := 0; i < len(toks); i++ {
-		r, orig := toks[i], ""
-		rc := len(r) >= 4 && strings.ContainsAny(r[:2], "RC")
-		if rc && i+1 < len(toks) {
-			orig, i = toks[i+1], i+1
-		}
-		if len(r) < 4 || r[2] != ' ' || (rc && orig == "") {
+		r := toks[i]
+		if len(r) < 4 || r[2] != ' ' {
 			return nil, fmt.Errorf("gitx: bad status %q", r)
 		}
-		entries = append(entries, Entry{r[:2], r[3:], orig})
+		orig := ""
+		if strings.ContainsAny(r[:2], "RC") {
+			if i+1 >= len(toks) || toks[i+1] == "" {
+				return nil, fmt.Errorf("gitx: bad status %q", r)
+			}
+			orig = toks[i+1]
+			i++
+		}
+		entries = append(entries, Entry{XY: r[:2], Path: r[3:], Orig: orig})
 	}
-	return entries, err
+	return entries, nil
 }
 
 // Change is one file changed between two commits.
 type Change struct {
 	Status         byte   // 'A', 'M', 'D', 'R' or 'T'
 	Path, OldPath  string // OldPath is set for 'R'
-	Added, Deleted int
-	Binary         bool // numstat printed "-" for both counts
+	Added, Deleted int    // both 0 for a binary file
 }
 
 // Changes lists files changed from base to head, in git's order, with rename detection (-M).
 func Changes(dir, base, head string) ([]Change, error) {
-	var out [2][]string
-	var err error
-	for i, flag := range [2]string{"--name-status", "--numstat"} {
-		if out[i], err = runZ(dir, "diff", "--no-color", "--no-ext-diff", "--no-relative", "-z", "-M", flag, "--end-of-options", base, head, "--"); err != nil {
-			return nil, err
-		}
+	diff := func(flag string) ([]string, error) {
+		return runZ(dir, "diff", "--no-color", "--no-ext-diff", "--no-relative", "-z", "-M", flag, "--end-of-options", base, head, "--")
 	}
-	return parseChanges(out[0], out[1])
+	nsToks, err := diff("--name-status")
+	if err != nil {
+		return nil, err
+	}
+	numToks, err := diff("--numstat")
+	if err != nil {
+		return nil, err
+	}
+	return parseChanges(nsToks, numToks)
 }
-func parseChanges(nsToks, numToks []string) (changes []Change, _ error) {
-	stats := make(map[string]Change, len(numToks))
-	for i := 0; i < len(numToks); i++ {
-		a, rest, _ := strings.Cut(numToks[i], "\t")
-		d, path, ok := strings.Cut(rest, "\t")
-		add, e1 := strconv.Atoi(a)
-		del, e2 := strconv.Atoi(d)
-		s := Change{Added: add, Deleted: del, Binary: a == "-" && d == "-"}
-		if ok && path == "" && i+2 < len(numToks) && numToks[i+1] != "" {
-			s.OldPath, path, i = numToks[i+1], numToks[i+2], i+2
-		}
-		if _, dup := stats[path]; !ok || path == "" || dup || (!s.Binary && (e1 != nil || e2 != nil || add < 0 || del < 0)) {
-			return nil, fmt.Errorf("gitx: bad numstat %q", numToks[i])
-		}
-		stats[path] = s
+
+func parseChanges(nsToks, numToks []string) ([]Change, error) {
+	stats, err := parseNumstat(numToks)
+	if err != nil {
+		return nil, err
 	}
+	var changes []Change
 	for i := 0; i < len(nsToks); {
-		st, old, path := nsToks[i], "", ""
-		if len(st) == 1 && strings.IndexByte("AMDT", st[0]) >= 0 && i+1 < len(nsToks) {
-			path, i = nsToks[i+1], i+2
-		} else if len(st) > 0 && st[0] == 'R' && i+2 < len(nsToks) && nsToks[i+1] != "" {
-			old, path, i = nsToks[i+1], nsToks[i+2], i+3
+		st := nsToks[i]
+		var old, path string
+		switch {
+		case len(st) == 1 && strings.IndexByte("AMDT", st[0]) >= 0 && i+1 < len(nsToks):
+			path = nsToks[i+1]
+			i += 2
+		case isRenameStatus(st) && i+2 < len(nsToks) && nsToks[i+1] != "":
+			old = nsToks[i+1]
+			path = nsToks[i+2]
+			i += 3
+		default:
+			return nil, fmt.Errorf("gitx: bad name-status %q", st)
 		}
 		s, ok := stats[path]
 		if path == "" || !ok || s.OldPath != old {
 			return nil, fmt.Errorf("gitx: diff mismatch for %q (%q)", path, st)
 		}
 		delete(stats, path)
-		changes = append(changes, Change{st[0], path, old, s.Added, s.Deleted, s.Binary})
+		changes = append(changes, Change{
+			Status:  st[0],
+			Path:    path,
+			OldPath: old,
+			Added:   s.Added,
+			Deleted: s.Deleted,
+		})
 	}
 	if len(stats) != 0 {
 		return nil, fmt.Errorf("gitx: %d extra numstat paths", len(stats))
 	}
 	return changes, nil
 }
+
+func parseNumstat(toks []string) (map[string]Change, error) {
+	stats := make(map[string]Change, len(toks))
+	for i := 0; i < len(toks); i++ {
+		tok := toks[i]
+		a, rest, _ := strings.Cut(tok, "\t")
+		d, path, ok := strings.Cut(rest, "\t")
+		if !ok {
+			return nil, fmt.Errorf("gitx: bad numstat %q", tok)
+		}
+		var s Change
+		if a != "-" || d != "-" { // numstat prints "-" for both counts of a binary file
+			add, errA := strconv.Atoi(a)
+			del, errD := strconv.Atoi(d)
+			if errA != nil || errD != nil || add < 0 || del < 0 {
+				return nil, fmt.Errorf("gitx: bad numstat %q", tok)
+			}
+			s.Added = add
+			s.Deleted = del
+		}
+		if path == "" {
+			if i+2 >= len(toks) || toks[i+1] == "" {
+				return nil, fmt.Errorf("gitx: bad numstat %q", tok)
+			}
+			s.OldPath = toks[i+1]
+			path = toks[i+2]
+			i += 2
+		}
+		_, dup := stats[path]
+		if path == "" || dup {
+			return nil, fmt.Errorf("gitx: bad numstat %q", tok)
+		}
+		stats[path] = s
+	}
+	return stats, nil
+}
+
+// isRenameStatus reports whether st is R followed by a three-digit similarity score.
+func isRenameStatus(st string) bool {
+	return len(st) == 4 && st[0] == 'R' && strings.Trim(st[1:], "0123456789") == ""
+}
+
 func runZ(dir string, args ...string) ([]string, error) {
 	out, err := Run(dir, args...)
 	if err != nil || len(out) == 0 {

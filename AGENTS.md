@@ -29,7 +29,7 @@ It runs `go vet` and `go test -race`; `budget_test.go` inside `go test` checks g
 
 ## Work
 
-- One slice, one branch (`feat/<slug>`, `fix/<slug>`), one PR, net ≤300 lines.
+- One slice, one branch (`feat/<slug>`, `fix/<slug>`), one PR, net ≤300 lines of production Go. Tests are bounded by the test Go budget.
 - The PR body is `.assay-harness/brief.md`: the machine facts block written by `assay-harness verify`, then the four judgment blocks. Mark self-made decisions `[AUTO]` and open questions `[ASK]`.
 - The session that implemented a PR does not count as its review. Every review round in this repository runs fresh read-only claude, codex and agy sessions; if one returns no result, the PR says why. Record each finding as fix, reject or defer with one line of reason.
 - Targets: macOS and Linux only. No native Windows code paths.

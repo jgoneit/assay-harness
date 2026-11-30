@@ -17,10 +17,31 @@ func must(t *testing.T, err error) {
 	}
 }
 
+var gitEnvVars = []string{
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_COMMON_DIR",
+	"GIT_NAMESPACE",
+	"GIT_PREFIX",
+}
+
+func unsetGitEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range gitEnvVars {
+		t.Setenv(k, "")
+		must(t, os.Unsetenv(k))
+	}
+}
+
 func newRepo(t *testing.T) string {
 	t.Helper()
+	unsetGitEnv(t)
 	root := t.TempDir()
-	cfg, dir := filepath.Join(root, "gitconfig"), filepath.Join(root, "repo")
+	cfg := filepath.Join(root, "gitconfig")
+	dir := filepath.Join(root, "repo")
 	must(t, os.WriteFile(cfg, nil, 0o600))
 	must(t, os.MkdirAll(dir, 0o755))
 	for k, v := range map[string]string{
@@ -72,7 +93,13 @@ func isHex40(s string) bool { return len(s) == 40 && strings.Trim(s, "0123456789
 
 func TestCommitAndTree(t *testing.T) {
 	empty, dir := newRepo(t), newRepo(t)
-	wantCommit := commitFile(t, dir, "a.txt", "hello\n")
+	writeFiles(t, dir,
+		"a.txt", "hello\n",
+		"a^{commit}", "not a commit\n",
+		"a^{tree}", "not a tree\n",
+	)
+	wantCommit := commitAll(t, dir, "init")
+	gitMust(t, dir, "tag", "-a", "v1", "-m", "release")
 
 	commit, err := Commit(dir, "HEAD")
 	if err != nil || !isHex40(commit) || commit != wantCommit {
@@ -82,6 +109,15 @@ func TestCommitAndTree(t *testing.T) {
 	if err != nil || !isHex40(tree) || tree == commit {
 		t.Fatalf("Tree(HEAD) = (%q, %v), want distinct 40-hex from %q", tree, err, commit)
 	}
+	if got, err := Commit(dir, "v1"); err != nil || got != wantCommit {
+		t.Fatalf("Commit(v1) = (%q, %v), want %q", got, err, wantCommit)
+	}
+	if got, err := Tree(dir, "v1"); err != nil || got != tree {
+		t.Fatalf("Tree(v1) = (%q, %v), want %q", got, err, tree)
+	}
+	if got, err := Commit(dir, tree); err == nil {
+		t.Fatalf("Commit(tree %q) = %q, want error", tree, got)
+	}
 	for _, tc := range []struct {
 		name, dir, rev string
 		wantGitErr     bool
@@ -90,12 +126,14 @@ func TestCommitAndTree(t *testing.T) {
 		{"empty repo HEAD", empty, "HEAD", true},
 		{"leading dash", dir, "--all", true},
 		{"negated rev", dir, "^HEAD", false},
+		{"blob rev", dir, "HEAD:a.txt", true},
+		{"peel path trap", dir, "HEAD:a", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, fn := range []func(string, string) (string, error){Commit, Tree} {
 				_, err := fn(tc.dir, tc.rev)
 				if ge, ok := errors.AsType[*Error](err); err == nil || (tc.wantGitErr && (!ok || ge.ExitCode == 0 || ge.Stderr == "")) {
-					t.Fatalf("err = %T (%v), want error (gitErr=%v)", err, err, tc.wantGitErr)
+					t.Errorf("err = %T (%v), want error (gitErr=%v)", err, err, tc.wantGitErr)
 				}
 			}
 		})
@@ -198,7 +236,7 @@ func TestChanges(t *testing.T) {
 	must(t, err)
 	want := []Change{
 		{Status: 'A', Path: "add.txt", Added: 3},
-		{Status: 'A', Path: "bin.dat", Binary: true},
+		{Status: 'A', Path: "bin.dat"},
 		{Status: 'D', Path: "del.txt", Deleted: 2},
 		{Status: 'M', Path: "mod.txt", Added: 1, Deleted: 1},
 		{Status: 'M', Path: "mode.txt"},
@@ -217,6 +255,7 @@ func TestChanges(t *testing.T) {
 }
 
 func TestRunError(t *testing.T) {
+	unsetGitEnv(t)
 	for _, tc := range []struct {
 		name, dir string
 		wantCode  int
@@ -244,11 +283,40 @@ func TestParseChangesErrors(t *testing.T) {
 		{"bad count", []string{"M", "a.txt"}, []string{"x\t0\ta.txt"}},
 		{"half binary", []string{"M", "a.txt"}, []string{"-\t1\ta.txt"}},
 		{"rename old mismatch", []string{"R100", "a", "b"}, []string{"0\t0\t", "c", "b"}},
+		{"malformed rename status", []string{"Rgarbage", "old", "new"}, []string{"0\t0\t", "old", "new"}},
+		{"short rename score", []string{"R50", "old", "new"}, []string{"0\t0\t", "old", "new"}},
+		{"long rename score", []string{"R1000", "old", "new"}, []string{"0\t0\t", "old", "new"}},
+		{"non-digit rename score", []string{"Rabc", "old", "new"}, []string{"0\t0\t", "old", "new"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, err := parseChanges(tc.ns, tc.num); err == nil {
 				t.Fatalf("parseChanges = %#v, want error", got)
 			}
 		})
+	}
+}
+
+func TestNewRepoIgnoresGitEnv(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "missing", "x")
+	for _, k := range gitEnvVars {
+		t.Setenv(k, bad)
+	}
+	t.Run("isolated", func(t *testing.T) {
+		dir := newRepo(t)
+		for _, k := range gitEnvVars {
+			if _, ok := os.LookupEnv(k); ok {
+				t.Fatalf("%s still set after newRepo", k)
+			}
+		}
+		want := commitFile(t, dir, "a.txt", "hello\n")
+		got, err := Commit(dir, "HEAD")
+		if err != nil || got != want {
+			t.Fatalf("Commit(HEAD) = (%q, %v), want %q", got, err, want)
+		}
+	})
+	for _, k := range gitEnvVars {
+		if got := os.Getenv(k); got != bad {
+			t.Fatalf("%s = %q after subtest, want restored %q", k, got, bad)
+		}
 	}
 }
