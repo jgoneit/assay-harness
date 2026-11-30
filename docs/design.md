@@ -11,7 +11,7 @@
 | 무엇 | 에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개 + 스킬 1개 |
 | 바이너리 | `assay-harness verify`, `assay-harness review` 두 커맨드. `review`는 Phase 1 실사용 관문을 지난 뒤 만든다 |
 | 언어 | Go (`go.mod` `go 1.26`), 표준 라이브러리만, `require` 0개 |
-| 설정 | 선택 파일 `.assay-harness.json`, 키 2개 (`verify`, `reviewers`) |
+| 설정 | 선택 파일 `.assay-harness.json`, 키 1개 (`reviewers`) |
 | 산출물 | `.assay-harness/brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `.assay-harness/reviews/<tree>.md` |
 | 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
@@ -54,7 +54,7 @@
 - **Git**: 사용자의 `git` CLI를 `os/exec` argv로. 셸 문자열 금지.
 - **설정 `.assay-harness.json`** (선택, `DisallowUnknownFields`):
   ```json
-  {"verify": ["go", "test", "./..."], "reviewers": ["codex"]}
+  {"reviewers": ["codex"]}
   ```
 - **배포**: 개발 중 `go install ./cmd/assay-harness`. v0.1.0부터 GitHub Release에 darwin·linux × amd64·arm64 바이너리 4개와 `SHA256SUMS`. Homebrew tap은 요청이 생길 때.
 - **CI**: GitHub Actions 워크플로 1개, `ubuntu-latest`·`macos-latest`에서 `scripts/check.sh`. 태그 릴리스 잡은 v0.1.0 때 추가.
@@ -86,12 +86,12 @@ Phase 1 끝 예상 ~700줄, Phase 2 끝 ~1,150줄.
 ## 5. `assay-harness verify`
 
 ```sh
-assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [args...]]
+assay-harness verify [--base <ref>] -- <cmd> [args...]
 ```
 
-1. **명령**: `--` 뒤 argv → `.assay-harness.json`의 `verify` → 없으면 exit 2.
+1. **명령**: `--` 뒤 argv. 없으면 exit 2. (`.assay-harness.json`의 `verify`, `--brief`, `--allow-dirty`는 실사용에서 한 번도 쓰이지 않아 Phase 3에서 지웠다.)
 2. **기준**: `--base` → `origin/HEAD`와의 merge-base → `main`과의 merge-base. base와 HEAD는 전체 SHA로 고정.
-3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3. `--allow-dirty`면 실행하되 헤더에 `커밋 안 된 변경 포함 — 증거 아님`.
+3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3.
 4. **실행**: 셸 없이 argv 그대로, stdout·stderr는 터미널로 통과. exit 0만 `PASS`, 0이 아니거나 신호 종료면 `FAIL`. 시간 제한 없음(중단은 사용자 몫).
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
 6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
@@ -99,7 +99,7 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
    - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부. 테스트 안에서의 rename은 base 때의 이름으로 "기존 테스트 변경"에 넣는다.
    - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
-7. **브리프 갱신** (PASS·FAIL일 때만): `--brief`(기본 `.assay-harness/brief.md`, 상대경로는 저장소 최상위 기준)가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
+7. **브리프 갱신** (PASS·FAIL일 때만): `.assay-harness/brief.md`가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
 8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지. 참조의 경로에는 공백이 없다(`` `ratio 3:2` `` 같은 글을 참조로 세지 않으려는 것; 공백이 든 경로의 줄 참조는 확인하지 않는다). 코드 구간은 본문을 백틱으로 나눴을 때 짝지어진 백틱 사이의 글이다(닫히지 않은 백틱 뒤는 아니다). 참조는 통째로 `path:line`·`path:a-b`인 코드 구간이고, 이름을 댄다는 것은 코드 구간이 경로 그대로이거나 `path:`로 시작한다는 뜻이다. 더 긴 경로의 일부나 코드 구간 밖 글은 치지 않는다.
 9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`의 상태 표에 `ok`인 리뷰어가 1명 이상이면 `fresh`(사실 줄에는 `리뷰 최신`), 그 밖에 리포트가 있으면 `stale`(`리뷰 낡음`), 없으면 `none`(`리뷰 없음`). 리뷰 폴더의 `.md`가 아닌 항목(`.DS_Store`, 중단된 쓰기의 `.tmp`)은 리포트로 치지 않는다. 리포트에는 서명이 없어 파일을 직접 쓰면 속일 수 있다. 신선도는 이 도구가 쓴 리포트를 가리키는 표시이지 증명이 아니다. 리뷰어의 답 본문은 읽지 않으므로, 답에 적힌 표 줄이 상태를 속이지 못한다. 커밋 대신 tree로 판정하므로 내용이 같은 rebase·amend는 fresh가 유지된다.
 10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
@@ -118,7 +118,7 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
 
 - 한 줄에는 판단에 쓰는 수만 둔다. 이름은 삭제한 테스트와 브리프에 없는 변경 파일만 단다. 둘 다 사람이 바로 따져야 하는 것이다.
 - 검증 명령과 테스트별 줄 수, 수정한 테스트 이름은 접는다. 검증 명령에 테스트 제외가 있으면, 브리프 본문의 "실제로 돌린 것"이 굵게 밝힌다(§6).
-- 커밋 안 된 변경으로 돌렸으면 `(변경 전 …)` 뒤에 `**커밋 안 된 변경 포함 — 증거 아님**`을 단다. 실패는 `검증 **실패**`.
+- 실패는 `검증 **실패**`.
 - 한 줄 끝은 리뷰 신선도(§5-9)다.
 
 **`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","dirty","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
@@ -127,7 +127,7 @@ assay-harness verify [--base <ref>] [--brief <path>] [--allow-dirty] [-- <cmd> [
 
 ## 6. 검수 브리프
 
-`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다.
+`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다: 브리프와 리뷰 리포트를 쓸 때 그 폴더에 `*` 한 줄짜리 `.gitignore`를 함께 써서, 저장소마다 ignore 설정을 하지 않아도 `git add -A`에 들어가지 않는다.
 
 접기 위는 관문 A의 4문항([workflow §2](workflow.md#2-단계와-관문))에 하나씩 답하는 네 제목과 "정해 주세요"다. 사람은 이 부분만 1분 안에 읽는다. 근거는 지우지 않고 `<details>` 안에 접는다. 템플릿은 `internal/verify/brief.md`.
 

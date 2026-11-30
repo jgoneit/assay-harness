@@ -15,9 +15,8 @@ import (
 // File is the configuration file's name at the repository top.
 const File = ".assay-harness.json"
 
-// Config holds the two settings docs/design.md §3 allows.
+// Config holds the one setting docs/design.md §3 allows.
 type Config struct {
-	Verify    []string `json:"verify"`    // the verification command as argv
 	Reviewers []string `json:"reviewers"` // reviewers for assay-harness review
 }
 

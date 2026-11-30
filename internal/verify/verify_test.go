@@ -69,21 +69,17 @@ func write(t *testing.T, dir, name, content string) {
 
 func TestRun(t *testing.T) {
 	cases := []struct {
-		name       string
-		setup      func(t *testing.T, dir string)
-		command    []string
-		allowDirty bool
-		wantCode   int
-		wantExit   int
-		wantDirty  bool
+		name     string
+		setup    func(t *testing.T, dir string)
+		command  []string
+		wantCode int
+		wantExit int
 	}{
 		{name: "pass", command: []string{"true"}, wantCode: ExitPass},
 		{name: "fail", command: []string{"sh", "-c", "exit 3"}, wantCode: ExitFail, wantExit: 3},
 		{name: "signal", command: []string{"sh", "-c", "kill -TERM $$"}, wantCode: ExitFail, wantExit: -1},
 		{name: "dirty refused", setup: func(t *testing.T, d string) { write(t, d, "x.txt", "x") },
-			command: []string{"touch", "ran"}, wantCode: ExitRefused, wantDirty: true},
-		{name: "dirty allowed", setup: func(t *testing.T, d string) { write(t, d, "x.txt", "x") },
-			command: []string{"true"}, allowDirty: true, wantCode: ExitPass, wantDirty: true},
+			command: []string{"touch", "ran"}, wantCode: ExitRefused},
 		{name: "private folder is not dirt", setup: func(t *testing.T, d string) { write(t, d, ".assay-harness/brief.md", "b") },
 			command: []string{"true"}, wantCode: ExitPass},
 		{name: "creates a file", command: []string{"touch", "new.txt"}, wantCode: ExitChanged},
@@ -93,12 +89,6 @@ func TestRun(t *testing.T) {
 		{name: "writes the private folder", command: []string{"sh", "-c", "mkdir -p .assay-harness && touch .assay-harness/x"}, wantCode: ExitPass},
 		{name: "cannot start", command: []string{"no-such-command-for-assay-harness"}, wantCode: ExitUsage},
 		{name: "no command", wantCode: ExitUsage},
-		{name: "command from config", setup: commitConfig(`{"verify": ["sh", "-c", "exit 5"]}`), wantCode: ExitFail, wantExit: 5},
-		{name: "argv wins over config", setup: commitConfig(`{"verify": ["false"]}`), command: []string{"true"}, wantCode: ExitPass},
-		{name: "unknown config key", setup: commitConfig(`{"verfy": ["true"]}`), command: []string{"true"}, wantCode: ExitUsage},
-		{name: "broken config", setup: commitConfig(`{"verify": `), command: []string{"true"}, wantCode: ExitUsage},
-		{name: "config with a second object", setup: commitConfig(`{"verify": ["true"]} {"verfy": 1}`), wantCode: ExitUsage},
-		{name: "config with a trailing brace", setup: commitConfig(`{"verify": ["true"]}}`), wantCode: ExitUsage},
 		{name: "git cannot start", setup: func(t *testing.T, d string) { t.Setenv("PATH", t.TempDir()) },
 			command: []string{"/usr/bin/true"}, wantCode: ExitChanged},
 	}
@@ -108,7 +98,7 @@ func TestRun(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(t, dir)
 			}
-			r, code, err := Run(Options{Dir: dir, AllowDirty: tc.allowDirty, Command: tc.command, Stdout: io.Discard, Stderr: io.Discard})
+			r, code, err := Run(Options{Dir: dir, Command: tc.command, Stdout: io.Discard, Stderr: io.Discard})
 			if code != tc.wantCode {
 				t.Fatalf("code = %d (err %v), want %d", code, err, tc.wantCode)
 			}
@@ -116,23 +106,14 @@ func TestRun(t *testing.T) {
 				t.Errorf("err = %v with code %d", err, code)
 			}
 			if code == ExitPass || code == ExitFail || code == ExitChanged {
-				if r.ExitCode != tc.wantExit || r.Pass != (code == ExitPass) || r.Dirty != tc.wantDirty {
-					t.Errorf("ExitCode %d Pass %v Dirty %v, want %d %v %v", r.ExitCode, r.Pass, r.Dirty, tc.wantExit, code == ExitPass, tc.wantDirty)
+				if r.ExitCode != tc.wantExit || r.Pass != (code == ExitPass) {
+					t.Errorf("ExitCode %d Pass %v, want %d %v", r.ExitCode, r.Pass, tc.wantExit, code == ExitPass)
 				}
 			}
 			if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
 				t.Error("the command ran although the run was refused")
 			}
 		})
-	}
-}
-
-// commitConfig commits .assay-harness.json with the given content.
-func commitConfig(content string) func(t *testing.T, dir string) {
-	return func(t *testing.T, dir string) {
-		write(t, dir, ".assay-harness.json", content)
-		git(t, dir, "add", ".")
-		git(t, dir, "commit", "-qm", "config")
 	}
 }
 
@@ -299,9 +280,9 @@ func TestFacts(t *testing.T) {
 	if got := Facts(r, refs); got != want {
 		t.Errorf("Facts =\n%s\nwant\n%s", got, want)
 	}
-	r.Pass, r.Dirty = false, true
+	r.Pass = false
 	r.DeletedTests = Counts{Paths: []string{"old_test.go"}, Deleted: 9}
-	if got := Facts(r, Refs{}); !strings.Contains(got, "(변경 전 `bbbbbbb`) · **커밋 안 된 변경 포함 — 증거 아님** · 검증 **실패** ") ||
+	if got := Facts(r, Refs{}); !strings.Contains(got, "(변경 전 `bbbbbbb`) · 검증 **실패** ") ||
 		!strings.Contains(got, "· 삭제 1 (`old_test.go`) · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 0 · 리뷰 없음\n") ||
 		!strings.Contains(got, "· 삭제 1 +0/-9\n") {
 		t.Errorf("Facts =\n%s", got)
