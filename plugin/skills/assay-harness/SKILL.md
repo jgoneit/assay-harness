@@ -28,8 +28,8 @@ In a brownfield area, also search for every consumer of what you change and comp
 3. Read the facts block at the top of `.assay-harness/brief.md`:
    - tests changed or deleted are named: say why in block 1;
    - `brief refs` counts the `path:line` and `path:a-b` references that exist at HEAD: fix the rest;
-   - `unmentioned changed files` lists changed files the brief never names: name each one.
-4. Fill in the four blocks. Keep the brief between 45 and 75 lines. Rerun verify after each edit; it rewrites only the facts block.
+   - `unmentioned changed files` lists changed files the brief never names: name each one in backticks, as `path` or `path:line`.
+4. Fill in the four blocks. Write every path in backticks. Keep the brief between 45 and 75 lines. Rerun verify after each edit; it rewrites only the facts block.
 5. Track 2: ask the user for an independent review by another model family before the pull request.
 6. Open the pull request with the brief as its body: `gh pr create --body-file .assay-harness/brief.md`.
 
