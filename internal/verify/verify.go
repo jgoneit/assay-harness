@@ -239,7 +239,7 @@ const (
 )
 
 // refPattern finds the brief's `path:line` and `path:first-last` references.
-var refPattern = regexp.MustCompile("`([^`\\s:]+):([0-9]+)(?:-([0-9]+))?`")
+var refPattern = regexp.MustCompile("`([^`\\n:]+):([0-9]+)(?:-([0-9]+))?`")
 
 // wordPattern finds the path-like words of the brief; a changed file is named only as a whole one.
 var wordPattern = regexp.MustCompile(`[\w./-]+`)
@@ -263,7 +263,7 @@ func Brief(path string, r Result) (Refs, error) {
 		return Refs{}, err
 	}
 	before, rest, opened := strings.Cut(string(text), openMark)
-	_, after, closed := strings.Cut(rest, closeMark)
+	_, after, closed := strings.Cut(rest, "\n"+closeMark) // the closing marker starts a line
 	if !opened || !closed {
 		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
 	}
@@ -271,7 +271,7 @@ func Brief(path string, r Result) (Refs, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return refs, err
 	}
-	tmp := path + ".tmp"
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
 	if err := os.WriteFile(tmp, []byte(before+Facts(r, refs)+after), 0o644); err != nil {
 		return refs, err
 	}
@@ -318,10 +318,11 @@ func Facts(r Result, refs Refs) string {
 	if r.Pass {
 		verdict = "**PASS**"
 	}
+	command := strings.ReplaceAll(strings.Join(r.Command, " "), "\n", " ") // keeps every fact on its line
 	return fmt.Sprintf("%s\n- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`\n"+
 		"- other %s · tests new %s · tests changed %s%s · tests deleted %s%s\n"+
 		"- brief refs %d/%d ok · unmentioned changed files %d%s\n%s",
-		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), strings.Join(r.Command, " "),
+		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), command,
 		r.Other, r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, quote(r.DeletedTests.Paths),
 		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), closeMark)
 }

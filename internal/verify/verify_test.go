@@ -279,6 +279,7 @@ func TestBrief(t *testing.T) {
 	write(t, dir, "a.go", "package a\n\nvar X = 1\n") // three lines
 	write(t, dir, "b.go", "package a\n")
 	write(t, dir, "c.go", "x\ny") // two lines, the last without a newline
+	write(t, dir, "d d.go", "x\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 	r, code, err := Run(Options{Dir: dir, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard})
@@ -301,10 +302,10 @@ func TestBrief(t *testing.T) {
 	}
 
 	head := "intro\n"
-	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
+	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `d d.go:1`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
 	write(t, dir, Private+"/brief.md", head+openMark+"\nstale\n"+closeMark+tail)
 	refs, err = Brief(path, r)
-	if want := (Refs{Total: 7, OK: 3, Unmentioned: []string{"b.go"}}); err != nil || refs.Total != want.Total ||
+	if want := (Refs{Total: 8, OK: 4, Unmentioned: []string{"b.go", "d d.go"}}); err != nil || refs.Total != want.Total ||
 		refs.OK != want.OK || !slices.Equal(refs.Unmentioned, want.Unmentioned) {
 		t.Errorf("refs = %+v (err %v), want %+v", refs, err, want)
 	}
@@ -321,6 +322,17 @@ func TestBrief(t *testing.T) {
 		"See `cmd/tool/main.go`, fee.go.bak and data_x.go, then fee.go.")
 	if want := []string{"main.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
 		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
+	}
+
+	// A command that prints the closing marker cannot end the block early.
+	odd := r
+	odd.Command = []string{"echo", "x\n" + closeMark + " " + closeMark}
+	if _, err := Brief(path, odd); err != nil {
+		t.Fatal(err)
+	}
+	once := read()
+	if _, err := Brief(path, odd); err != nil || read() != once || strings.Count(once, openMark) != 1 {
+		t.Errorf("a marker in the command broke the block (err %v):\n%s", err, read())
 	}
 
 	write(t, dir, Private+"/brief.md", "no block\n")
