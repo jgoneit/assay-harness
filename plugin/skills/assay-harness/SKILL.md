@@ -1,11 +1,11 @@
 ---
 name: assay-harness
-description: Finish a code change so a person can decide in about a minute whether to trust it. Pick a Track, verify on a clean commit with the assay-harness binary, and write the four-block brief that becomes the pull request body. Use when you finish or hand over a change, open a pull request, or the user asks for a brief, for verification, or for assay-harness.
+description: Finish a code change so a person can decide in about a minute whether to trust it. Pick a Track, verify on a clean commit with the assay-harness binary, and write the answer-first brief that becomes the pull request body. Use when you finish or hand over a change, open a pull request, or the user asks for a brief, for verification, or for assay-harness.
 ---
 
 # assay-harness
 
-The person who decides on your change reads one page: `.assay-harness/brief.md`. The `assay-harness` binary writes its facts block; you write the four blocks below it. Write the brief in the user's language.
+The person who decides on your change reads one page: `.assay-harness/brief.md`. The `assay-harness` binary writes its facts line; you write the rest. Write the brief in the user's language.
 
 ## Start: pick a Track
 
@@ -19,33 +19,35 @@ In a brownfield area, also search for every consumer of what you change and comp
 
 ## Finish
 
-1. Commit your work. `assay-harness verify` refuses uncommitted changes. `--allow-dirty` runs anyway, but the facts then say "not evidence". If you set `"verify"` in `.assay-harness.json`, commit that file too.
+1. Commit your work. `assay-harness verify` refuses uncommitted changes. `--allow-dirty` runs anyway, but the facts then say the run is not evidence. If you set `"verify"` in `.assay-harness.json`, commit that file too.
 2. Run `assay-harness verify -- <the project's check command>`, or `assay-harness verify` when `.assay-harness.json` sets `"verify"`. Exit 0 is the only pass. The other codes:
    - 1: the command failed;
    - 2: usage, configuration or brief error, or the command could not start;
    - 3: refused (uncommitted changes, no base, not a repository);
    - 4: the command changed the repository, or git could not run.
-3. Read the facts block at the top of `.assay-harness/brief.md`:
-   - tests changed or deleted are named: say why in block 1;
-   - `brief refs` counts the `path:line` and `path:a-b` references that exist at HEAD: fix the rest;
-   - `unmentioned changed files` lists changed non-test files the brief never names: name each one in backticks, as `path` or `path:line`.
-4. Replace the Track line under the facts block with your Track and one reason, then fill in the four blocks. Write every path in backticks. Keep the brief between 45 and 75 lines. Rerun verify after each edit; it rewrites only the facts block.
-5. Track 2: ask the user for an independent review by another model family. Fix, reject or defer each finding, and say which in block 1.
+3. Read the facts line at the top of `.assay-harness/brief.md`. It counts the `path:line` and `path:a-b` references that exist at HEAD (가리킨 줄): fix the rest. It lists changed non-test files the brief never names (브리프에 없는 변경 파일): name each one in backticks, as `path` or `path:line`, in the fold if not above it.
+4. Write the brief as described below. Write every path in backticks. Rerun verify after each edit; it rewrites only the facts block.
+5. Track 2: ask the user for an independent review by another model family. Fix, reject or defer each finding, and say which in the fold.
 6. After any new commit, rerun verify so the facts describe HEAD. Then open the pull request with the brief as its body: `gh pr create --body-file .assay-harness/brief.md`.
 
-## The four blocks
+## The brief
 
-1. **What changed and why.** One or two lines. Each judgment as "X instead of Y: reason, source (user confirmed, `path:line`, or data)". Each decision you made alone as `[AUTO]`, with `path:line` and what breaks if it is wrong.
-2. **How it was checked.** Decision table rows or scenarios, each with its test name, and which real boundary each one touched: a real database, a real API, a browser, or unit tests only.
-3. **What was not checked.** Boundaries replaced by mocks, data you could not compare, and untestable parts with their fallback (dry run, flag, staged rollout).
-4. **Where to look.** At most five `path:a-b` items, each with its risk, and `[ASK]` for existing behaviour you cannot tell is intended or a bug.
+The person reads only the part above the fold, in about a minute. Under each of its five headings write at most three short sentences in plain words: no requirement IDs, no formulas unless the formula is the assumption, and file paths only under the fourth heading.
+
+1. **무엇이 바뀌었나**: what a user or caller now sees differently, with one concrete effect.
+2. **가장 중요한 가정**: the one assumption that makes the change wrong if it is wrong, and its source: the user confirmed it, data, or your own guess.
+3. **실제로 돌린 것**: the checks that ran and their result. Put in bold every test you excluded or skipped, every expected value you changed, and any independent review you did not get, each with its reason.
+4. **직접 볼 곳**: at most three `path:a-b` items, each with its risk.
+5. **정해 주세요**: `[ASK]` for existing behaviour you cannot tell is intended or a bug, and for choices only the person can make. Write that there are none when there are none.
+
+Below the fold, inside `<details>`: your Track and one reason; each decision you made alone as `[AUTO]`, with `path:line` and what breaks if it is wrong; scenarios with their test names and the real boundary each touched (a real database, a real API, a browser, or unit tests only); and what was not checked, such as boundaries replaced by mocks and data you could not compare.
 
 `[AUTO]` and `[ASK]` are fixed tokens. Keep them as written.
 
 ## Setup
 
 - Install the binary: `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest`.
-- Keep the brief out of commits. If `git check-ignore -q .assay-harness/brief.md` fails, add `.assay-harness/` to `.git/info/exclude`.
+- Keep the brief out of commits. If `git check-ignore -q .assay-harness/brief.md` fails, add `.assay-harness/` to the file `git rev-parse --git-path info/exclude` prints. In a linked worktree that file is shared with the main checkout, which is intended.
 
 ## Lasting knowledge
 

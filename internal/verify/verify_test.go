@@ -260,16 +260,20 @@ func TestFacts(t *testing.T) {
 		ChangedTests: Counts{Paths: []string{"order_test.go"}, Added: 2, Deleted: 7}}
 	refs := Refs{Total: 6, OK: 5, Unmentioned: []string{"b.go"}}
 	want := "<!-- assay-harness:facts -->\n" +
-		"- HEAD `aaaaaaa` · base `bbbbbbb` · clean · verify **PASS** 1.8s `go test ./...`\n" +
-		"- other 2 +85/-12 · tests new 0 +0/-0 · tests changed 1 +2/-7 (`order_test.go`) · tests deleted 0 +0/-0\n" +
-		"- brief refs 5/6 ok · unmentioned changed files 1 (`b.go`)\n" +
+		"**자동 확인** `aaaaaaa` (변경 전 `bbbbbbb`) · 검증 **통과** 1.8초 · 테스트 외 2파일 +85/-12 · " +
+		"테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`)\n" +
+		"<details><summary>검증 명령과 테스트 파일</summary>\n\n" +
+		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 1 +2/-7 (`order_test.go`) · 삭제 0 +0/-0\n" +
+		"</details>\n" +
 		"<!-- /assay-harness:facts -->"
 	if got := Facts(r, refs); got != want {
 		t.Errorf("Facts =\n%s\nwant\n%s", got, want)
 	}
 	r.Pass, r.Dirty = false, true
-	if got := Facts(r, Refs{}); !strings.Contains(got, "· dirty — not evidence · verify **FAIL** ") ||
-		!strings.Contains(got, "- brief refs 0/0 ok · unmentioned changed files 0\n") {
+	r.DeletedTests = Counts{Paths: []string{"old_test.go"}, Deleted: 9}
+	if got := Facts(r, Refs{}); !strings.Contains(got, "(변경 전 `bbbbbbb`) · **커밋 안 된 변경 포함 — 증거 아님** · 검증 **실패** ") ||
+		!strings.Contains(got, "· 삭제 1 (`old_test.go`) · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 0\n") ||
+		!strings.Contains(got, "· 삭제 1 +0/-9\n") {
 		t.Errorf("Facts =\n%s", got)
 	}
 }
