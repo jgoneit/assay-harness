@@ -69,7 +69,7 @@ func Run(o Options) (Result, int, error) {
 	var r Result
 	root, err := gitx.Run(o.Dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return r, gitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
+		return r, GitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
 	}
 	r.Root = strings.TrimSpace(string(root))
 	cfg, err := config.Load(r.Root)
@@ -83,10 +83,10 @@ func Run(o Options) (Result, int, error) {
 		return r, ExitUsage, errors.New("no verification command; give one after -- or set verify in " + config.File)
 	}
 	if r.Head, err = gitx.Commit(r.Root, "HEAD"); err != nil {
-		return r, gitFailure(err), err
+		return r, GitFailure(err), err
 	}
 	if r.Base, err = ResolveBase(r.Root, r.Head, o.Base); err != nil {
-		return r, gitFailure(err), err
+		return r, GitFailure(err), err
 	}
 	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
 		return r, ExitChanged, err
@@ -138,9 +138,9 @@ func Run(o Options) (Result, int, error) {
 	return r, ExitPass, nil
 }
 
-// gitFailure is the exit code for a git error before the run: git that could not start is
+// GitFailure is the exit code for a git error before the run: git that could not start is
 // exit 4, any other failure (no repository, unknown ref) is a refusal.
-func gitFailure(err error) int {
+func GitFailure(err error) int {
 	if e, ok := errors.AsType[*gitx.Error](err); ok && e.ExitCode == -1 {
 		return ExitChanged
 	}
@@ -270,14 +270,19 @@ func Brief(path string, r Result) (Refs, error) {
 		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
 	}
 	refs := checkRefs(r, before+after)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return refs, err
-	}
+	return refs, WriteFile(path, []byte(before+Facts(r, refs)+after))
+}
+
+// WriteFile replaces path through a temporary file and a rename, creating its folder.
+func WriteFile(path string, b []byte) error {
 	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, []byte(before+Facts(r, refs)+after), 0o644); err != nil {
-		return refs, err
+	err := os.MkdirAll(filepath.Dir(path), 0o755)
+	if err == nil {
+		if err = os.WriteFile(tmp, b, 0o644); err == nil {
+			return os.Rename(tmp, path)
+		}
 	}
-	return refs, os.Rename(tmp, path)
+	return errors.Join(err, os.Remove(tmp))
 }
 
 // checkRefs counts the references in body whose file exists at HEAD and holds the lines named.

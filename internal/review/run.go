@@ -27,7 +27,6 @@ var Timeout = 10 * time.Minute                     // how long one reviewer may 
 type RunOptions struct {
 	Dir, Base, Context string    // start dir, --base ("" = verify rule), --context abs path ("" = none)
 	Reviewers          []string  // --reviewer values in order; empty means the config's reviewers
-	MaxBytes           int       // --max-bytes, 0 for the default
 	Stderr             io.Writer // warnings
 }
 
@@ -45,7 +44,7 @@ type Report struct {
 func Run(o RunOptions) (r Report, code int, err error) {
 	top, err := gitx.Run(o.Dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return r, gitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
+		return r, verify.GitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
 	}
 	root := strings.TrimRight(string(top), "\r\n")
 	cfg, err := config.Load(root)
@@ -64,7 +63,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		r.Base, err = verify.ResolveBase(root, r.Head, o.Base)
 	}
 	if err != nil {
-		return r, gitFailure(err), err
+		return r, verify.GitFailure(err), err
 	}
 	before, err := Capture(root)
 	tree, terr := gitx.Tree(root, r.Head)
@@ -74,7 +73,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 	if len(before.Status) > 0 && o.Stderr != nil {
 		fmt.Fprintln(o.Stderr, "warning: uncommitted changes exist; only committed HEAD is reviewed")
 	}
-	packet, err := Packet(Options{Root: root, Base: r.Base, Head: r.Head, Context: o.Context, MaxBytes: o.MaxBytes})
+	packet, err := Packet(Options{Root: root, Base: r.Base, Head: r.Head, Context: o.Context})
 	if _, ok := errors.AsType[*gitx.Error](err); ok {
 		return r, verify.ExitChanged, err
 	}
@@ -98,14 +97,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("the review changed the original repository"))
 	}
 	path := filepath.Join(root, verify.Private, "reviews", tree[:min(len(tree), 12)]+".md")
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-		if err = os.WriteFile(tmp, formatReport(r), 0o644); err == nil {
-			err = os.Rename(tmp, path)
-		}
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
+	if err = verify.WriteFile(path, formatReport(r)); err != nil {
 		return r, verify.ExitChanged, err
 	}
 	r.Path = path
@@ -113,13 +105,6 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitPass, nil
 	}
 	return r, verify.ExitChanged, errors.New("all reviewers unavailable")
-}
-
-func gitFailure(err error) int {
-	if e, ok := errors.AsType[*gitx.Error](err); ok && e.ExitCode == -1 {
-		return verify.ExitChanged
-	}
-	return verify.ExitRefused
 }
 
 func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome {
