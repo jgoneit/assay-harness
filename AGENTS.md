@@ -33,5 +33,5 @@ It runs `gofmt`, `go vet`, `go test -race`, and the line and dependency budgets.
 - The PR body is `.assay-harness/brief.md`: the machine facts block written by `assay-harness verify`, then the four judgment blocks. Mark self-made decisions `[AUTO]` and open questions `[ASK]`.
 - The session that implemented a PR does not count as its review. Every review round in this repository runs fresh read-only claude, codex and agy sessions; if one returns no result, the PR says why. Record each finding as fix, reject or defer with one line of reason.
 - Targets: macOS and Linux only. No native Windows code paths.
-- `local/` is ignored and holds private inputs. Never quote conversations, local config paths or private plans in commits, PRs or docs.
+- `.local/` is ignored and holds private inputs; Go tooling skips it. Never quote conversations, local config paths or private plans in commits, PRs or docs.
 - Language: `AGENTS.md`, `SKILL.md`, code and comments in English; `README.md` and `docs/` in Korean.

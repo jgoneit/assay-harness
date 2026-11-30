@@ -42,24 +42,20 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 검증 명령은 하나: `scripts/check.sh`. CI도 같은 파일을 돈다.
 
-```sh
-#!/bin/sh
-set -eu
-test -z "$(gofmt -l .)"
-go vet ./...
-go test -race -count=1 ./...
-lines() { if [ $# -eq 0 ]; then echo 0; else cat "$@" | wc -l | tr -d ' '; fi; }
-prod=$(lines $(find cmd internal -name '*.go' ! -name '*_test.go'))
-tests=$(lines $(find cmd internal -name '*_test.go'))
-echo "prod_go=$prod/1200 test_go=$tests/1500"
-[ "$prod" -le 1200 ]
-[ "$tests" -le 1500 ]
-[ "$(lines AGENTS.md)" -le 80 ]
-[ "$(lines plugin/skills/assay-harness/SKILL.md)" -le 70 ]
-[ "$(go list -m all | wc -l | tr -d ' ')" -eq 1 ]
-```
+`scripts/check.sh`는 세 단계만 돈다: 추적 중인 `.go` 파일의 `gofmt -l`, `go vet ./...`, `go test -race -count=1 ./...`. 첫 실패에서 멈춘다.
 
-- 한 줄에 하나씩 쓴다. `set -e`는 `[ a ] && [ b ]`의 앞쪽 실패로 멈추지 않아 상한 초과가 통과로 바뀐다.
+예산은 셸이 아니라 `go test` 안의 `budget_test.go`가 본다.
+
+| 예산 | 상한 | 읽지 못하면 |
+| --- | --- | --- |
+| 제품 Go 줄 수 (`_test.go`·`testdata/` 밖) | 1,200 | 실패. 0줄로 세어져도 실패 |
+| 테스트 Go 줄 수 | 1,500 | 실패 |
+| `go.mod`의 `require` | 0개 | 실패 |
+| `AGENTS.md` | 80줄 | 실패 |
+| `SKILL.md` (Day 5에 추가) | 70줄 | 실패 |
+
+- 셸에서 Go 테스트로 옮긴 이유: macOS와 Ubuntu(dash)에서 `wc` 출력 모양과 `pipefail` 지원이 달라, 파일을 못 읽은 경우가 통과로 바뀌는 틈이 생긴다. Go 테스트는 두 OS에서 같은 코드로 돌고 읽기 오류가 곧 실패다.
+- Git이 무시하는 개인 폴더(`.local/`)는 검증 입력이 아니다. Go 도구는 `.`으로 시작하는 폴더를 건너뛰고, `gofmt`는 추적 파일만 본다.
 
 - 줄 수는 `gofmt` 뒤 물리 줄 수. 한 줄 압축으로 피할 수 없다.
 - 상한에 닿으면 먼저 지울 것을 고른다. 새 파서·분류기·호환 계층으로 해결하지 않는다.
@@ -92,6 +88,6 @@ echo "prod_go=$prod/1200 test_go=$tests/1500"
 
 ## 7. 로컬 기록
 
-- `local/`은 Git 무시. `local/inputs/v2-draft/`는 오너 초안 사본, `local/proposals/{claude,codex,agy}.md`는 이번 재설계의 독립 제안 원문.
+- `.local/`은 Git 무시. `.local/inputs/v2-draft/`는 오너 초안 사본, `.local/proposals/{claude,codex,agy}.md`는 이번 재설계의 독립 제안 원문.
 - 작업 중 기록은 `.assay-harness/brief.md` 1장이 전부다. 타임라인·세션 요약 문서를 만들지 않는다.
 - 공개 문서와 커밋 메시지에 대화 인용, 로컬 설정 경로, 개인 계획 기록을 넣지 않는다.

@@ -1,7 +1,7 @@
 # assay-harness 설계
 
 - 상태: 설계 확정안 (구현 전) · 기준일 2026-11-30 · 제품·저장소·실행 파일 이름 `assay-harness` (오너 결정 1, 2026-11-30). Jaekit v1을 대신하는 새 제품
-- 입력: 오너 초안 5편(`local/inputs/v2-draft/`), Claude·Codex·agy 독립 제안 3편(`local/proposals/`, Git 무시)
+- 입력: 오너 초안 5편(`.local/inputs/v2-draft/`), Claude·Codex·agy 독립 제안 3편(`.local/proposals/`, Git 무시)
 - 작업 방식은 [workflow.md](workflow.md)
 
 ## 0. 한눈에
@@ -70,10 +70,13 @@ internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참
 internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
+plugin/plugin.json                 agy 매니페스트
 plugin/skills/assay-harness/SKILL.md      공용 스킬 (영어, ≤70줄)
 plugin/skills/assay-harness/brief.md      브리프 템플릿
 .claude-plugin/marketplace.json    Claude Code 마켓플레이스
+.agents/plugins/marketplace.json   Codex 로컬 카탈로그
 scripts/check.sh                   단일 검증 진입점
+budget_test.go                     줄 수·의존성·AGENTS.md 예산
 AGENTS.md, CLAUDE.md, README.md, docs/
 ```
 
@@ -153,10 +156,10 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [-
 4. **리뷰 지시의 계약**: 지적마다 ① 깨지는 규칙·불변식 ② 재현 가능한 실패 시나리오 ③ `path:line`. 스타일·추측·테스트 헬퍼 과잉 방어 금지. 브리프가 diff와 어긋나면(숨은 `[AUTO]`, 빠진 Mock 경계) 지적한다. 없으면 `NO_FINDINGS`.
 5. **격리**: `git archive HEAD`를 임시 폴더 `src/`에 풀고 `chmod -R a-w`. 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
 6. **원본 무변경 확인**: 실행 전후 원본의 HEAD와 §5-3 status를 비교. 다르면 출력을 버리고 exit 4. 경계: Git이 무시하는 파일의 변경은 보지 않는다.
-7. **호출 argv** (v1 Spar에서 쓰던 형태, Day 1에 현재 버전으로 스모크):
+7. **호출 argv** (2026-11-30 Day 1 스모크로 확인: claude 2.1.332, codex 0.172.0, agy 1.5.20. 셋 다 입력 대기 없이 exit 0으로 끝났고, 심어 둔 결함을 `path:line`으로 짚었고, 스냅샷은 그대로였다):
    - claude: `claude -p --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --disable-slash-commands [--model m]`, 패킷은 stdin
-   - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지
-   - agy: `agy -p "<짧은 안내: PACKET.md를 읽고 지시대로 답하라>" --sandbox --mode plan --disable-slash-commands --print-timeout 600s [--model m]`, 패킷은 `src/PACKET.md`(chmod 전에 씀). Linux 단일 인자 상한(128KiB) 때문에 argv로 넘기지 않는다
+   - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지. `--ignore-user-config` 때문에 사용자 설정 모델이 아니라 codex 기본 모델로 돈다(Day 1: `gpt-6.2-sol`)
+   - agy: `agy -p "<짧은 안내: PACKET.md를 읽고 지시대로 답하라>" --sandbox --disable-slash-commands --print-timeout 600s [--model m]`, 패킷은 `src/PACKET.md`(chmod 전에 씀). Linux 단일 인자 상한(128KiB) 때문에 argv로 넘기지 않는다. `--mode plan`은 `--disable-slash-commands`와 함께면 효과가 없다고 agy가 경고해 뺐다
 8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과(프로세스 그룹째 종료) → 그 리뷰어만 `unavailable: <stderr 마지막 줄>`. 재시도·대체·429 분류 없음.
 9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
 10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` ref 없음 · `4` 전원 실패, 또는 원본이 바뀜.
@@ -168,8 +171,9 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]... [-
   - 마무리: `assay-harness verify` → 브리프 4블록 → Track 2면 다른 모델 계열로 `assay-harness review --context` → 지적 처리 → PR 본문.
   - 영구 지식: 같은 영역을 두 번째 건드리거나 `[ASK]`가 나오면 `docs/domain/<area>.md`에 10~20줄. 반복 결함은 테스트·린트로 올린다.
 - **Claude Code**: `.claude-plugin/marketplace.json` + `plugin/.claude-plugin/plugin.json` (v1과 같은 형식, 확인).
-- **Codex**: `plugin/.codex-plugin/plugin.json` (v1에 같은 형식 있음, agy 확인).
-- **agy**: `agy plugin install|import`, `agy plugin validate`가 있다(확인). Claude 형식을 그대로 읽는지는 Day 1에 `validate`로 확인하고, 안 되면 `plugin/plugin.json` 1개를 더한다.
+- **Codex**: `plugin/.codex-plugin/plugin.json`에 `"skills": "./skills/"` (v1 세 플러그인과 같은 형식, 확인). 저장소 로컬 카탈로그 `.agents/plugins/marketplace.json`(`./plugin`)은 v1 방식을 따른 가정이며 Day 5 설치로 확인한다.
+- **agy**: Claude 형식만 있으면 `agy plugin validate`가 실패한다(`no plugin.json found`, 확인). `plugin/plugin.json`(`name`, `description`, `version`, `"skills": "./skills/"`)을 더하면 일반·`--strict` 검증 모두 통과한다(확인).
+- 공개 마켓에 낼 때는 `LICENSE`가 필요하다(Claude 검증기 경고, 확인). 비공개 동안은 넣지 않는다.
 - **호스트 훅 배포 안 함.** 안전은 호스트 샌드박스·권한에 맡긴다.
 
 ## 9. 비목표 헌법
