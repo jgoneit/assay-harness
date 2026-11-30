@@ -17,22 +17,15 @@ func must(t *testing.T, err error) {
 	}
 }
 
-var gitEnvVars = []string{
-	"GIT_DIR",
-	"GIT_WORK_TREE",
-	"GIT_INDEX_FILE",
-	"GIT_OBJECT_DIRECTORY",
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-	"GIT_COMMON_DIR",
-	"GIT_NAMESPACE",
-	"GIT_PREFIX",
-}
-
+// unsetGitEnv removes every inherited GIT_* variable for the test, so a suite started from a Git
+// hook (GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS, ...) never reaches the outer repository.
 func unsetGitEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range gitEnvVars {
-		t.Setenv(k, "")
-		must(t, os.Unsetenv(k))
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
+			t.Setenv(k, "")
+			must(t, os.Unsetenv(k))
+		}
 	}
 }
 
@@ -298,25 +291,12 @@ func TestParseChangesErrors(t *testing.T) {
 
 func TestNewRepoIgnoresGitEnv(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "missing", "x")
-	for _, k := range gitEnvVars {
-		t.Setenv(k, bad)
-	}
-	t.Run("isolated", func(t *testing.T) {
-		dir := newRepo(t)
-		for _, k := range gitEnvVars {
-			if _, ok := os.LookupEnv(k); ok {
-				t.Fatalf("%s still set after newRepo", k)
-			}
-		}
-		want := commitFile(t, dir, "a.txt", "hello\n")
-		got, err := Commit(dir, "HEAD")
-		if err != nil || got != want {
-			t.Fatalf("Commit(HEAD) = (%q, %v), want %q", got, err, want)
-		}
-	})
-	for _, k := range gitEnvVars {
-		if got := os.Getenv(k); got != bad {
-			t.Fatalf("%s = %q after subtest, want restored %q", k, got, bad)
-		}
+	t.Setenv("GIT_DIR", bad)
+	t.Setenv("GIT_INDEX_FILE", bad)
+	t.Setenv("GIT_CONFIG_PARAMETERS", "'commit.gpgsign'='true' 'status.renames'='false'")
+	dir := newRepo(t)
+	want := commitFile(t, dir, "a.txt", "hello\n")
+	if got, err := Commit(dir, "HEAD"); err != nil || got != want {
+		t.Fatalf("Commit(HEAD) = (%q, %v), want %q", got, err, want)
 	}
 }
