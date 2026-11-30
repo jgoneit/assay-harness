@@ -36,7 +36,7 @@ The person reads only the part above the fold, in about a minute. Under each of 
 
 1. **무엇이 바뀌었나**: what a user or caller now sees differently, with one concrete effect.
 2. **가장 중요한 가정**: the one assumption that makes the change wrong if it is wrong, and its source: the user confirmed it, data, or your own guess.
-3. **실제로 돌린 것**: the checks that ran and their result. Put in bold every test you excluded or skipped, every expected value you changed, and any independent review you did not get, each with its reason.
+3. **실제로 돌린 것**: the checks that ran and their result. Put in bold every test you deleted, excluded or skipped, every test whose expectation you changed or weakened, and any independent review you did not get, each with its reason.
 4. **직접 볼 곳**: at most three `path:a-b` items, each with its risk.
 5. **정해 주세요**: `[ASK]` for existing behaviour you cannot tell is intended or a bug, and for choices only the person can make. Write that there are none when there are none.
 

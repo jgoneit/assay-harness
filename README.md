@@ -14,7 +14,7 @@
    - Claude Code: `claude plugin install assay-harness --marketplace jgoneit/assay-harness`
    - Codex: `codex plugin marketplace add jgoneit/assay-harness --ref main`, 이어서 `codex plugin add assay-harness@assay-harness`
    - agy: `agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin`
-3. 브리프는 커밋하지 않는다. `git check-ignore -q .assay-harness/brief.md`가 실패하는 저장소에서는 `.assay-harness/`를 `.git/info/exclude`에 넣는다.
+3. 브리프는 커밋하지 않는다. `git check-ignore -q .assay-harness/brief.md`가 실패하는 저장소에서는 `.assay-harness/`를 `git rev-parse --git-path info/exclude`가 알려 주는 파일에 넣는다(linked worktree에서도 맞는 경로).
 
 | 문서 | 내용 |
 | --- | --- |
