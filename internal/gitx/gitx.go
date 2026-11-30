@@ -18,10 +18,9 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	if first, _, _ := strings.Cut(e.Stderr, "\n"); first != "" {
-		return fmt.Sprintf("git %s: exit %d: %s", strings.Join(e.Args, " "), e.ExitCode, strings.TrimRight(first, "\r"))
-	}
-	return fmt.Sprintf("git %s: exit %d", strings.Join(e.Args, " "), e.ExitCode)
+	first, _, _ := strings.Cut(e.Stderr, "\n")
+	msg := fmt.Sprintf("git %s: exit %d: %s", strings.Join(e.Args, " "), e.ExitCode, strings.TrimRight(first, "\r"))
+	return strings.TrimSuffix(msg, ": ")
 }
 
 // Run runs git with args in dir and returns stdout. Any failure is an *Error.

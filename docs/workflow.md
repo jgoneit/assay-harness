@@ -6,7 +6,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 | 누구 | 맡는 일 | 하지 않는 일 |
 | --- | --- | --- |
-| **Claude** (리드) | 설계 문서, 작업 조각 정의(조각마다 결정표 + 수용 테스트 이름), Go 구현: `verify`(실행·재확인·헤더·브리프·참조 대조·훅)와 그 `cmd` 연결, `SKILL.md`·README·AGENTS.md, 통합, 오너 보고 | 자기 구현의 리뷰 |
+| **Claude** (리드) | 설계 문서, 작업 조각 정의(조각마다 결정표 + 수용 테스트 이름), Go 구현: `verify`(실행·재확인·헤더·브리프·참조 대조)와 그 `cmd` 연결, `SKILL.md`·README·AGENTS.md, 통합, 오너 보고 | 자기 구현의 리뷰 |
 | **agy** | Go 구현: `gitx`, `review`(패킷·스냅샷·리뷰어 어댑터)와 그 `cmd` 연결 + table-driven 테스트, 디버깅 | 자기 PR 리뷰 |
 | **Codex** | Day 1 CLI 스모크(3종 argv), 플러그인 매니페스트 검증(`claude`·`agy plugin validate`, Codex 설치), PR마다 "불필요한 가드·예산" 감사, 리뷰어 3명 중 하나 | 핵심 경로 단독 구현 |
 | **오너** | 이름·공개·태그·머지, dogfood 대상, 60초 검수 체감 | — |
@@ -21,13 +21,13 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | 단계 | 기간 | 범위 | 수용 확인 |
 | --- | --- | --- | --- |
 | **Phase 0** | Day 1 | 골격, CI, 모델 CLI 스모크 | `scripts/check.sh` 로컬·CI 통과. 임시 폴더에서 claude·codex·agy 읽기 전용 argv를 실행해 결과(성공 여부, 파일 무변경)를 PR에 기록 |
-| **Phase 1** | Day 2~5 | `verify`, 훅, 스킬, 플러그인 매니페스트 | 아래 시나리오 테스트 전부 통과, 제품 Go ≤700줄, `claude plugin validate`·`agy plugin validate` 통과. 이 저장소 PR부터 `assay-harness verify` 사용 |
+| **Phase 1** | Day 2~5 | `verify`, 스킬, 플러그인 매니페스트 | 아래 시나리오 테스트 전부 통과, 제품 Go ≤700줄, `claude plugin validate`·`agy plugin validate` 통과. 이 저장소 PR부터 `assay-harness verify` 사용 |
 | **관문 A** | Day 6~7 | 실사용 2건(이 저장소 1 + 오너 Brownfield 저장소 A 1) | 헤더 사실 오류 0건. 오너가 브리프만 60초 읽고 4문항(무엇이 바뀌었나 · 가장 중요한 가정 · 실제로 돈 명령 · 직접 열 파일)에 답함. 못 하면 기능을 더하지 말고 템플릿을 줄여 한 번 더 |
 | **Phase 2** | Day 7~9 | `review` | 가짜 CLI 테스트(성공, 실행 파일 없음, 비0 종료, 시간 초과, 상한 초과, 원본 변경 → exit 4)와 헤더의 리뷰 fresh/stale/none 통과. 실제 CLI 3종으로 이 저장소 PR 1건 리뷰. 제품 Go ≤1,200줄 |
 | **Phase 3** | Day 10 | Brownfield 1건 더 + 삭제 PR + v0.1.0 | 쓰면서 불편했던 항목을 지우는 PR 1개(순 감소). 태그는 오너 지시가 있을 때만 |
-| **Phase 4** | 2주 실사용 뒤 | 저장소 밖 관측 | 훅·`--json`과 호스트 전사본을 `clickhouse local`로. 초안 04의 3문항(시간·토큰이 새는 곳, 사람 개입이 잦은 곳, 반복 재작업)부터 |
+| **Phase 4** | 2주 실사용 뒤 | 저장소 밖 관측 | `--json`과 훅(시나리오: 상대경로 무시, 저장소 안 무시, 5초 초과, 실패해도 exit 불변)을 만들고, 그 출력과 호스트 전사본을 `clickhouse local`로. 초안 04의 3문항(시간·토큰이 새는 곳, 사람 개입이 잦은 곳, 반복 재작업)부터 |
 
-**Phase 1 시나리오 테스트** (실제 `git init` 저장소, mock 없음): 깨끗한 통과 · 명령 실패 · dirty 거부 · `--allow-dirty` 표시 · ref 없음 · 명령이 파일을 만들면 exit 4 · 새 테스트 / 기존 테스트 변경 / 기존 테스트 삭제가 이름으로 보임 · rename · 브리프 생성과 재실행 시 같은 바이트 · 참조 대조(존재, 줄 범위 밖, 없는 파일) · 미언급 파일 수 · 훅(상대경로 무시, 저장소 안 무시, 5초 초과, 실패해도 exit 불변).
+**Phase 1 시나리오 테스트** (실제 `git init` 저장소, mock 없음): 깨끗한 통과 · 명령 실패 · dirty 거부 · `--allow-dirty` 표시 · ref 없음 · 명령이 파일을 만들면 exit 4 · 새 테스트 / 기존 테스트 변경 / 기존 테스트 삭제가 이름으로 보임 · rename · 브리프 생성과 재실행 시 같은 바이트 · 참조 대조(존재, 줄 범위 밖, 없는 파일) · 미언급 파일 수.
 
 ## 3. PR 흐름
 
@@ -68,7 +68,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 1. **Day 1** (Claude + Codex): 공개 저장소 `jgoneit/assay-harness`에 `go.mod`(`github.com/jgoneit/assay-harness`), `cmd/assay-harness`, AGENTS.md, CLAUDE.md, `scripts/check.sh`, CI. 3개 CLI 읽기 전용 argv 스모크, `agy plugin validate`로 Claude 형식 호환 확인.
 2. **Day 2** (agy): `internal/gitx` — HEAD, tree, merge-base, status(제외 경로 포함), `--name-status`·`--numstat -z -M`.
 3. **Day 3** (Claude): `verify` 실행·재확인·exit 코드, 테스트 경로 2분류.
-4. **Day 4** (Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조, `--json`, 훅. **이날부터 이 저장소 PR에 `assay-harness verify`.**
+4. **Day 4** (Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조. `--json`·훅은 Phase 1 예산 때문에 Phase 4로 옮겼다. **이날부터 이 저장소 PR에 `assay-harness verify`.**
 5. **Day 5** (Claude + Codex): `SKILL.md`, 브리프 템플릿, 매니페스트 3종, 3호스트 설치 확인.
 6. **Day 6** (오너 + Claude): 관문 A 첫 실사용 — 오너 Brownfield 저장소 A Track 1 작업 1건.
 7. **Day 7** (agy): `review` 패킷, 상한, `git archive` 스냅샷, 원본 무변경 확인. 관문 A 결과로 템플릿 정리.

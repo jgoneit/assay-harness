@@ -48,7 +48,7 @@ func newRepo(t *testing.T) string {
 	} {
 		t.Setenv(k, v)
 	}
-	gitMust(t, dir, "init", "-q", "-b", "main")
+	gitMust(t, dir, "init", "-q", "--template=", "-b", "main") // no hooks or excludes from the machine
 	return dir
 }
 

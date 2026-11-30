@@ -4,11 +4,18 @@
 package verify
 
 import (
+	"cmp"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,8 +44,11 @@ type Options struct {
 	Stdout, Stderr io.Writer
 }
 
-// Counts are the files and lines of one group of changes.
-type Counts struct{ Files, Added, Deleted int }
+// Counts are the paths and lines of one group of changes.
+type Counts struct {
+	Paths          []string
+	Added, Deleted int
+}
 
 // Result is what one run observed.
 type Result struct {
@@ -49,9 +59,8 @@ type Result struct {
 	Duration               time.Duration
 	Other                  Counts
 	NewTests               Counts
-	ChangedTests           Counts   // test files that existed at base and were modified or renamed
-	DeletedTests           Counts   // test files that existed at base and are gone
-	TestFiles              []string // the paths behind ChangedTests and DeletedTests
+	ChangedTests           Counts // test files that existed at base and were modified or renamed
+	DeletedTests           Counts // test files that existed at base and are gone
 }
 
 // Run verifies once. The code is one of the Exit constants; err explains every code except
@@ -89,13 +98,9 @@ func Run(o Options) (Result, int, error) {
 	if r.Dirty = len(before) > 0; r.Dirty && !o.AllowDirty {
 		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them or pass --allow-dirty", before[0].Path)
 	}
-	extra, code, err := testPaths(r.Root, r.Base)
-	if err != nil {
-		return r, code, err
-	}
 	changes, err := gitx.Changes(r.Root, r.Base, r.Head)
 	if err == nil {
-		err = r.tally(changes, extra)
+		err = r.tally(changes)
 	}
 	if err != nil {
 		return r, ExitChanged, err
@@ -163,61 +168,41 @@ func resolveBase(root, head, ref string) (string, error) {
 	return "", errors.New("no base: neither origin/HEAD nor main shares history with HEAD; pass --base")
 }
 
-// testPaths reads test_paths from the configuration committed at base, so the change under
-// review cannot alter how its own files are classified.
-func testPaths(root, base string) ([]string, int, error) {
-	listed, err := gitx.Run(root, "ls-tree", "-z", "--name-only", base, "--", config.File)
-	if err != nil || len(listed) == 0 {
-		return nil, ExitChanged, err
-	}
-	blob, err := gitx.Run(root, "cat-file", "blob", base+":"+config.File)
-	if err != nil {
-		return nil, ExitChanged, err
-	}
-	paths, err := config.TestPathsAt(blob)
-	if err != nil {
-		return nil, ExitUsage, fmt.Errorf("%s at base: %w; pass another --base", config.File, err)
-	}
-	return paths, ExitPass, nil
-}
-
 // tally sorts each change by whether it was a test at base and is one at head. A rename into or
 // out of the tests counts as git shows it without -M: the old file deleted and the new one
 // added, each in full.
-func (r *Result) tally(changes []gitx.Change, extra []string) error {
+func (r *Result) tally(changes []gitx.Change) error {
 	for _, c := range changes {
-		was, is, name := IsTest(c.Path, extra), IsTest(c.Path, extra), c.Path
+		was, is := IsTest(c.Path), IsTest(c.Path)
 		switch c.Status {
 		case 'A':
 			was = false
 		case 'D':
 			is = false
 		case 'R':
-			was, name = IsTest(c.OldPath, extra), c.OldPath
+			was = IsTest(c.OldPath)
 		}
 		if c.Status == 'R' && was != is {
 			split, err := gitx.Unrenamed(r.Root, r.Base, r.Head, c.OldPath, c.Path)
 			if err == nil {
-				err = r.tally(split, extra)
+				err = r.tally(split)
 			}
 			if err != nil {
 				return err
 			}
 			continue
 		}
-		group := &r.Other
+		group, name := &r.Other, c.Path
 		switch {
 		case was && is:
 			group = &r.ChangedTests
+			name = cmp.Or(c.OldPath, c.Path) // the test as it was at base
 		case was:
 			group = &r.DeletedTests
 		case is:
 			group = &r.NewTests
 		}
-		if was {
-			r.TestFiles = append(r.TestFiles, name)
-		}
-		group.Files++
+		group.Paths = append(group.Paths, name)
 		group.Added += c.Added
 		group.Deleted += c.Deleted
 	}
@@ -225,9 +210,9 @@ func (r *Result) tally(changes []gitx.Change, extra []string) error {
 }
 
 // IsTest reports whether a slash-separated repository path is a test file: a Go, Python,
-// JavaScript or TypeScript test name, a file under a test folder, or a path under one of extra.
-// Tests written inside product files (such as Rust's #[cfg(test)]) are not detected.
-func IsTest(path string, extra []string) bool {
+// JavaScript or TypeScript test name, or a file under a test folder. Tests written inside
+// product files (such as Rust's #[cfg(test)]) are not detected.
+func IsTest(path string) bool {
 	dirs := strings.Split(path, "/")
 	name := dirs[len(dirs)-1]
 	if strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, "_test.py") ||
@@ -241,16 +226,84 @@ func IsTest(path string, extra []string) bool {
 			return true
 		}
 	}
-	for _, p := range extra {
-		if p != "" && strings.HasPrefix(path, p) {
-			return true
-		}
-	}
 	return false
 }
 
-// Summary is the first line of the brief's facts block.
-func Summary(r Result) string {
+//go:embed brief.md
+var briefTemplate string
+
+// The brief's facts block runs from openMark through closeMark.
+const (
+	openMark  = "<!-- assay-harness:facts -->"
+	closeMark = "<!-- /assay-harness:facts -->"
+)
+
+// refPattern finds the brief's `path:line` and `path:first-last` references.
+var refPattern = regexp.MustCompile("`([^`\\s:]+):([0-9]+)(?:-([0-9]+))?`")
+
+// Refs is how many of the brief's references point at lines that exist at HEAD, and which
+// changed files outside the tests the brief never names.
+type Refs struct {
+	Total, OK   int
+	Unmentioned []string
+}
+
+// Brief rewrites the facts block of the brief at path, creating the brief from the template when
+// it is missing. Everything outside the block is kept byte for byte and is what the references
+// are checked in; the new file replaces the old one by rename.
+func Brief(path string, r Result) (Refs, error) {
+	text, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		text, err = []byte(briefTemplate), nil
+	}
+	if err != nil {
+		return Refs{}, err
+	}
+	before, rest, opened := strings.Cut(string(text), openMark)
+	_, after, closed := strings.Cut(rest, closeMark)
+	if !opened || !closed {
+		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
+	}
+	refs := checkRefs(r, before+after)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return refs, err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(before+Facts(r, refs)+after), 0o644); err != nil {
+		return refs, err
+	}
+	return refs, os.Rename(tmp, path)
+}
+
+// checkRefs counts the references in body whose file exists at HEAD and holds the lines named.
+func checkRefs(r Result, body string) Refs {
+	var refs Refs
+	for _, m := range refPattern.FindAllStringSubmatch(body, -1) {
+		refs.Total++
+		blob, err := gitx.Run(r.Root, "cat-file", "blob", r.Head+":"+m[1])
+		lines := strings.Count(string(blob), "\n")
+		if len(blob) > 0 && blob[len(blob)-1] != '\n' {
+			lines++
+		}
+		first, _ := strconv.Atoi(m[2])
+		last := first
+		if m[3] != "" {
+			last, _ = strconv.Atoi(m[3])
+		}
+		if err == nil && 1 <= first && first <= last && last <= lines {
+			refs.OK++
+		}
+	}
+	for _, p := range r.Other.Paths {
+		if !strings.Contains(body, p) {
+			refs.Unmentioned = append(refs.Unmentioned, p)
+		}
+	}
+	return refs
+}
+
+// Facts renders the brief's facts block (docs/design.md §5).
+func Facts(r Result, refs Refs) string {
 	state, verdict := "clean", "**FAIL**"
 	if r.Dirty {
 		state = "dirty — not evidence"
@@ -258,6 +311,23 @@ func Summary(r Result) string {
 	if r.Pass {
 		verdict = "**PASS**"
 	}
-	return fmt.Sprintf("- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`",
-		r.Head, r.Base, state, verdict, r.Duration.Seconds(), strings.Join(r.Command, " "))
+	return fmt.Sprintf("%s\n- HEAD `%.7s` · base `%.7s` · %s · verify %s %.1fs `%s`\n"+
+		"- other %s · tests new %s · tests changed %s%s · tests deleted %s%s\n"+
+		"- brief refs %d/%d ok · unmentioned changed files %d%s\n%s",
+		openMark, r.Head, r.Base, state, verdict, r.Duration.Seconds(), strings.Join(r.Command, " "),
+		r.Other, r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, quote(r.DeletedTests.Paths),
+		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), closeMark)
+}
+
+// String is how many files and how many lines they gained and lost: "2 +10/-3".
+func (c Counts) String() string {
+	return fmt.Sprintf("%d +%d/-%d", len(c.Paths), c.Added, c.Deleted)
+}
+
+// quote lists paths in backticks inside parentheses after a space, or nothing for none.
+func quote(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	return " (`" + strings.Join(paths, "`, `") + "`)"
 }

@@ -34,7 +34,7 @@ func newRepo(t *testing.T) string {
 	} {
 		t.Setenv(k, v)
 	}
-	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "init", "-q", "--template=", "-b", "main") // no hooks or excludes from the machine
 	write(t, dir, "a.go", "package a\n")
 	write(t, dir, "a_test.go", "package a\n\n// one\n// two\n")
 	git(t, dir, "add", ".")
@@ -191,6 +191,7 @@ func TestBase(t *testing.T) {
 			}
 		})
 	}
+	newRepo(t) // clears inherited GIT_* such as GIT_DIR for the rest of the test
 	if _, code, _ := Run(Options{Dir: t.TempDir(), Command: []string{"true"}}); code != ExitRefused {
 		t.Errorf("outside a repository: code = %d, want %d", code, ExitRefused)
 	}
@@ -198,23 +199,21 @@ func TestBase(t *testing.T) {
 
 func TestTally(t *testing.T) {
 	dir := newRepo(t)
-	// Contents share no lines, so git pairs only the explicit git mv as a rename.
+	// Contents share no lines, so git pairs only the explicit git mv commands as renames.
 	write(t, dir, "old_test.go", "old-1\nold-2\nold-3\n")
 	write(t, dir, "keep_test.go", "keep-1\nkeep-2\n")
+	write(t, dir, "move_test.go", "move-1\n")
 	write(t, dir, "helper.go", "help-1\n")
-	write(t, dir, "fixtures/case.json", "{}\n")
-	write(t, dir, ".assay-harness.json", `{"test_paths": ["fixtures/"], "retired": 1}}`)
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "more tests")
 	git(t, dir, "branch", "-qf", "main")
 	write(t, dir, "a.go", "package a\n\nvar X = 1\n")
 	write(t, dir, "b_test.go", "new-1\nnew-2\n")
 	write(t, dir, "a_test.go", "package a\n\n// one\n")
-	git(t, dir, "rm", "-q", "old_test.go", "fixtures/case.json")
+	git(t, dir, "rm", "-q", "old_test.go")
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
 	git(t, dir, "mv", "helper.go", "helper_test.go")
-	write(t, dir, ".assay-harness.json", `{"test_paths": ["newfix/"]}`) // drops fixtures/, adds newfix/
-	write(t, dir, "newfix/a.json", "n\n")
+	git(t, dir, "mv", "move_test.go", "moved_test.go")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -226,21 +225,18 @@ func TestTally(t *testing.T) {
 		name      string
 		got, want Counts
 	}{
-		// a.go +2, .assay-harness.json +1/-1, newfix/a.json +1 (test_paths come from base),
-		// keep.txt +2 and helper.go -1 (renames across the test boundary count in full)
-		{"Other", r.Other, Counts{Files: 5, Added: 6, Deleted: 2}},
-		{"NewTests", r.NewTests, Counts{Files: 2, Added: 3}},
-		{"ChangedTests", r.ChangedTests, Counts{Files: 1, Deleted: 1}},
-		{"DeletedTests", r.DeletedTests, Counts{Files: 3, Deleted: 6}},
+		// keep.txt +2 and helper.go -1: a rename across the test boundary counts in full.
+		{"Other", r.Other, Counts{Paths: []string{"a.go", "helper.go", "keep.txt"}, Added: 4, Deleted: 1}},
+		{"NewTests", r.NewTests, Counts{Paths: []string{"b_test.go", "helper_test.go"}, Added: 3}},
+		// A test renamed within the tests is named as it was at base.
+		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Deleted: 1}},
+		{"DeletedTests", r.DeletedTests, Counts{Paths: []string{"keep_test.go", "old_test.go"}, Deleted: 5}},
 	}
 	for _, c := range checks {
-		if c.got != c.want {
+		slices.Sort(c.got.Paths)
+		if !slices.Equal(c.got.Paths, c.want.Paths) || c.got.Added != c.want.Added || c.got.Deleted != c.want.Deleted {
 			t.Errorf("%s = %+v, want %+v", c.name, c.got, c.want)
 		}
-	}
-	slices.Sort(r.TestFiles)
-	if want := []string{"a_test.go", "fixtures/case.json", "keep_test.go", "old_test.go"}; !slices.Equal(r.TestFiles, want) {
-		t.Errorf("TestFiles = %v, want %v", r.TestFiles, want)
 	}
 }
 
@@ -248,25 +244,80 @@ func TestIsTest(t *testing.T) {
 	for path, want := range map[string]bool{
 		"a_test.go": true, "pkg/a_test.go": true, "test_a.py": true, "a_test.py": true,
 		"web/a.test.ts": true, "web/a.spec.jsx": true, "test/x.sh": true, "src/test/java/A.java": true,
-		"pkg/testdata/in.txt": true, "web/__tests__/a.js": true, "spec/a_spec.rb": true, "fixtures/a.json": true,
+		"pkg/testdata/in.txt": true, "web/__tests__/a.js": true, "spec/a_spec.rb": true,
 		"a.go": false, "test.go": false, "contest.py": false, "testing/a.go": false, "lib.rs": false,
-		"latest.txt": false, "pkg/test": false,
+		"latest.txt": false, "pkg/test": false, "fixtures/a.json": false,
 	} {
-		if got := IsTest(path, []string{"fixtures/"}); got != want {
+		if got := IsTest(path); got != want {
 			t.Errorf("IsTest(%q) = %v, want %v", path, got, want)
 		}
 	}
 }
 
-func TestSummary(t *testing.T) {
+func TestFacts(t *testing.T) {
 	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond,
-		Command: []string{"go", "test", "./..."}}
-	want := "- HEAD `aaaaaaa` · base `bbbbbbb` · clean · verify **PASS** 1.8s `go test ./...`"
-	if got := Summary(r); got != want {
-		t.Errorf("Summary = %q\nwant      %q", got, want)
+		Command: []string{"go", "test", "./..."}, Other: Counts{Paths: []string{"a.go", "b.go"}, Added: 85, Deleted: 12},
+		ChangedTests: Counts{Paths: []string{"order_test.go"}, Added: 2, Deleted: 7}}
+	refs := Refs{Total: 6, OK: 5, Unmentioned: []string{"b.go"}}
+	want := "<!-- assay-harness:facts -->\n" +
+		"- HEAD `aaaaaaa` · base `bbbbbbb` · clean · verify **PASS** 1.8s `go test ./...`\n" +
+		"- other 2 +85/-12 · tests new 0 +0/-0 · tests changed 1 +2/-7 (`order_test.go`) · tests deleted 0 +0/-0\n" +
+		"- brief refs 5/6 ok · unmentioned changed files 1 (`b.go`)\n" +
+		"<!-- /assay-harness:facts -->"
+	if got := Facts(r, refs); got != want {
+		t.Errorf("Facts =\n%s\nwant\n%s", got, want)
 	}
 	r.Pass, r.Dirty = false, true
-	if got := Summary(r); !strings.Contains(got, "dirty — not evidence · verify **FAIL**") {
-		t.Errorf("Summary = %q", got)
+	if got := Facts(r, Refs{}); !strings.Contains(got, "· dirty — not evidence · verify **FAIL** ") ||
+		!strings.Contains(got, "- brief refs 0/0 ok · unmentioned changed files 0\n") {
+		t.Errorf("Facts =\n%s", got)
+	}
+}
+
+func TestBrief(t *testing.T) {
+	dir := newRepo(t)
+	write(t, dir, "a.go", "package a\n\nvar X = 1\n") // three lines
+	write(t, dir, "b.go", "package a\n")
+	write(t, dir, "c.go", "x\ny") // two lines, the last without a newline
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "change")
+	r, code, err := Run(Options{Dir: dir, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code != ExitPass {
+		t.Fatalf("code = %d, err %v", code, err)
+	}
+	path := filepath.Join(dir, Private, "brief.md")
+	read := func() string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	refs, err := Brief(path, r) // a missing brief starts from the template
+	if want := Facts(r, refs) + strings.TrimPrefix(briefTemplate, openMark+"\n"+closeMark); err != nil || read() != want {
+		t.Fatalf("new brief (err %v) =\n%s\nwant\n%s", err, read(), want)
+	}
+
+	head := "intro\n"
+	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
+	write(t, dir, Private+"/brief.md", head+openMark+"\nstale\n"+closeMark+tail)
+	refs, err = Brief(path, r)
+	if want := (Refs{Total: 7, OK: 3, Unmentioned: []string{"b.go"}}); err != nil || refs.Total != want.Total ||
+		refs.OK != want.OK || !slices.Equal(refs.Unmentioned, want.Unmentioned) {
+		t.Errorf("refs = %+v (err %v), want %+v", refs, err, want)
+	}
+	first := read()
+	if want := head + Facts(r, refs) + tail; first != want {
+		t.Errorf("brief =\n%s\nwant\n%s", first, want)
+	}
+	if _, err := Brief(path, r); err != nil || read() != first {
+		t.Errorf("a second run changed the brief (err %v)", err)
+	}
+
+	write(t, dir, Private+"/brief.md", "no block\n")
+	if _, err := Brief(path, r); err == nil || read() != "no block\n" {
+		t.Errorf("a brief without a facts block: err %v, brief %q", err, read())
 	}
 }
