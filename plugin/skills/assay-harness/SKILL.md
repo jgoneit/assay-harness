@@ -9,7 +9,7 @@ The person who decides on your change reads one page: `.assay-harness/brief.md`.
 
 ## Start: pick a Track
 
-- **0**: behaviour does not change, or the change is trivial (typo, comment, formatting). Stop here; this skill is not needed.
+- **0**: behaviour does not change and the change is trivial (typo, comment, formatting). Stop here; this skill is not needed.
 - **1**: the default.
 - **2**: money, permissions, state transitions, migrations, or a brownfield area with many implicit contracts. When unsure, take the higher Track.
 
@@ -19,19 +19,19 @@ In a brownfield area, also search for every consumer of what you change and comp
 
 ## Finish
 
-1. Commit your work. `assay-harness verify` refuses uncommitted changes. `--allow-dirty` runs anyway, but the facts then say "not evidence".
-2. Run `assay-harness verify -- <the project's check command>`, or set `"verify"` in `.assay-harness.json`. Exit 0 is the only pass. The other codes:
+1. Commit your work. `assay-harness verify` refuses uncommitted changes. `--allow-dirty` runs anyway, but the facts then say "not evidence". If you set `"verify"` in `.assay-harness.json`, commit that file too.
+2. Run `assay-harness verify -- <the project's check command>`, or `assay-harness verify` when `.assay-harness.json` sets `"verify"`. Exit 0 is the only pass. The other codes:
    - 1: the command failed;
-   - 2: usage, configuration or brief error;
+   - 2: usage, configuration or brief error, or the command could not start;
    - 3: refused (uncommitted changes, no base, not a repository);
    - 4: the command changed the repository, or git could not run.
 3. Read the facts block at the top of `.assay-harness/brief.md`:
    - tests changed or deleted are named: say why in block 1;
    - `brief refs` counts the `path:line` and `path:a-b` references that exist at HEAD: fix the rest;
-   - `unmentioned changed files` lists changed files the brief never names: name each one in backticks, as `path` or `path:line`.
-4. Fill in the four blocks. Write every path in backticks. Keep the brief between 45 and 75 lines. Rerun verify after each edit; it rewrites only the facts block.
-5. Track 2: ask the user for an independent review by another model family before the pull request.
-6. Open the pull request with the brief as its body: `gh pr create --body-file .assay-harness/brief.md`.
+   - `unmentioned changed files` lists changed non-test files the brief never names: name each one in backticks, as `path` or `path:line`.
+4. Replace the Track line under the facts block with your Track and one reason, then fill in the four blocks. Write every path in backticks. Keep the brief between 45 and 75 lines. Rerun verify after each edit; it rewrites only the facts block.
+5. Track 2: ask the user for an independent review by another model family. Fix, reject or defer each finding, and say which in block 1.
+6. After any new commit, rerun verify so the facts describe HEAD. Then open the pull request with the brief as its body: `gh pr create --body-file .assay-harness/brief.md`.
 
 ## The four blocks
 

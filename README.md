@@ -2,7 +2,7 @@
 
 에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개와 스킬 1개.
 
-- `assay-harness verify -- <cmd>`: 깨끗한 커밋에서 검증 명령을 돌리고, 기계가 확인한 사실(HEAD, 통과 여부, 테스트 변경, 브리프 참조)을 `.assay-harness/brief.md` 맨 위에 쓴다.
+- `assay-harness verify -- <cmd>`: 깨끗한 커밋에서 검증 명령을 돌리고, 기계가 확인한 사실(HEAD, 통과 여부, 테스트 변경, 브리프 참조)을 `.assay-harness/brief.md` 맨 위에 쓴다. 테스트는 파일 이름과 폴더로만 가려낸다. 제품 파일 안의 테스트(Rust `#[cfg(test)]` 등)는 `other`로 센다.
 - `assay-harness review --reviewer <claude|codex|agy>` (Phase 2, 아직 없음): 위험한 변경에만, 다른 모델이 격리된 스냅샷에서 읽기 전용으로 리뷰한다.
 
 **상태**: Phase 1 진행 중 — `verify`, 브리프 갱신, 스킬까지 (2026-11-30). Jaekit v1(`ha`, `spar`)을 대신하는 새 제품이다. 라이선스: [MIT](LICENSE).
