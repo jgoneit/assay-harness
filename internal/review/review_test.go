@@ -3,6 +3,7 @@ package review
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -99,7 +100,7 @@ func TestPacket(t *testing.T) {
 	if !strings.Contains(s, "head review\n") || strings.Contains(s, "worktree review") || !strings.Contains(s, "brief text\n") || !strings.Contains(s, "context notes\n") {
 		t.Errorf("unexpected REVIEW.md/Brief/Context:\n%s", s)
 	}
-	if want := "- REVIEW.md +1/-1\n- a.go +1/-0\n- a_test.go +1/-0 [test]\n- bin.dat (binary)\n- go.sum +2/-0\n- new.go +1/-0\n- old.go +0/-1\n"; changed != want {
+	if want := "- REVIEW.md +1/-1\n- a.go +1/-0\n- a_test.go +1/-0 [test]\n- bin.dat +0/-0\n- go.sum +2/-0\n- new.go +1/-0\n- old.go +0/-1\n"; changed != want {
 		t.Errorf("Changed files =\n%q\nwant\n%q", changed, want)
 	}
 	if !strings.Contains(testDiff, "diff --git a/a_test.go b/a_test.go") || strings.Contains(testDiff, "a.go") || strings.Contains(testDiff, "```") ||
@@ -161,6 +162,18 @@ func TestPacketTooLarge(t *testing.T) {
 	}
 }
 
+func TestPacketLongPaths(t *testing.T) {
+	dir := newRepo(t)
+	base, kv := commit(t, dir, "base", "init.txt", "0\n"), []string{}
+	for i := range 300 { // about 79 KiB of pathspecs: more than one git call
+		kv = append(kv, fmt.Sprintf("%s/f%03d.go", strings.Repeat("d", 240), i), "x\n")
+	}
+	p, err := Packet(Options{Root: dir, Base: base, Head: commit(t, dir, "many", kv...), MaxBytes: MaxMaxBytes})
+	if n := strings.Count(string(p), "\ndiff --git "); err != nil || n != 300 {
+		t.Fatalf("diffs = %d (%v), want 300", n, err)
+	}
+}
+
 func TestSnapshot(t *testing.T) {
 	dir, outside := newRepo(t), filepath.Join(t.TempDir(), "outside.txt")
 	must(t, os.WriteFile(outside, []byte("ok"), 0o644))
@@ -191,8 +204,20 @@ func TestSnapshot(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(src)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("snapshot folder still exists: %v", err)
 	}
-	if _, _, err := Snapshot(dir, commit(t, dir, "clash", PacketPath, "clash"), []byte("pkt")); err == nil {
-		t.Fatal("Snapshot with existing PacketPath: expected error")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	hidden := commit(t, dir, "clash", PacketPath, "clash", ".gitattributes", "/.assay-harness/PACKET.md export-ignore\n")
+	if _, _, err := Snapshot(dir, hidden, []byte("pkt")); err == nil {
+		t.Fatal("Snapshot with PacketPath at head, hidden by export-ignore: expected error")
+	}
+	git(t, dir, "rm", "-q", "--cached", PacketPath)
+	git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+hidden+","+PacketPath)
+	git(t, dir, "commit", "-qm", "submodule at the packet path")
+	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD"), []byte("pkt")); err == nil {
+		t.Fatal("Snapshot with a submodule at PacketPath: expected error")
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Fatalf("a failed Snapshot left %v (%v)", left, err)
 	}
 }
 

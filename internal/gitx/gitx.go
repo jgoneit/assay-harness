@@ -5,7 +5,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -24,10 +27,12 @@ func (e *Error) Error() string {
 }
 
 // Run runs git with args in dir and returns stdout. Any failure is an *Error.
-func Run(dir string, args ...string) ([]byte, error) {
+func Run(dir string, args ...string) ([]byte, error) { return run(dir, nil, args...) }
+
+func run(dir string, stdin io.Reader, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Stdin = dir, stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -58,13 +63,66 @@ func MergeBase(dir, a, b string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Archive returns the tar stream of rev's tree (git archive --format=tar rev).
-func Archive(dir, rev string) ([]byte, error) {
-	top, err := Run(dir, "rev-parse", "--show-toplevel")
+// Export writes rev's files under dest as git stores them. Unlike git archive, no filter,
+// text conversion or export attribute of the tree applies, so the tree cannot start a
+// program or hide a file. A submodule becomes an empty folder, as in git archive.
+// Symbolic links are made last, so no write goes through a link that the tree put
+// under dest, even when names collide on a case-insensitive file system.
+func Export(dir, rev, dest string) error {
+	toks, err := runZ(dir, "ls-tree", "-r", "-z", "--full-tree", "--end-of-options", rev)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return Run(strings.TrimRight(string(top), "\r\n"), "archive", "--format=tar", "--end-of-options", rev)
+	var ids strings.Builder
+	var files, links [][2]string // mode and path; target and path
+	for _, tok := range toks {
+		meta, path, _ := strings.Cut(tok, "\t")
+		f := strings.Fields(meta)
+		if len(f) != 3 || !filepath.IsLocal(path) {
+			return fmt.Errorf("gitx: cannot export %q", path)
+		}
+		if f[1] == "commit" {
+			err = errors.Join(err, os.MkdirAll(filepath.Join(dest, path), 0o755))
+		} else if f[1] == "blob" {
+			ids.WriteString(f[2] + "\n")
+			files = append(files, [2]string{f[0], path})
+		}
+	}
+	out, e := run(dir, strings.NewReader(ids.String()), "cat-file", "--batch")
+	for _, f := range files {
+		if err = errors.Join(err, e); err != nil {
+			return err
+		}
+		header, rest, _ := bytes.Cut(out, []byte("\n"))
+		h := strings.Fields(string(header))
+		size := -1
+		if len(h) == 3 {
+			size, _ = strconv.Atoi(h[2])
+		}
+		if size < 0 || size >= len(rest) {
+			return fmt.Errorf("gitx: cannot export %q", f[1])
+		}
+		body, p, mode := rest[:size], filepath.Join(dest, f[1]), os.FileMode(0o644)
+		if out = rest[size+1:]; f[0] == "100755" {
+			mode = 0o755
+		}
+		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil && f[0] == "120000" {
+			links = append(links, [2]string{string(body), p})
+		} else if e == nil { // O_EXCL: a name taken twice on a case-insensitive file system is an error
+			var fh *os.File
+			if fh, e = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); e == nil {
+				_, e = fh.Write(body)
+				e = errors.Join(e, fh.Close())
+			}
+		}
+	}
+	for _, l := range links {
+		if err = errors.Join(err, e); err != nil {
+			return err
+		}
+		e = os.Symlink(l[0], l[1]) // fails when the name is already taken
+	}
+	return errors.Join(err, e)
 }
 
 func peel(dir, rev, kind string) (string, error) {
@@ -129,7 +187,6 @@ type Change struct {
 	Status         byte   // 'A', 'M', 'D', 'R' or 'T'
 	Path, OldPath  string // OldPath is set for 'R'
 	Added, Deleted int    // both 0 for a binary file
-	Binary         bool
 }
 
 // Changes lists files changed from base to head, in git's order, with rename detection (-M).
@@ -193,7 +250,6 @@ func parseChanges(nsToks, numToks []string) ([]Change, error) {
 			OldPath: old,
 			Added:   s.Added,
 			Deleted: s.Deleted,
-			Binary:  s.Binary,
 		})
 	}
 	if len(stats) != 0 {
@@ -212,9 +268,7 @@ func parseNumstat(toks []string) (map[string]Change, error) {
 			return nil, fmt.Errorf("gitx: bad numstat %q", tok)
 		}
 		var s Change
-		if a == "-" && d == "-" { // numstat prints "-" for both counts of a binary file
-			s.Binary = true
-		} else {
+		if a != "-" || d != "-" { // numstat prints "-" for both counts of a binary file
 			add, errA := strconv.Atoi(a)
 			del, errD := strconv.Atoi(d)
 			if errA != nil || errD != nil || add < 0 || del < 0 {
