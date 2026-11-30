@@ -1,0 +1,18 @@
+{
+  "name": "assay-harness",
+  "version": "0.0.1",
+  "description": "Finish a code change so a person can decide in about a minute whether to trust it: verify it on a clean commit and write the one-page brief that becomes the pull request body.",
+  "author": {
+    "name": "jgoneit",
+    "url": "https://github.com/jgoneit"
+  },
+  "homepage": "https://github.com/jgoneit/assay-harness",
+  "repository": "https://github.com/jgoneit/assay-harness",
+  "license": "MIT",
+  "keywords": [
+    "verification",
+    "pull-request",
+    "review",
+    "coding-agent"
+  ]
+}
