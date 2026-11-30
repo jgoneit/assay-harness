@@ -42,24 +42,22 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 검증 명령은 하나: `scripts/check.sh`. CI도 같은 파일을 돈다.
 
-```sh
-#!/bin/sh
-set -eu
-test -z "$(gofmt -l .)"
-go vet ./...
-go test -race -count=1 ./...
-lines() { if [ $# -eq 0 ]; then echo 0; else cat "$@" | wc -l | tr -d ' '; fi; }
-prod=$(lines $(find cmd internal -name '*.go' ! -name '*_test.go'))
-tests=$(lines $(find cmd internal -name '*_test.go'))
-echo "prod_go=$prod/1200 test_go=$tests/1500"
-[ "$prod" -le 1200 ]
-[ "$tests" -le 1500 ]
-[ "$(lines AGENTS.md)" -le 80 ]
-[ "$(lines plugin/skills/assay-harness/SKILL.md)" -le 70 ]
-[ "$(go list -m all | wc -l | tr -d ' ')" -eq 1 ]
-```
+`scripts/check.sh`는 두 단계만 돈다: `go vet ./...`, `go test -race -count=1 ./...`. 첫 실패에서 멈춘다.
 
-- 한 줄에 하나씩 쓴다. `set -e`는 `[ a ] && [ b ]`의 앞쪽 실패로 멈추지 않아 상한 초과가 통과로 바뀐다.
+형식(gofmt)과 예산은 셸이 아니라 `go test` 안의 `budget_test.go`가 본다. 대상은 Git이 추적하거나 추적할 `.go` 파일(`git ls-files --cached --others --exclude-standard`)이고, `git`이 실패하면 테스트가 실패한다.
+
+| 예산 | 상한 | 읽지 못하면 |
+| --- | --- | --- |
+| gofmt 형식 (`go/format`) | 차이 0 | 실패 |
+| 제품 Go 줄 수 (`_test.go`·`testdata/` 밖) | Phase 1은 600, Phase 2부터 1,200 | 실패. 0줄로 세어져도 실패 |
+| 테스트 Go 줄 수 | 1,500 | 실패 |
+| `go list -m all`의 모듈 | 이 모듈 하나 (`require`나 `go.work`로 다른 모듈이 끼면 실패) | 실패 |
+| `AGENTS.md` | 80줄 | 실패 |
+| `SKILL.md` (Day 5에 추가) | 70줄 | 실패 |
+
+- 셸에서 Go 테스트로 옮긴 이유: `sh`에는 `pipefail`이 없어, 파이프 앞쪽 명령(예: 인덱스가 깨진 `git ls-files`)의 실패가 통과로 바뀐다(PR #1 리뷰에서 재현). Go 테스트는 두 OS에서 같은 코드로 돌고 읽기 오류가 곧 실패다.
+- Git이 무시하는 개인 폴더(`.local/`)는 검증 입력이 아니다. 추적 중인 점 폴더는 센다: Go는 `internal/.x` 같은 패키지도 import해 빌드한다(재현).
+- 작업 트리에서 지웠지만 아직 stage하지 않은 파일은 건너뛴다. 그 밖의 읽기 오류는 실패다.
 
 - 줄 수는 `gofmt` 뒤 물리 줄 수. 한 줄 압축으로 피할 수 없다.
 - 상한에 닿으면 먼저 지울 것을 고른다. 새 파서·분류기·호환 계층으로 해결하지 않는다.
@@ -67,7 +65,7 @@ echo "prod_go=$prod/1200 test_go=$tests/1500"
 
 ## 5. 첫 10 작업일
 
-1. **Day 1** (Claude + Codex): 비공개 저장소 `jgoneit/assay-harness`(생성됨)에 `go.mod`(`github.com/jgoneit/assay-harness`), `cmd/assay-harness`, AGENTS.md, CLAUDE.md, `scripts/check.sh`, CI. 3개 CLI 읽기 전용 argv 스모크, `agy plugin validate`로 Claude 형식 호환 확인.
+1. **Day 1** (Claude + Codex): 공개 저장소 `jgoneit/assay-harness`에 `go.mod`(`github.com/jgoneit/assay-harness`), `cmd/assay-harness`, AGENTS.md, CLAUDE.md, `scripts/check.sh`, CI. 3개 CLI 읽기 전용 argv 스모크, `agy plugin validate`로 Claude 형식 호환 확인.
 2. **Day 2** (agy): `internal/gitx` — HEAD, tree, merge-base, status(제외 경로 포함), `--name-status`·`--numstat -z -M`.
 3. **Day 3** (agy): `verify` 실행·재확인·exit 코드, 테스트 경로 2분류.
 4. **Day 4** (agy + Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조, `--json`, 훅. **이날부터 이 저장소 PR에 `assay-harness verify`.**
@@ -84,14 +82,14 @@ echo "prod_go=$prod/1200 test_go=$tests/1500"
 | --- | --- | --- | --- |
 | 1 | 제품·바이너리·저장소 이름 | **결정됨 (2026-11-30): `assay-harness`.** 실행 파일도 `assay-harness`(`assay`는 기존 CLI와 충돌, [design §3](design.md#3-기술-스택)) | — |
 | 2 | 네이티브 Windows | **결정됨: 폐기.** macOS·Linux만, Windows는 WSL 안내 | — |
-| 3 | 저장소와 공개 | **결정됨: 새 비공개 저장소 `jgoneit/assay-harness`** (2026-11-30 생성). 공개 여부는 v0.1.0 + 2주 실사용 뒤. v1 `jgoneit/jaekit`은 그대로 두고 `v1-final` 태그로 보관(태그는 오너 지시 때) | — |
+| 3 | 저장소와 공개 | **결정됨: 공개 저장소 `jgoneit/assay-harness`** (2026-11-30), MIT 라이선스(v1과 같음). v1 `jgoneit/jaekit`은 그대로 두고 `v1-final` 태그로 보관(태그는 오너 지시 때) | — |
 | 4 | 첫 Brownfield 대상 | **결정됨: Track 1 오너 Brownfield 저장소 A, Track 2 DB 경계가 있는 오너 Brownfield 저장소 B** (실제 이름은 Git이 무시하는 개인 폴더에만 기록) | — |
 | 5 | 리뷰어 | **결정됨: 제품에는 기본값·필수 리뷰어 없음**, `--reviewer`나 `reviewers` 설정으로 고른다. **이 저장소를 만드는 동안에는 claude·codex·agy 셋 다** 쓴다 | — |
 
-다섯 가지 모두 정해졌다. 다음 오너 결정은 v0.1.0 태그와 공개 여부다.
+다섯 가지 모두 정해졌다. 다음 오너 결정은 v0.1.0 태그다.
 
 ## 7. 로컬 기록
 
-- `local/`은 Git 무시. `local/inputs/v2-draft/`는 오너 초안 사본, `local/proposals/{claude,codex,agy}.md`는 이번 재설계의 독립 제안 원문.
+- `.local/`은 Git 무시. `.local/inputs/v2-draft/`는 오너 초안 사본, `.local/proposals/{claude,codex,agy}.md`는 이번 재설계의 독립 제안 원문.
 - 작업 중 기록은 `.assay-harness/brief.md` 1장이 전부다. 타임라인·세션 요약 문서를 만들지 않는다.
 - 공개 문서와 커밋 메시지에 대화 인용, 로컬 설정 경로, 개인 계획 기록을 넣지 않는다.
