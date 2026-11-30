@@ -57,7 +57,7 @@
   {"reviewers": ["codex"]}
   ```
 - **배포**: 개발 중 `go install ./cmd/assay-harness`. v0.1.0부터 GitHub Release에 darwin·linux × amd64·arm64 바이너리 4개와 `SHA256SUMS`. Homebrew tap은 요청이 생길 때.
-- **CI**: GitHub Actions 워크플로 1개, `ubuntu-latest`·`macos-latest`에서 `scripts/check.sh`. 태그 릴리스 잡은 v0.1.0 때 추가.
+- **CI**: GitHub Actions 워크플로 2개. `CI`는 `ubuntu-latest`·`macos-latest`에서 `scripts/check.sh`. `Release`는 읽기 권한의 `build` 잡(`scripts/check.sh`, `scripts/release-build.sh`로 바이너리 4개와 `SHA256SUMS`)과, 태그 `v*` push에서만 도는 쓰기 권한의 `publish` 잡(테스트 없이 다시 빌드해 GitHub Release로 올림)으로 나뉜다. 그 두 파일을 바꾸는 PR에서는 `build`만 돈다(v0.1.0 때 추가).
 - **이름**: 제품·저장소·Go 모듈·실행 파일 모두 `assay-harness`(모듈 `github.com/jgoneit/assay-harness`). 설정 `.assay-harness.json`, 로컬 폴더 `.assay-harness/`, 훅 변수 `ASSAY_HARNESS_POST_VERIFY_HOOK`, 스킬 `assay-harness`.
   - 실행 파일을 `assay`로 줄이지 않는다. AI 에이전트의 정책·증거 검증용 Rust CLI가 이미 `assay`라는 실행 파일로 배포되고 있어(`assay-cli`, `assay evidence verify`) PATH 충돌과 혼동이 생긴다. `assay-harness`라는 저장소는 2026-11-30 검색에서 찾지 못했다.
 
