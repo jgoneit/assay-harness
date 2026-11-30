@@ -12,11 +12,16 @@ import (
 )
 
 const (
-	modulePath     = "github.com/jgoneit/assay-harness"
-	maxProdLines   = 700 // Phase 1 limit; Phase 2 raises this to the 1,200 hard cap.
-	maxTestLines   = 1500
-	maxAgentsLines = 80
+	modulePath   = "github.com/jgoneit/assay-harness"
+	maxProdLines = 700 // Phase 1 limit; Phase 2 raises this to the 1,200 hard cap.
+	maxTestLines = 1500
 )
+
+// docLimits are the line limits of the files an agent loads on every task.
+var docLimits = []struct {
+	path  string
+	limit int
+}{{"AGENTS.md", 80}, {"plugin/skills/assay-harness/SKILL.md", 70}}
 
 func TestBudget(t *testing.T) {
 	out, err := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go").Output()
@@ -62,20 +67,23 @@ func TestBudget(t *testing.T) {
 	if got := strings.TrimSpace(string(mods)); got != modulePath {
 		t.Errorf("go list -m all = %q, want %q", got, modulePath)
 	}
-	b, err := os.ReadFile("AGENTS.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	agents := countLines(b)
-	t.Logf("prod=%d/%d test=%d/%d AGENTS.md=%d/%d", prod, maxProdLines, test, maxTestLines, agents, maxAgentsLines)
+	t.Logf("prod=%d/%d test=%d/%d", prod, maxProdLines, test, maxTestLines)
 	if prod == 0 || prod > maxProdLines {
 		t.Errorf("prod Go lines = %d, want 1..%d", prod, maxProdLines)
 	}
 	if test > maxTestLines {
 		t.Errorf("test Go lines = %d, want <= %d", test, maxTestLines)
 	}
-	if agents > maxAgentsLines {
-		t.Errorf("AGENTS.md lines = %d, want <= %d", agents, maxAgentsLines)
+	for _, d := range docLimits {
+		b, err := os.ReadFile(d.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := countLines(b)
+		t.Logf("%s=%d/%d", d.path, n, d.limit)
+		if n > d.limit {
+			t.Errorf("%s lines = %d, want <= %d", d.path, n, d.limit)
+		}
 	}
 }
 

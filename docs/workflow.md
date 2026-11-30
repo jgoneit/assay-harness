@@ -69,7 +69,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 2. **Day 2** (agy): `internal/gitx` — HEAD, tree, merge-base, status(제외 경로 포함), `--name-status`·`--numstat -z -M`.
 3. **Day 3** (Claude): `verify` 실행·재확인·exit 코드, 테스트 경로 2분류.
 4. **Day 4** (Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조. `--json`·훅은 Phase 1 예산 때문에 Phase 4로 옮겼다. **이날부터 이 저장소 PR에 `assay-harness verify`.**
-5. **Day 5** (Claude + Codex): `SKILL.md`, 브리프 템플릿, 매니페스트 3종, 3호스트 설치 확인.
+5. **Day 5** (Claude + Codex): `SKILL.md`, 매니페스트 3종, 3호스트 설치 확인. 브리프 템플릿은 Day 4에 바이너리(`internal/verify/brief.md`)로 들어갔다.
 6. **Day 6** (오너 + Claude): 관문 A 첫 실사용 — 오너 Brownfield 저장소 A Track 1 작업 1건.
 7. **Day 7** (agy): `review` 패킷, 상한, `git archive` 스냅샷, 원본 무변경 확인. 관문 A 결과로 템플릿 정리.
 8. **Day 8** (agy + Codex): 리뷰어 어댑터 3종, 시간 초과, 리포트, 가짜 CLI 테스트.

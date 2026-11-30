@@ -1,0 +1,20 @@
+{
+  "name": "assay-harness",
+  "owner": {
+    "name": "jgoneit",
+    "url": "https://github.com/jgoneit"
+  },
+  "metadata": {
+    "description": "Finish a code change so a person can decide in about a minute whether to trust it: verify it on a clean commit and write the one-page brief that becomes the pull request body.",
+    "version": "0.0.1"
+  },
+  "plugins": [
+    {
+      "name": "assay-harness",
+      "source": "./plugin",
+      "description": "Finish a code change so a person can decide in about a minute whether to trust it: verify it on a clean commit and write the one-page brief that becomes the pull request body.",
+      "version": "0.0.1",
+      "category": "development"
+    }
+  ]
+}
