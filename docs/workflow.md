@@ -6,14 +6,14 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 | 누구 | 맡는 일 | 하지 않는 일 |
 | --- | --- | --- |
-| **Claude** (리드) | 설계 문서, 작업 조각 정의(조각마다 결정표 + 수용 테스트 이름), `SKILL.md`·README·AGENTS.md, agy 구현의 통합, 오너 보고 | 자기 구현의 리뷰 |
-| **agy** | Go 구현: `gitx`, `verify`, `review`의 실행·격리 + table-driven 테스트, 디버깅 | 자기 PR 리뷰 |
+| **Claude** (리드) | 설계 문서, 작업 조각 정의(조각마다 결정표 + 수용 테스트 이름), Go 구현: `verify`(실행·재확인·헤더·브리프·참조 대조·훅)와 그 `cmd` 연결, `SKILL.md`·README·AGENTS.md, 통합, 오너 보고 | 자기 구현의 리뷰 |
+| **agy** | Go 구현: `gitx`, `review`(패킷·스냅샷·리뷰어 어댑터)와 그 `cmd` 연결 + table-driven 테스트, 디버깅 | 자기 PR 리뷰 |
 | **Codex** | Day 1 CLI 스모크(3종 argv), 플러그인 매니페스트 검증(`claude`·`agy plugin validate`, Codex 설치), PR마다 "불필요한 가드·예산" 감사, 리뷰어 3명 중 하나 | 핵심 경로 단독 구현 |
 | **오너** | 이름·공개·태그·머지, dogfood 대상, 60초 검수 체감 | — |
 
-- Go 구현은 agy, 점검·감사는 Codex가 맡는다(오너 결정, 2026-11-30). agy가 quota(429)로 멈추면 그 조각은 Claude가 이어받고 PR에 적는다.
+- Go는 패키지별로 나눈다: `gitx`·`review`는 agy, `verify`는 Claude, 점검·감사는 Codex(오너 결정, 2026-11-30). 한쪽이 멈추면(agy quota 429 등) 그 조각은 다른 쪽이 이어받고 PR에 적는다.
 - 구현한 세션은 리뷰로 치지 않는다. 리뷰는 매 라운드 claude·codex·agy의 새 읽기 전용 세션 3개로 한다(오너 결정 5).
-- 동시 브랜치는 최대 2개, 패키지가 겹치지 않게 나눈다(`gitx`·`verify` ↔ `plugin`·문서).
+- 동시 브랜치는 최대 2개, 패키지가 겹치지 않게 나눈다(`gitx`·`review` ↔ `verify`·`plugin`·문서).
 - 작업자는 Herdr `hc run` 템플릿(`codex-worker`, `agy-worker`)으로 띄우고 결과는 Markdown 파일로 받는다.
 
 ## 2. 단계와 관문
@@ -31,7 +31,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 ## 3. PR 흐름
 
-1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. 순 증감 목표 ≤300줄.
+1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. production Go 순증 ≤300줄. 테스트는 test Go 예산(1,500줄)이 막는다.
 2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → `.assay-harness/brief.md`의 4블록 작성.
 3. PR 본문 = 브리프 + 한 줄 `prod Go before→after (net ±N / 1200) · test Go ±N · docs ±N`.
 4. 리뷰 (Track 1·2 모두): 라운드마다 claude·codex·agy 세 리뷰어를 다 쓴다. `assay-harness review`가 생기기 전에는 기존 clean-review 스킬, 생긴 뒤에는 `assay-harness review --reviewer claude --reviewer codex --reviewer agy` 자신. 한 리뷰어가 결과를 못 내면(quota 등) PR에 이유를 적고 나머지 결과로 진행한다. Track 2(`gitx`, 판정 로직, 리뷰 격리, exit 코드)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
@@ -67,8 +67,8 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 
 1. **Day 1** (Claude + Codex): 공개 저장소 `jgoneit/assay-harness`에 `go.mod`(`github.com/jgoneit/assay-harness`), `cmd/assay-harness`, AGENTS.md, CLAUDE.md, `scripts/check.sh`, CI. 3개 CLI 읽기 전용 argv 스모크, `agy plugin validate`로 Claude 형식 호환 확인.
 2. **Day 2** (agy): `internal/gitx` — HEAD, tree, merge-base, status(제외 경로 포함), `--name-status`·`--numstat -z -M`.
-3. **Day 3** (agy): `verify` 실행·재확인·exit 코드, 테스트 경로 2분류.
-4. **Day 4** (agy + Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조, `--json`, 훅. **이날부터 이 저장소 PR에 `assay-harness verify`.**
+3. **Day 3** (Claude): `verify` 실행·재확인·exit 코드, 테스트 경로 2분류.
+4. **Day 4** (Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조, `--json`, 훅. **이날부터 이 저장소 PR에 `assay-harness verify`.**
 5. **Day 5** (Claude + Codex): `SKILL.md`, 브리프 템플릿, 매니페스트 3종, 3호스트 설치 확인.
 6. **Day 6** (오너 + Claude): 관문 A 첫 실사용 — 오너 Brownfield 저장소 A Track 1 작업 1건.
 7. **Day 7** (agy): `review` 패킷, 상한, `git archive` 스냅샷, 원본 무변경 확인. 관문 A 결과로 템플릿 정리.
