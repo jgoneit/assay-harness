@@ -26,7 +26,7 @@ When an agent says "done", you have two options: read the diff from the start, o
 - Which of the things the agent decided alone would hurt if they were wrong?
 - Where do I need to look myself?
 
-assay-harness puts the answers on one page. What assay-harness can check, it writes itself; judgment is marked as judgment. You read that page for a minute and decide whether to trust the change or what to look at next.
+assay-harness puts the answers on one page. assay-harness writes down what it can check; judgment is marked as judgment. You read that page for a minute and decide whether to trust the change or what to look at next.
 
 ## How it works
 
