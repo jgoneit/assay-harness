@@ -5,7 +5,7 @@ description: Change existing code whose current behaviour, callers or data you d
 
 # brownfield
 
-A good result has these parts, each reported in the brief or in the review context.
+A good result has these parts, each reported in the brief's fold, with what could not be observed among what was not checked. On Track 2, also pass the consumers to the review as context.
 
 - **Consumers**: everything that reads or writes what you change, including what a text search misses: fields an API returns, database columns, serialized formats, code in another language that reads the same bytes, feature flags, and callers several layers away.
 - **Current behaviour pinned** at the outer boundary where it can be observed (an API response, a query result, a batch output), each part marked keep, change or unclear. For unclear behaviour, the commit and pull request that introduced it have been read. What the history does not answer becomes `[ASK]`, and what you infer is labelled as inference.

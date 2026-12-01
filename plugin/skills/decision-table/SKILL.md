@@ -16,5 +16,5 @@ Answers become rows, and rows become tests. Knowledge that outlives this work an
 ## Where it lives
 
 - Work that fits one pull request: the table goes in the brief's fold.
-- Work that spans several pull requests: one comment, kept up to date, on the issue the work came from. It holds the table, the slices (one pull request each) and the open questions. Without an issue, keep it in `.assay-harness/spec-<name>.md`, which is never committed, and ask before creating an issue.
+- Work that spans several pull requests: one comment, kept up to date, on the issue the work came from. It holds the table, the slices (one pull request each) and the open questions. An issue is public: ask the person before posting the comment or creating an issue. Until then, or without an issue, keep it in `.assay-harness/spec-<name>.md`, which is never committed.
 - Questions still open at the end go under 정해 주세요 as `[ASK]`.

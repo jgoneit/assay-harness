@@ -53,7 +53,8 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | 테스트 Go 줄 수 | 1,500 | 실패 |
 | `go list -m all`의 모듈 | 이 모듈 하나 (`require`나 `go.work`로 다른 모듈이 끼면 실패) | 실패 |
 | `AGENTS.md` | 80줄 | 실패 |
-| `SKILL.md` (Day 5에 추가) | 70줄 | 실패 |
+| 핵심 `SKILL.md` (Day 5에 추가) | 70줄 | 실패. 파일이 없어도 실패 |
+| 선택 스킬 `plugin/skills/*/SKILL.md` (결과 약속 PR에 추가) | 각 40줄 | 실패 |
 
 - 셸에서 Go 테스트로 옮긴 이유: `sh`에는 `pipefail`이 없어, 파이프 앞쪽 명령(예: 인덱스가 깨진 `git ls-files`)의 실패가 통과로 바뀐다(PR #1 리뷰에서 재현). Go 테스트는 두 OS에서 같은 코드로 돌고 읽기 오류가 곧 실패다.
 - Git이 무시하는 개인 폴더(`.local/`)는 검증 입력이 아니다. 추적 중인 점 폴더는 센다: Go는 `internal/.x` 같은 패키지도 import해 빌드한다(재현).

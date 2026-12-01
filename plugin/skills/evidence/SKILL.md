@@ -5,7 +5,7 @@ description: Show that a bug fix or a refactor does what it claims. Use when you
 
 # evidence
 
-Report the result under 실제로 돌린 것 in the brief, with the commands that produced it.
+In the brief, say in one sentence under 실제로 돌린 것 which evidence you have. Put the commands and the quoted failure in the fold.
 
 ## Bug fix
 
