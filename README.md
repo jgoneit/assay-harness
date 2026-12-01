@@ -15,7 +15,7 @@ assay-harness lets you decide whether to trust a change that a coding agent such
 - **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, where you should look, and what you need to decide.
 - **How the agent works is not prescribed.** Only what a finished change must show is. Methods such as a decision table or exploring unfamiliar code are optional skills the agent picks when it needs them, so a better model's strengths carry straight through.
 
-The current release is **v0.1.0** (2026-12-01). It is early and being refined in real use. It is v2 of [Jaekit](https://github.com/jgoneit/jaekit) and replaces it.
+The current release is **v0.1.1** (2026-12-01). It is early and being refined in real use. It is v2 of [Jaekit](https://github.com/jgoneit/jaekit) and replaces it.
 
 ## Why
 
@@ -282,7 +282,7 @@ For work that spans several pull requests, the decision table lives in one comme
 
 ## Known limits
 
-As of v0.1.0:
+As of v0.1.1:
 
 - `리뷰 최신` (fresh review) on the facts line is an unsigned marker. A hand-written report file can fake it.
 - The referenced-lines count only checks that a line exists. A range that points at the wrong place still counts.
