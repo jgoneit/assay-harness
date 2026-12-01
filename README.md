@@ -99,7 +99,7 @@ flowchart TD
 - [AUTO] 되살린 쿠폰의 사용 기한은 원래 기한을 그대로 둔다 — `shop/coupons/models.py:92`. 틀리면: 늦게 취소한 주문의 쿠폰이 곧바로 만료된다.
 - 시나리오 → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`, `test_double_cancel` (실제 DB: 로컬 PostgreSQL)
 - 보지 않은 것: 결제 대행사의 취소 웹훅은 mock으로 대신했다.
-- 리뷰(codex): 1건 — 동시에 두 번 취소하면 쿠폰이 두 번 살아난다(고침, `test_double_cancel`).
+- 리뷰(codex): 1라운드 1건 — 동시에 두 번 취소하면 쿠폰이 두 번 살아난다(고침, `test_double_cancel`). 고친 커밋으로 다시 받은 2라운드는 지적 없음.
 
 </details>
 ````
@@ -168,7 +168,7 @@ git check-ignore -q .assay-harness/brief.md || echo ".assay-harness/" >> "$(git 
 스킬을 설치했다면 따로 부를 필요가 없습니다. 에이전트가 변경을 마무리하거나 PR을 열 때 핵심 스킬이 실리고, 아래 과정을 에이전트가 진행합니다. 직접 해 보려면:
 
 ```sh
-git commit -am "Restore coupons on full cancellation"
+git add -A && git commit -m "Restore coupons on full cancellation"   # 새 파일도 함께
 assay-harness verify -- pytest -q          # 프로젝트의 검증 명령을 -- 뒤에
 $EDITOR .assay-harness/brief.md            # 질문 다섯 개에 답한다
 assay-harness verify -- pytest -q          # 다시 돌리면 사실 줄만 새로 쓴다
@@ -216,7 +216,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 | 1 | 검증 명령이 실패 |
 | 2 | 사용법·브리프 오류, 또는 명령을 시작할 수 없음 |
 | 3 | 거부: 커밋하지 않은 변경, 기준 커밋 없음, Git 저장소가 아님 |
-| 4 | 실행이 저장소를 바꿈, 또는 git을 실행할 수 없음 |
+| 4 | 실행이 저장소를 바꿈, git을 시작할 수 없음, 또는 git이 저장소를 읽다 실패함 |
 
 ### `assay-harness review`
 
@@ -230,7 +230,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
   - 커밋된 HEAD를 Git에 저장된 바이트 그대로 임시 폴더에 풀고, 쓰기 권한을 뺍니다.
   - 리뷰어 CLI는 각자의 읽기 전용 모드로 부릅니다. 예를 들어 Claude Code는 저장소의 설정 파일, hook, MCP 서버를 읽지 않게 합니다.
   - 리뷰어마다 10분 제한이 있습니다.
-- **원본이 바뀌면 결과를 버립니다.** 리뷰 전후에 원본 저장소를 비교해서, 그사이 추적 파일이 바뀌었으면 exit 4입니다. 리뷰가 도는 동안에는 추적 파일을 고치지 마세요.
+- **원본이 바뀌면 결과를 버립니다.** 리뷰 전후에 원본 저장소의 HEAD와 작업 트리(추적 파일, 무시되지 않은 새 파일)를 비교해서, 달라졌으면 리포트를 쓰지 않고 exit 4로 끝냅니다. 리뷰가 도는 동안에는 커밋하거나 파일을 만들거나 고치지 마세요.
 - **지적의 형식**: 지적마다 깨지는 규칙, 재현할 수 있는 실패 시나리오, `path:line`이 있어야 합니다. 스타일 지적은 받지 않습니다. 브리프와 diff가 어긋나는 것(밝히지 않은 `[AUTO]`, 빠진 mock 경계, 숨긴 테스트 약화)도 지적합니다.
 - **리포트**는 `.assay-harness/reviews/<tree 앞 12자>.md`에 씁니다. 리뷰어별 상태와 답 원문이 들어 있고, 판정이나 상태 기계는 없습니다. 지적을 고칠지, 거절할지, 미룰지는 브리프에 적습니다.
 
