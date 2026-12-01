@@ -55,7 +55,7 @@ sequenceDiagram
     Note over You: Read it in a minute,<br/>then decide
 ```
 
-Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to do them when it finishes a change. A change that does not alter behaviour, such as a typo fix, does not use assay-harness at all (Track 0 in [First run](#first-run)).
+Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to do them when it finishes a change. A trivial change that does not alter behaviour, such as a typo fix, does not use assay-harness at all (Track 0 in [First run](#first-run)).
 
 1. **You ask for a change.** Give it to your agent as usual.
 2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. A finished change needs a passing check, so if it fails, the agent fixes the code, commits, and runs it again.
@@ -67,9 +67,9 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
    - migrations: changing stored data or its structure
    - existing code with many implicit contracts: behaviour other code relies on that nobody wrote down
 
-   This is Track 2, the highest of the three evidence levels in [First run](#first-run). The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If no review came back, or only one from its own model family, the brief says so in bold.
+   This is Track 2, the highest of the three evidence levels in [First run](#first-run). The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If it got no review, or got reviews only from its own model family, the brief says so in bold.
 5. **The agent checks again and opens the pull request.** After each brief edit or new commit, it runs verify again. A rerun rewrites only the facts at the top and leaves the agent's answers alone, so the facts match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
-6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. If the facts line ends in `리뷰 낡음`, no review answered for the current code, as happens when a fix comes after the review. You can ask the agent for a new review. [Reading a brief](#reading-a-brief) suggests an order.
+6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. If the facts line ends in `리뷰 낡음`, no review answered for the current code and base, for example because a fix came after the review. You can ask the agent for a new review. [Reading a brief](#reading-a-brief) suggests an order.
 
 ## Example brief
 
