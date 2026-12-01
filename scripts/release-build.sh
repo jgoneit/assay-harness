@@ -1,6 +1,8 @@
 #!/bin/sh
-# Builds the release binaries and their SHA256SUMS into dist/ (design §3).
+# Builds the release binaries and their SHA256SUMS into a fresh dist/ (design §3).
 set -eu
+cd "$(dirname "$0")/.."
+rm -rf dist # build output only; .gitignore keeps it out of commits
 mkdir dist
 for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
 	os=${target%/*} arch=${target#*/}
