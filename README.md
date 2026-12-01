@@ -121,7 +121,7 @@ All of `pytest -q` passed, and the new tests checked the cancellation and the co
 | 직접 볼 곳 | Where to look |
 | 정해 주세요 | Decisions needed |
 | 자세한 근거 | Detailed evidence |
-| 검증 명령과 테스트 파일 | Folded under the facts line: the check command, and lines added/removed for each test group (added, changed, deleted) |
+| 검증 명령과 테스트 파일 | "Check command and test files": folded under the facts line, with the command and, for each test group (added, changed, deleted), the file count, lines added/removed and the names of changed test files |
 
 ## Reading a brief
 
@@ -234,8 +234,10 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 | 0 | Passed |
 | 1 | The check command failed |
 | 2 | Usage or brief error, or the command could not start |
-| 3 | Refused: uncommitted changes, HEAD or the base cannot be read, not a Git repository |
-| 4 | The run changed the repository, git could not start, or git failed reading the repository state or diff after HEAD and the base were read |
+| 3 | Refused: uncommitted changes, no base, not a Git repository |
+| 4 | The run changed the repository, or a git error |
+
+When git itself fails, whether that is 3 or 4 depends on the step it failed in; [design §5](docs/design.md) has the exact cases.
 
 ### `assay-harness review`
 
@@ -257,8 +259,10 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | --- | --- |
 | 0 | At least one reviewer answered |
 | 2 | Usage or configuration error, or the packet is over the limit |
-| 3 | Not a Git repository, or HEAD or the base cannot be read |
-| 4 | Every reviewer failed, the original changed, the snapshot or the report could not be written, or git failed after HEAD and the base were read |
+| 3 | No base, or not a Git repository |
+| 4 | Every reviewer failed, the original changed, the snapshot or the report could not be written, or a git error |
+
+As with `verify`, a git failure is 3 or 4 depending on the step; [design §7](docs/design.md) has the exact cases.
 
 ### Configuration
 
