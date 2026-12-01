@@ -59,9 +59,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// runVerify parses `verify [--base <ref>] [--] <cmd> [args...]`,
-// rewrites the brief's facts block and prints it after the command's own output.
-func runVerify(args []string, stdout, stderr io.Writer) int {
+// runVerify parses `verify [--base <ref>] [--] <cmd> [args...]`, rewrites the brief's facts
+// block and prints it after the command's own output. Then the hook gets the exit it ends with.
+func runVerify(args []string, stdout, stderr io.Writer) (code int) {
 	fs := flag.NewFlagSet("assay-harness verify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	base := fs.String("base", "", "commit to compare against (default: the merge base with origin/HEAD, then main)")
@@ -70,14 +70,15 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	}
 	r, code, err := verify.Run(verify.Options{Dir: ".", Base: *base,
 		Command: fs.Args(), Stdout: stdout, Stderr: stderr})
+	var refs verify.Refs
+	defer func() { verify.Hook(os.Getenv("ASSAY_HARNESS_POST_VERIFY_HOOK"), r, refs, code, stderr) }()
 	if err != nil {
 		fmt.Fprintf(stderr, "assay-harness verify: %v\n", err)
 	}
 	if code != verify.ExitPass && code != verify.ExitFail {
 		return code
 	}
-	refs, err := verify.Brief(filepath.Join(r.Private, "brief.md"), r)
-	if err != nil { // no facts are printed: the brief checks they report did not run
+	if refs, err = verify.Brief(filepath.Join(r.Private, "brief.md"), r); err != nil { // no facts are printed: the brief checks they report did not run
 		fmt.Fprintf(stderr, "assay-harness verify: brief: %v\n", err)
 		return verify.ExitUsage
 	}

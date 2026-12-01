@@ -189,19 +189,3 @@ func chmodTree(src string, writable bool) error {
 		return os.Chmod(p, info.Mode().Perm()&^0o222)
 	})
 }
-
-// Origin is the state of the original repository that a review must not change (§7-6).
-type Origin struct {
-	Head   string
-	Status []gitx.Entry
-}
-
-// Capture reads HEAD's commit and gitx.Status(root).
-func Capture(root string) (o Origin, err error) {
-	if o.Head, err = gitx.Commit(root, "HEAD"); err == nil {
-		o.Status, err = gitx.Status(root)
-	}
-	return o, err
-}
-
-func (o Origin) Same(p Origin) bool { return o.Head == p.Head && slices.Equal(o.Status, p.Status) }
