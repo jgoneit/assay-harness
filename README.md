@@ -12,7 +12,7 @@
 assay-harness lets you decide whether to trust a change that a coding agent such as Claude Code, Codex or agy has finished, **without reading all of the code**. It is one Go binary and a set of skills.
 
 - **Facts are checked and written by assay-harness itself.** It writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
-- **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, where you should look, and what you need to decide.
+- **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, what actually ran, where you should look, and what you need to decide.
 - **How the agent works is not prescribed.** Only what a finished change must show is. Methods such as a decision table or exploring unfamiliar code are optional skills the agent picks when it needs them, so a better model's strengths carry straight through.
 
 The current release is **v0.1.1** (2026-12-01). It is early and being refined in real use. It is v2 of [Jaekit](https://github.com/jgoneit/jaekit) and replaces it.
@@ -30,39 +30,46 @@ assay-harness puts the answers on one page. It shows the facts it checked apart 
 
 ## How it works
 
+The brief is the one page you read to decide on a change. Its top line is the facts line, which assay-harness writes. The agent writes the rest.
+
 ```mermaid
-flowchart TD
-    ask(["You tell the agent what you want"])
-    work["The agent works<br/>any way it likes, optional skills when needed"]
-    commit["It commits the work"]
-    verify["assay-harness verify -- #lt;check command#gt;<br/>runs on a clean commit and writes<br/>the facts line at the top of the brief"]
-    brief["The agent writes the brief<br/>five answers and folded evidence"]
-    track{"Track 2?<br/>money, permissions, state transitions, migrations"}
-    review["assay-harness review<br/>another model reviews read-only"]
-    pr["Pull request body = the brief"]
-    you(["You read it for a minute<br/>answer [ASK] items or merge"])
+%%{init: {"sequence": {"mirrorActors": false}}}%%
+sequenceDiagram
+    actor You
+    participant Agent as Your agent
+    participant AH as assay-harness
 
-    ask --> work --> commit --> verify
-    verify -->|"check failed"| work
-    verify --> brief --> track
-    track -->|"yes"| review
-    review -->|"findings to fix"| work
-    review --> pr
-    track -->|"no"| pr
-    pr --> you
-
-    classDef person fill:#EEF1FE,stroke:#4F6CF7,color:#1B2559
-    classDef agent fill:#FFF3E3,stroke:#C9761F,color:#4A2A06
-    classDef machine fill:#E7F5F1,stroke:#168975,color:#0B3B32
-    class ask,you person
-    class work,commit,brief,pr agent
-    class verify,review machine
+    You->>Agent: A change to make
+    Note over Agent: Works in its own way,<br/>then commits
+    Agent->>AH: verify (runs your check command)
+    AH-->>Agent: The brief, with the facts line on top
+    Note over Agent: Answers the brief's<br/>five questions
+    opt Risky changes only
+        Agent->>AH: review, with a reviewer model it picks
+        AH-->>Agent: Findings from that model
+        Note over Agent: Fixes, rejects or defers each finding,<br/>and says which in the brief
+    end
+    Agent->>AH: verify again, after each brief edit or new commit
+    AH-->>Agent: The facts line, updated
+    Agent->>You: A pull request, with the brief as its body
+    Note over You: Read it in a minute,<br/>then decide
 ```
 
-1. Hand work to your agent as usual. assay-harness does not set a plan or an order of work.
-2. The agent commits and runs `assay-harness verify -- <check command>`. The binary runs the command only on a clean commit and writes the result and the facts of the change at the top of the brief, `assay-harness/brief.md` in the repository's Git directory.
-3. The agent answers the brief's five questions. For a risky change (Track 2) it gets an independent review from another model with `assay-harness review` and handles the findings.
-4. The brief becomes the pull request body. You read that page and answer the `[ASK]` items or merge.
+Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to do them when it finishes a change. A trivial change that does not alter behaviour, such as a typo fix, does not use assay-harness at all (Track 0 in [First run](#first-run)).
+
+1. **You ask for a change.** Give it to your agent as usual.
+2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. Only exit 0 counts as a pass, and a finished change needs one.
+3. **The agent writes the brief.** The first run of verify creates it. Below the facts line, the agent answers the five questions. It writes its questions for you as `[ASK]` items.
+4. **A risky change also gets a review.** A change is risky when it touches one of these, where a mistake is costly or hard to undo:
+   - money: payments, prices, coupons
+   - permissions: who may see or do what
+   - state transitions: an order going from paid to cancelled
+   - migrations: changing stored data or its structure
+   - existing code with many implicit contracts: behaviour other code relies on that nobody wrote down
+
+   This is Track 2, the highest of the three evidence levels in [First run](#first-run). When unsure, the agent takes the higher level. It picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If it got no review, or got reviews only from its own model family, the brief says so in bold.
+5. **The agent checks again and opens the pull request.** After each brief edit or new commit, it runs verify again. A rerun rewrites only the facts at the top and leaves the agent's answers alone, so the facts match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
+6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. For a Track 2 change, look at the end of the facts line. If it is not `리뷰 최신` (fresh review), the facts line does not show a review of the final change, and you can ask the agent for a new review. [Reading a brief](#reading-a-brief) suggests an order.
 
 ## Example brief
 
