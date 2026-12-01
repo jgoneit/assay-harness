@@ -80,7 +80,7 @@ plugin/skills/{decision-table,brownfield,evidence}/SKILL.md  선택 스킬 (영�
 .agents/plugins/marketplace.json   Codex 로컬 카탈로그
 scripts/check.sh                   단일 검증 진입점
 budget_test.go                     줄 수·의존성·AGENTS.md·스킬 예산
-AGENTS.md, CLAUDE.md, README.md, docs/
+AGENTS.md, CLAUDE.md, README.md(영어)·README.ko.md, docs/
 ```
 
 Phase 1 끝 예상 ~700줄, Phase 2 끝 ~1,150줄.
