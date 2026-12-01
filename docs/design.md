@@ -123,7 +123,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 - 실패는 `검증 **실패**`.
 - 한 줄 끝은 리뷰 신선도(§5-9)다.
 
-**훅 문서** (§5-10의 stdin, JSON 한 줄, 키는 정렬): `{"base","brief":{"refs","refs_ok","unmentioned"},"duration_ms","exit_code","head","other":{"added","deleted","files"},"result","review","tests":{"added","changed","deleted","new","removed"},"tree"}`. `result`는 verify 자신의 exit를 말로 쓴 것(`pass` 0 · `fail` 1 · `usage` 2 · `refused` 3 · `changed` 4), `exit_code`는 검증 명령의 exit(신호로 끝나면 -1), `review`는 §5-9의 `fresh`·`stale`·`none`, `tests.added`·`removed`는 테스트 파일 전체의 줄 수, 나머지 수는 사실 줄과 같다. `result` 말고는 멈추기 전까지 본 것이라, 일찍 멈춘 실행은 닿지 못한 값을 빈 문자열(`review`도)이나 0으로 둔다. 경로·명령·출력·브리프 본문·시각은 넣지 않는다. 시각은 받는 쪽이 붙이고(AGENTS.md 규칙 6: 바이너리는 걸린 시간을 잴 때만 시계를 읽는다), 저장소는 훅의 작업 폴더다. `--json` 플래그는 소비자가 생길 때 같은 문서로 만든다.
+**훅 문서** (§5-10의 stdin, JSON 한 줄, 키는 정렬): `{"base","brief":{"refs","refs_ok","unmentioned"},"duration_ms","exit_code","head","other":{"added","deleted","files"},"result","review","tests":{"added","changed","deleted","new","removed"},"tree"}`. `result`는 verify 자신의 exit를 말로 쓴 것(`pass` 0 · `fail` 1 · `usage` 2 · `refused` 3 · `changed` 4), `exit_code`는 검증 명령의 exit(신호로 끝나면 -1, 명령이 돌지 않았으면 `null`: 걸린 시간은 명령이 돈 때만 잰다), `review`는 §5-9의 `fresh`·`stale`·`none`, `tests.added`·`removed`는 테스트 파일 전체의 줄 수, 나머지 수는 사실 줄과 같다. `result` 말고는 멈추기 전까지 본 것이라, 일찍 멈춘 실행은 닿지 못한 값을 빈 문자열(`review`도)이나 0으로 둔다. 경로·명령·출력·브리프 본문·시각은 넣지 않는다. 시각은 받는 쪽이 붙이고(AGENTS.md 규칙 6: 바이너리는 걸린 시간을 잴 때만 시계를 읽는다), 저장소는 훅의 작업 폴더다. `--json` 플래그는 소비자가 생길 때 같은 문서로 만든다.
 
 **exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·브리프 오류, 명령을 시작할 수 없음 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님: git이 돌아서 그렇게 답했을 때) · `4` 실행이 저장소를 바꿈, git을 시작하지 못했거나 git이 신호로 끝남(어느 단계든. 브리프 참조 대조만 예외로, 그 참조를 없는 것으로 센다), 또는 HEAD와 기준을 읽은 뒤 git이 실패함.
 

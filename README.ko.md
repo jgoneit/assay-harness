@@ -215,7 +215,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
   {"base":"9f8e7d6…","brief":{"refs":6,"refs_ok":6,"unmentioned":1},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d…","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"none","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8…"}
   ```
 
-  `result`는 `verify` 자신의 exit를 말로 쓴 것입니다: `pass`(0), `fail`(1), `usage`(2), `refused`(3), `changed`(4). `exit_code`는 검증 명령의 exit(신호로 끝나면 -1), `review`는 `fresh`·`stale`·`none`, `tests.added`·`tests.removed`는 테스트 파일 전체의 줄 수입니다. `result` 말고는 모두 `verify`가 멈추기 전까지 본 것이라, 일찍 멈춘 실행은 닿지 못한 값을 빈 문자열(`review`도)이나 0으로 둡니다. 경로, 명령, 출력, 브리프 본문, 시각은 넣지 않습니다. 시각은 훅이 붙이고, 훅의 작업 폴더가 곧 저장소입니다. 예를 들어 `jq`로:
+  `result`는 `verify` 자신의 exit를 말로 쓴 것입니다: `pass`(0), `fail`(1), `usage`(2), `refused`(3), `changed`(4). `exit_code`는 검증 명령의 exit(신호로 끝나면 -1, 명령이 돌지 않았으면 `null`), `review`는 `fresh`·`stale`·`none`, `tests.added`·`tests.removed`는 테스트 파일 전체의 줄 수입니다. `result` 말고는 모두 `verify`가 멈추기 전까지 본 것이라, 일찍 멈춘 실행은 닿지 못한 값을 빈 문자열(`review`도)이나 0으로 둡니다. 경로, 명령, 출력, 브리프 본문, 시각은 넣지 않습니다. 시각은 훅이 붙이고, 훅의 작업 폴더가 곧 저장소입니다. 예를 들어 `jq`로:
 
   ```sh
   #!/bin/sh

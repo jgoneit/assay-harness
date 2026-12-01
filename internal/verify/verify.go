@@ -117,7 +117,6 @@ func Run(o Options) (Result, int, error) {
 	cmd.Dir, cmd.Stdout, cmd.Stderr = r.Root, o.Stdout, o.Stderr
 	start := time.Now()
 	err = cmd.Run()
-	r.Duration = time.Since(start)
 	var exitErr *exec.ExitError
 	switch {
 	case err == nil:
@@ -126,6 +125,7 @@ func Run(o Options) (Result, int, error) {
 	default:
 		return r, ExitUsage, fmt.Errorf("cannot start %s: %w", r.Command[0], err)
 	}
+	r.Duration = time.Since(start) // only for a command that ran: a zero Duration means it did not
 
 	if after, err := gitx.Capture(r.Root); err != nil || before.Head != r.Head || !before.Same(after) {
 		return r, ExitChanged, cmp.Or(err, errors.New("the verification command changed the repository; its result is not evidence"))
@@ -361,7 +361,7 @@ func ReviewState(private, tree, base string) string {
 func JSON(r Result, refs Refs, code int) []byte {
 	t := []Counts{r.NewTests, r.ChangedTests, r.DeletedTests}
 	result := map[int]string{ExitPass: "pass", ExitFail: "fail", ExitUsage: "usage", ExitRefused: "refused", ExitChanged: "changed"}[code]
-	b, _ := json.Marshal(map[string]any{"head": r.Head, "base": r.Base, "tree": r.Tree, "exit_code": r.ExitCode,
+	b, _ := json.Marshal(map[string]any{"head": r.Head, "base": r.Base, "tree": r.Tree, "exit_code": map[bool]any{true: r.ExitCode}[r.Duration > 0], // null: never ran
 		"result": result, "duration_ms": r.Duration.Milliseconds(),
 		"other": map[string]int{"files": len(r.Other.Paths), "added": r.Other.Added, "deleted": r.Other.Deleted},
 		"tests": map[string]int{"new": len(t[0].Paths), "changed": len(t[1].Paths), "deleted": len(t[2].Paths),

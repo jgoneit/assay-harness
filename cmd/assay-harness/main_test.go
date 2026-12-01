@@ -146,7 +146,8 @@ func TestVerifyHook(t *testing.T) {
 		{hook, "3", "false", "exit status 3", 1},
 		{"hook", "0", "true", "not an absolute path", 0},
 		{slow, "0", "true", "signal: killed", 0},
-		{hook, "0", "touch new.txt", "changed the repository", 4}, // last: it leaves the tree dirty
+		{hook, "0", "touch new.txt", "changed the repository", 4}, // it leaves the tree dirty for the next one
+		{hook, "0", "true", "uncommitted changes", 3},
 	} {
 		t.Setenv("ASSAY_HARNESS_POST_VERIFY_HOOK", tc.path)
 		t.Setenv("HOOK_EXIT", tc.exit)
@@ -159,11 +160,13 @@ func TestVerifyHook(t *testing.T) {
 		dir, doc, _ := strings.Cut(string(got), "\n")
 		var facts struct {
 			Head, Result, Review string
+			ExitCode             *int `json:"exit_code"`
 			Tests, Other         struct{ New, Files, Added int }
 		}
-		if want := map[int]string{0: "pass", 1: "fail", 4: "changed"}[tc.code]; tc.path == hook && (err != nil || dir != repo ||
-			json.Unmarshal([]byte(doc), &facts) != nil || facts.Head != git(t, "-C", repo, "rev-parse", "HEAD") || facts.Result != want ||
-			facts.Review != map[bool]string{true: "none"}[tc.code < 2] || facts.Tests.New != 1 || facts.Other.Files != 1 || facts.Other.Added != 2) {
+		n := map[bool]int{true: 1}[tc.code != 3] // a refused run reaches neither the diff nor the command
+		if want := map[int]string{0: "pass", 1: "fail", 3: "refused", 4: "changed"}[tc.code]; tc.path == hook && (err != nil || dir != repo ||
+			json.Unmarshal([]byte(doc), &facts) != nil || facts.Head != git(t, "-C", repo, "rev-parse", "HEAD") || facts.Result != want || (facts.ExitCode == nil) != (n == 0) ||
+			facts.Review != map[bool]string{true: "none"}[tc.code < 2] || facts.Tests.New != n || facts.Other.Files != n || facts.Other.Added != 2*n) {
 			t.Errorf("hook read %q (%v)", got, err)
 		}
 	}

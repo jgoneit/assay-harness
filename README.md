@@ -234,7 +234,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
   {"base":"9f8e7d6…","brief":{"refs":6,"refs_ok":6,"unmentioned":1},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d…","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"none","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8…"}
   ```
 
-  `result` is `verify`'s own exit as a word: `pass` (0), `fail` (1), `usage` (2), `refused` (3) or `changed` (4). `exit_code` is the command's (-1 when a signal ended it); `review` is `fresh`, `stale` or `none`; `tests.added` and `tests.removed` are lines across all test files. Every value but `result` is what `verify` saw before it stopped: a run that stopped early has an empty string (`review` too) or a zero for what it did not reach. There are no paths, commands, output, brief text or times: the hook adds the time, and its working directory is the repository. For example, with `jq`:
+  `result` is `verify`'s own exit as a word: `pass` (0), `fail` (1), `usage` (2), `refused` (3) or `changed` (4). `exit_code` is the command's (-1 when a signal ended it, `null` when it never ran); `review` is `fresh`, `stale` or `none`; `tests.added` and `tests.removed` are lines across all test files. Every value but `result` is what `verify` saw before it stopped: a run that stopped early has an empty string (`review` too) or a zero for what it did not reach. There are no paths, commands, output, brief text or times: the hook adds the time, and its working directory is the repository. For example, with `jq`:
 
   ```sh
   #!/bin/sh
