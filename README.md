@@ -241,7 +241,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 - **Reviewers** are `claude` and `codex`, chosen with `--reviewer` (repeatable) or in the configuration file. There is no default reviewer.
 - **Every reviewer gets the same packet:** the review instructions, the repository's `REVIEW.md` (if any), the brief, the `--context` file, the list of changed files, the test diff, then the rest of the diff. If the packet is over 256 KiB, no model is called and it exits 2; split the change.
 - **Reviewers work on a read-only snapshot.**
-  - Committed HEAD is written to a temporary folder byte for byte as Git stores it, and write permission is removed.
+  - Committed HEAD is written to a temporary folder byte for byte as Git stores it, and write permission is removed. A symbolic link becomes a file holding its target, so no link in the snapshot leads outside it.
   - Each reviewer CLI runs in its own read-only mode. Claude Code, for example, is kept from loading the repository's settings files, hooks and MCP servers.
   - Each reviewer has a 10-minute limit.
 - **A changed original discards the result.** It compares the original repository's HEAD and work tree (tracked files and new files that are not ignored) before and after; if they differ it writes no report and exits 4. Do not commit, create or edit files while a review runs.
@@ -287,7 +287,6 @@ As of v0.1.0:
 - `리뷰 최신` (fresh review) on the facts line is an unsigned marker. A hand-written report file can fake it.
 - The referenced-lines count only checks that a line exists. A range that points at the wrong place still counts.
 - Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
-- Links committed into the review snapshot stay links. Whether a reviewer can read beyond them depends on the reviewer CLI (#11).
 - The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
 - The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
 

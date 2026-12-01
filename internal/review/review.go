@@ -170,17 +170,17 @@ func Snapshot(root, head string) (src string, cleanup func() error, err error) {
 	return dir, clean, chmodTree(dir, false)
 }
 
-// chmodTree strips write bits (writable=false) or restores folder owner write bits, skipping symlinks.
+// chmodTree strips write bits (writable=false) or restores folder owner write bits. Export makes no links.
 func chmodTree(src string, writable bool) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if writable && errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		if err != nil || d.Type()&fs.ModeSymlink != 0 || (writable && !d.IsDir()) {
+		if err != nil || (writable && !d.IsDir()) {
 			return err
 		}
 		info, err := d.Info()
-		if err != nil || info.Mode()&fs.ModeSymlink != 0 {
+		if err != nil {
 			return err
 		}
 		if writable {
