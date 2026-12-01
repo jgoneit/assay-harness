@@ -60,7 +60,7 @@ flowchart TD
 ```
 
 1. 평소처럼 에이전트에게 일을 맡깁니다. assay-harness는 계획이나 작업 순서를 정하지 않습니다.
-2. 에이전트가 작업을 커밋하고 `assay-harness verify -- <검증 명령>`을 돌립니다. 바이너리는 깨끗한 커밋에서만 명령을 돌리고, 결과와 변경 사실을 `.assay-harness/brief.md` 맨 위에 씁니다.
+2. 에이전트가 작업을 커밋하고 `assay-harness verify -- <검증 명령>`을 돌립니다. 바이너리는 깨끗한 커밋에서만 명령을 돌리고, 결과와 변경 사실을 브리프(저장소 Git 디렉터리의 `assay-harness/brief.md`) 맨 위에 씁니다.
 3. 에이전트가 브리프의 질문 다섯 개에 답합니다. 위험한 변경(Track 2)이면 `assay-harness review`로 다른 모델의 독립 리뷰를 받고, 지적을 처리합니다.
 4. 브리프가 그대로 PR 본문이 됩니다. 사람은 그 한 장을 읽고 `[ASK]`에 답하거나 머지합니다.
 
@@ -148,20 +148,13 @@ mv assay-harness_darwin_arm64 /usr/local/bin/assay-harness
 | Codex | `codex plugin marketplace add jgoneit/assay-harness --ref main`, 이어서 `codex plugin add assay-harness@assay-harness` |
 | agy | `agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin` |
 
-### 3. 브리프를 커밋에서 빼기
-
-브리프와 리뷰 리포트는 `.assay-harness/`에 생기고, 커밋하지 않습니다. 작업할 저장소의 루트에서 한 번 실행합니다.
-
-```sh
-git check-ignore -q .assay-harness/brief.md || echo ".assay-harness/" >> "$(git rev-parse --git-path info/exclude)"
-```
-
-`git rev-parse --git-path info/exclude`는 linked worktree에서도 맞는 파일을 알려 줍니다. 그 파일은 원래 체크아웃과 함께 쓰입니다.
+브리프, 리뷰 리포트, 에이전트가 남기는 결정표는 Git 디렉터리 안, `git rev-parse --git-path assay-harness`가 알려 주는 폴더에 생깁니다. 작업 트리에 없으므로 커밋될 일이 없고 무시 규칙도 필요 없습니다. linked worktree마다 폴더가 따로 있습니다.
 
 ### 업데이트
 
 - 바이너리: 같은 `go install … @latest`를 다시 실행하거나, 새 릴리스를 받습니다.
 - Claude Code: `claude plugin marketplace update assay-harness`, 이어서 `claude plugin update assay-harness@assay-harness`. 적용하려면 Claude Code를 다시 시작합니다.
+- v0.1.0에서 올라오면: 브리프는 전에 작업 트리의 `.assay-harness/`에 있었습니다. 그 폴더와 `info/exclude`의 그 줄은 지워도 됩니다.
 
 ## 첫 사용
 
@@ -170,9 +163,9 @@ git check-ignore -q .assay-harness/brief.md || echo ".assay-harness/" >> "$(git 
 ```sh
 git add -A && git commit -m "Restore coupons on full cancellation"   # 새 파일도 함께
 assay-harness verify -- pytest -q          # 프로젝트의 검증 명령을 -- 뒤에
-$EDITOR .assay-harness/brief.md            # 질문 다섯 개에 답한다
+$EDITOR "$(git rev-parse --git-path assay-harness/brief.md)"   # 질문 다섯 개에 답한다
 assay-harness verify -- pytest -q          # 다시 돌리면 사실 줄만 새로 쓴다
-gh pr create --body-file .assay-harness/brief.md
+gh pr create --body-file "$(git rev-parse --git-path assay-harness/brief.md)"
 ```
 
 변경의 위험도(Track)에 따라 필요한 증거가 다릅니다. Track은 에이전트가 고르고, 애매하면 높은 쪽을 고릅니다.
@@ -191,7 +184,7 @@ gh pr create --body-file .assay-harness/brief.md
 assay-harness verify [--base <ref>] -- <cmd> [args...]
 ```
 
-- **깨끗한 커밋에서만 돕니다.** 커밋하지 않은 변경이 있으면 명령을 시작하지 않습니다(`.assay-harness/` 안은 예외).
+- **깨끗한 커밋에서만 돕니다.** 커밋하지 않은 변경이 있으면 명령을 시작하지 않습니다.
 - **명령은 셸 없이 그대로 실행합니다.** 시간 제한은 없고, 출력은 터미널로 그대로 나옵니다. exit 0만 통과입니다.
 - **명령이 저장소를 바꾸면 통과가 아닙니다.** 실행 뒤 HEAD와 작업 트리를 다시 보고, 달라졌으면 exit 4로 끝냅니다. 되돌리지는 않습니다.
 - **기준 커밋**은 `--base`, 없으면 `origin/HEAD`와의 merge-base, 그다음 `main`과의 merge-base입니다.
@@ -234,7 +227,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
   - 리뷰어마다 10분 제한이 있습니다.
 - **원본이 바뀌면 결과를 버립니다.** 리뷰 전후에 원본 저장소의 HEAD와 작업 트리(추적 파일, 무시되지 않은 새 파일)를 비교해서, 달라졌으면 리포트를 쓰지 않고 exit 4로 끝냅니다. 리뷰가 도는 동안에는 커밋하거나 파일을 만들거나 고치지 마세요.
 - **지적의 형식**: 지적마다 깨지는 규칙, 재현할 수 있는 실패 시나리오, `path:line`이 있어야 합니다. 스타일 지적은 받지 않습니다. 브리프와 diff가 어긋나는 것(밝히지 않은 `[AUTO]`, 빠진 mock 경계, 숨긴 테스트 약화)도 지적합니다.
-- **리포트**는 `.assay-harness/reviews/<tree 앞 12자>.md`에 씁니다. 리뷰어별 상태와 답 원문이 들어 있고, 판정이나 상태 기계는 없습니다. 지적을 고칠지, 거절할지, 미룰지는 브리프에 적습니다.
+- **리포트**는 브리프와 같은 폴더의 `reviews/<tree 앞 12자>.md`에 씁니다. 리뷰어별 상태와 답 원문이 들어 있고, 판정이나 상태 기계는 없습니다. 지적을 고칠지, 거절할지, 미룰지는 브리프에 적습니다.
 
 | exit | 뜻 |
 | --- | --- |
@@ -277,7 +270,6 @@ v0.1.0 기준입니다.
 - 테스트 분류는 이름과 폴더만 봅니다. Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 셉니다. 반대로 `spec/` 같은 폴더 안의 테스트가 아닌 파일은 테스트로 셉니다.
 - 리뷰 스냅샷에 커밋된 링크는 링크로 남습니다. 그 너머를 읽을 수 있는지는 리뷰어 CLI에 달려 있습니다(#11).
 - 리뷰 전후의 원본 확인은 Git이 무시하는 파일의 변경과, 이미 바뀌었거나 추적되지 않은 파일이 또 바뀐 것을 보지 않습니다. `setsid`로 새 세션에 빠져나간 리뷰어 자손은 종료되지 않습니다([설계 §7-6·§7-8](docs/design.md)).
-- `.assay-harness/`는 설치 3단계처럼 직접 커밋에서 빼야 합니다. 그 자리에 링크가 있으면 브리프를 다른 곳에 쓰게 됩니다(#15).
 - 사실 줄과 브리프 템플릿의 다섯 제목은 한국어로 고정돼 있습니다. 에이전트는 답을 사용자의 언어로 씁니다.
 
 ## Jaekit v1과의 관계

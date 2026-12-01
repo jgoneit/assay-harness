@@ -24,7 +24,8 @@ var instructions string
 var MaxBytes = 256 << 10
 
 type Options struct {
-	Root, Base, Head, Context string // Root is repo top; Base, Head are full commit ids; Context "" for none
+	Root, Base, Head string // Root is repo top; Base, Head are full commit ids
+	Context, Brief   string // file paths, "" for none
 }
 
 type FileSize struct {
@@ -69,9 +70,9 @@ func Packet(o Options) ([]byte, error) {
 			add("REVIEW.md", string(md))
 		}
 	}
-	if b, err := os.ReadFile(filepath.Join(o.Root, verify.Private, "brief.md")); err == nil {
+	if b, err := os.ReadFile(o.Brief); err == nil {
 		add("Brief", string(b))
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	} else if o.Brief != "" && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	if o.Context != "" {
@@ -166,9 +167,6 @@ func Snapshot(root, head string) (src string, cleanup func() error, err error) {
 	if err = gitx.Export(root, head, dir); err != nil {
 		return
 	}
-	if _, e := os.Lstat(filepath.Join(dir, verify.Private)); !errors.Is(e, fs.ErrNotExist) { // a committed link there could redirect the report
-		return "", nil, cmp.Or(e, fmt.Errorf("review: HEAD tracks %s/, the private folder that is never committed", verify.Private))
-	}
 	return dir, clean, chmodTree(dir, false)
 }
 
@@ -198,10 +196,10 @@ type Origin struct {
 	Status []gitx.Entry
 }
 
-// Capture reads HEAD's commit and gitx.Status(root, verify.Private).
+// Capture reads HEAD's commit and gitx.Status(root).
 func Capture(root string) (o Origin, err error) {
 	if o.Head, err = gitx.Commit(root, "HEAD"); err == nil {
-		o.Status, err = gitx.Status(root, verify.Private)
+		o.Status, err = gitx.Status(root)
 	}
 	return o, err
 }

@@ -60,7 +60,7 @@ flowchart TD
 ```
 
 1. Hand work to your agent as usual. assay-harness does not set a plan or an order of work.
-2. The agent commits and runs `assay-harness verify -- <check command>`. The binary runs the command only on a clean commit and writes the result and the facts of the change at the top of `.assay-harness/brief.md`.
+2. The agent commits and runs `assay-harness verify -- <check command>`. The binary runs the command only on a clean commit and writes the result and the facts of the change at the top of the brief, `assay-harness/brief.md` in the repository's Git directory.
 3. The agent answers the brief's five questions. For a risky change (Track 2) it gets an independent review from another model with `assay-harness review` and handles the findings.
 4. The brief becomes the pull request body. You read that page and answer the `[ASK]` items or merge.
 
@@ -167,20 +167,13 @@ Install the plugin in each agent host you use. One plugin holds the core skill a
 | Codex | `codex plugin marketplace add jgoneit/assay-harness --ref main`, then `codex plugin add assay-harness@assay-harness` |
 | agy | `agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin` |
 
-### 3. Keep the brief out of commits
-
-The brief and review reports live in `.assay-harness/` and are never committed. Run this once at the root of each repository you work in:
-
-```sh
-git check-ignore -q .assay-harness/brief.md || echo ".assay-harness/" >> "$(git rev-parse --git-path info/exclude)"
-```
-
-`git rev-parse --git-path info/exclude` names the right file in a linked worktree too; that file is shared with the main checkout.
+The brief, the review reports and any decision table the agent keeps live in the Git directory, in the folder `git rev-parse --git-path assay-harness` prints. They are never in the work tree, so they are never committed and need no ignore rule; each linked worktree has its own folder.
 
 ### Updating
 
 - Binary: run the same `go install … @latest` again, or download the new release.
 - Claude Code: `claude plugin marketplace update assay-harness`, then `claude plugin update assay-harness@assay-harness`. Restart Claude Code to apply it.
+- From v0.1.0: the brief used to live in `.assay-harness/` in the work tree. That folder, and its line in `info/exclude`, can be deleted.
 
 ## First run
 
@@ -189,9 +182,9 @@ With the skills installed there is nothing to call: the core skill loads when th
 ```sh
 git add -A && git commit -m "Restore coupons on full cancellation"   # new files too
 assay-harness verify -- pytest -q          # the project's check command after --
-$EDITOR .assay-harness/brief.md            # answer the five questions
+$EDITOR "$(git rev-parse --git-path assay-harness/brief.md)"   # answer the five questions
 assay-harness verify -- pytest -q          # rerunning rewrites only the facts line
-gh pr create --body-file .assay-harness/brief.md
+gh pr create --body-file "$(git rev-parse --git-path assay-harness/brief.md)"
 ```
 
 How much evidence a change needs depends on its risk (Track). The agent picks the Track, and the higher one when unsure.
@@ -210,7 +203,7 @@ How much evidence a change needs depends on its risk (Track). The agent picks th
 assay-harness verify [--base <ref>] -- <cmd> [args...]
 ```
 
-- **Runs only on a clean commit.** With uncommitted changes it does not start the command (`.assay-harness/` is exempt).
+- **Runs only on a clean commit.** With uncommitted changes it does not start the command.
 - **Runs the command as is, without a shell.** No time limit; output goes straight to the terminal. Only exit 0 passes.
 - **A command that changes the repository does not pass.** It checks HEAD and the work tree again afterwards and exits 4 if they changed. It does not undo the change.
 - **The base** is `--base`, else the merge base with `origin/HEAD`, else the merge base with `main`.
@@ -253,7 +246,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
   - Each reviewer has a 10-minute limit.
 - **A changed original discards the result.** It compares the original repository's HEAD and work tree (tracked files and new files that are not ignored) before and after; if they differ it writes no report and exits 4. Do not commit, create or edit files while a review runs.
 - **The form of a finding:** each one needs the rule that breaks, a failure scenario someone can reproduce, and `path:line`. Style findings are not wanted. Mismatches between the brief and the diff (an unmarked `[AUTO]`, a mocked boundary left unnamed, a hidden test weakening) are reported too.
-- **The report** goes to `.assay-harness/reviews/<first 12 characters of the tree>.md`. It holds each reviewer's status and full answer, with no verdict or state machine. Whether each finding is fixed, rejected or deferred is written in the brief.
+- **The report** goes to `reviews/<first 12 characters of the tree>.md` in the brief's folder. It holds each reviewer's status and full answer, with no verdict or state machine. Whether each finding is fixed, rejected or deferred is written in the brief.
 
 | exit | Meaning |
 | --- | --- |
@@ -296,7 +289,6 @@ As of v0.1.0:
 - Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
 - Links committed into the review snapshot stay links. Whether a reviewer can read beyond them depends on the reviewer CLI (#11).
 - The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
-- `.assay-harness/` must be kept out of commits by hand, as in install step 3. A link in its place makes the brief be written elsewhere (#15).
 - The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
 
 ## Relation to Jaekit v1

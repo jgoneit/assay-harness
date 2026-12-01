@@ -76,7 +76,7 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	if code != verify.ExitPass && code != verify.ExitFail {
 		return code
 	}
-	refs, err := verify.Brief(filepath.Join(r.Root, verify.Private, "brief.md"), r)
+	refs, err := verify.Brief(filepath.Join(r.Private, "brief.md"), r)
 	if err != nil { // no facts are printed: the brief checks they report did not run
 		fmt.Fprintf(stderr, "assay-harness verify: brief: %v\n", err)
 		return verify.ExitUsage

@@ -171,22 +171,19 @@ func TestMergeBase(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		setup   func(t *testing.T, dir string)
-		sub     string
-		exclude []string
-		want    []Entry
+		name  string
+		setup func(t *testing.T, dir string)
+		sub   string
+		want  []Entry
 	}{
-		{"clean", nil, "", nil, nil},
-		{"modified tracked", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "changed\n") }, "", nil, []Entry{{" M", "a.txt", ""}}},
-		{"staged mod", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "staged\n"); gitMust(t, d, "add", "a.txt") }, "", nil, []Entry{{"M ", "a.txt", ""}}},
-		{"untracked", func(t *testing.T, d string) { writeFiles(t, d, "new.txt", "x\n") }, "", nil, []Entry{{"??", "new.txt", ""}}},
-		{"excluded dir", func(t *testing.T, d string) { writeFiles(t, d, ".assay-harness/brief.md", "b\n") }, "", []string{".assay-harness"}, nil},
-		{"excluded dir without exclude", func(t *testing.T, d string) { writeFiles(t, d, ".assay-harness/brief.md", "b\n") }, "", nil, []Entry{{"??", ".assay-harness/brief.md", ""}}},
-		{"ignored file", func(t *testing.T, d string) { writeFiles(t, d, "skip.log", "log\n") }, "", nil, nil},
-		{"path with space", func(t *testing.T, d string) { writeFiles(t, d, "a b.txt", "s\n") }, "", nil, []Entry{{"??", "a b.txt", ""}}},
-		{"staged rename", func(t *testing.T, d string) { gitMust(t, d, "mv", "old.txt", "new.txt") }, "", nil, []Entry{{"R ", "new.txt", "old.txt"}}},
-		{"subdir top-level exclude", func(t *testing.T, d string) { writeFiles(t, d, ".assay-harness/brief.md", "b\n", "root.txt", "r\n") }, "sub", []string{".assay-harness"}, []Entry{{"??", "root.txt", ""}}},
+		{"clean", nil, "", nil},
+		{"modified tracked", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "changed\n") }, "", []Entry{{" M", "a.txt", ""}}},
+		{"staged mod", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "staged\n"); gitMust(t, d, "add", "a.txt") }, "", []Entry{{"M ", "a.txt", ""}}},
+		{"untracked", func(t *testing.T, d string) { writeFiles(t, d, "new.txt", "x\n") }, "", []Entry{{"??", "new.txt", ""}}},
+		{"ignored file", func(t *testing.T, d string) { writeFiles(t, d, "skip.log", "log\n") }, "", nil},
+		{"path with space", func(t *testing.T, d string) { writeFiles(t, d, "a b.txt", "s\n") }, "", []Entry{{"??", "a b.txt", ""}}},
+		{"staged rename", func(t *testing.T, d string) { gitMust(t, d, "mv", "old.txt", "new.txt") }, "", []Entry{{"R ", "new.txt", "old.txt"}}},
+		{"from a subfolder, the whole tree", func(t *testing.T, d string) { writeFiles(t, d, "root.txt", "r\n") }, "sub", []Entry{{"??", "root.txt", ""}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := newRepo(t)
@@ -195,15 +192,12 @@ func TestStatus(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(t, dir)
 			}
-			got, err := Status(filepath.Join(dir, tc.sub), tc.exclude...)
+			got, err := Status(filepath.Join(dir, tc.sub))
 			must(t, err)
 			if !slices.Equal(got, tc.want) || (tc.want == nil && got != nil) {
 				t.Fatalf("Status = %#v, want %#v", got, tc.want)
 			}
 		})
-	}
-	if _, err := Status(newRepo(t), ""); err == nil {
-		t.Fatal("Status with empty exclude: expected error")
 	}
 }
 

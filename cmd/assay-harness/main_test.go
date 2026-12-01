@@ -50,8 +50,7 @@ func TestRun(t *testing.T) {
 
 // newRepo makes a repository that shares nothing with the machine (no user, global or system Git
 // files; HOME in a temporary folder): a.go on main, then a feature commit on feat that changes it
-// and adds a_test.go. It changes into .assay-harness/sub, which Git status does not count and
-// which holds ctx.md.
+// and adds a_test.go. It changes into sub/, a folder committed on main that holds ctx.md.
 func newRepo(t *testing.T) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // git prints the top with symbolic links resolved
@@ -72,6 +71,7 @@ func newRepo(t *testing.T) string {
 	repo := filepath.Join(dir, "repo")
 	git(t, "init", "-q", "--template=", "-b", "main", repo)
 	write(t, filepath.Join(repo, "a.go"), "package a\n")
+	write(t, filepath.Join(repo, "sub", "ctx.md"), "CONTEXT-NOTE\n")
 	git(t, "-C", repo, "add", ".")
 	git(t, "-C", repo, "commit", "-qm", "base")
 	git(t, "-C", repo, "switch", "-qc", "feat")
@@ -79,8 +79,7 @@ func newRepo(t *testing.T) string {
 	write(t, filepath.Join(repo, "a_test.go"), "package a\n")
 	git(t, "-C", repo, "add", ".")
 	git(t, "-C", repo, "commit", "-qm", "feature")
-	write(t, filepath.Join(repo, ".assay-harness", "sub", "ctx.md"), "CONTEXT-NOTE\n")
-	t.Chdir(filepath.Join(repo, ".assay-harness", "sub"))
+	t.Chdir(filepath.Join(repo, "sub"))
 	return repo
 }
 
@@ -105,20 +104,20 @@ func write(t *testing.T, path, content string) {
 // repository top.
 func TestVerifyBrief(t *testing.T) {
 	repo := newRepo(t)
-	write(t, filepath.Join(repo, ".assay-harness", "brief.md"), "no block\n")
+	write(t, filepath.Join(repo, ".git", "assay-harness", "brief.md"), "no block\n")
 
 	var out, errOut bytes.Buffer
 	if code := run([]string{"verify", "--", "true"}, &out, &errOut); code != 2 || strings.Contains(out.String(), "assay-harness:facts") {
 		t.Errorf("brief without a block: code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
 	out.Reset()
-	if err := os.Remove(filepath.Join(repo, ".assay-harness", "brief.md")); err != nil {
+	if err := os.Remove(filepath.Join(repo, ".git", "assay-harness", "brief.md")); err != nil {
 		t.Fatal(err)
 	}
 	if code := run([]string{"verify", "--", "true"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "<!-- assay-harness:facts -->") {
 		t.Errorf("new brief: code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
-	if _, err := os.Stat(filepath.Join(repo, ".assay-harness", "brief.md")); err != nil {
-		t.Errorf("the brief was not written at the repository top: %v", err)
+	if _, err := os.Stat(filepath.Join(repo, ".git", "assay-harness", "brief.md")); err != nil {
+		t.Errorf("the brief was not written in the Git directory: %v", err)
 	}
 }

@@ -96,13 +96,13 @@ func TestRun(t *testing.T) {
 		{name: "signal", command: []string{"sh", "-c", "kill -TERM $$"}, wantCode: ExitFail, wantExit: -1},
 		{name: "dirty refused", setup: func(t *testing.T, d string) { write(t, d, "x.txt", "x") },
 			command: []string{"touch", "ran"}, wantCode: ExitRefused},
-		{name: "private folder is not dirt", setup: func(t *testing.T, d string) { write(t, d, ".assay-harness/brief.md", "b") },
+		{name: "private folder is not dirt", setup: func(t *testing.T, d string) { write(t, d, ".git/assay-harness/brief.md", "b") },
 			command: []string{"true"}, wantCode: ExitPass},
 		{name: "creates a file", command: []string{"touch", "new.txt"}, wantCode: ExitChanged},
 		{name: "edits a tracked file", command: []string{"sh", "-c", "echo x >> a.go"}, wantCode: ExitChanged},
 		{name: "commits", command: []string{"git", "commit", "--allow-empty", "-qm", "x"}, wantCode: ExitChanged},
 		{name: "fails and changes", command: []string{"sh", "-c", "touch y; exit 1"}, wantCode: ExitChanged, wantExit: 1},
-		{name: "writes the private folder", command: []string{"sh", "-c", "mkdir -p .assay-harness && touch .assay-harness/x"}, wantCode: ExitPass},
+		{name: "writes the private folder", command: []string{"sh", "-c", "mkdir -p .git/assay-harness && touch .git/assay-harness/x"}, wantCode: ExitPass},
 		{name: "cannot start", command: []string{"no-such-command-for-assay-harness"}, wantCode: ExitUsage},
 		{name: "no command", wantCode: ExitUsage},
 		{name: "git cannot start", setup: func(t *testing.T, d string) { t.Setenv("PATH", t.TempDir()) },
@@ -260,9 +260,20 @@ func TestIsTest(t *testing.T) {
 	}
 }
 
+func TestPrivateDir(t *testing.T) {
+	dir := newRepo(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, dir, "worktree", "add", "-q", wt, "main")
+	main, err1 := PrivateDir(dir)
+	linked, err2 := PrivateDir(wt)
+	if err := errors.Join(err1, err2); err != nil || main != filepath.Join(dir, ".git", "assay-harness") || !filepath.IsAbs(linked) || linked == main {
+		t.Fatalf("PrivateDir = %q and %q (%v): want the main .git/assay-harness and another absolute folder for the worktree", main, linked, err)
+	}
+}
+
 func TestReviewState(t *testing.T) {
-	root, tree := filepath.Join(t.TempDir(), "repo[1]"), strings.Repeat("c", 40) // [1] is not a pattern
-	dir := filepath.Join(root, Private, "reviews")
+	private, tree := filepath.Join(t.TempDir(), "repo[1]"), strings.Repeat("c", 40) // [1] is not a pattern
+	dir := filepath.Join(private, "reviews")
 	report := func(name, base, table, body string) {
 		head := "HEAD `h`\nbase `" + base + "`\npacket 1 bytes\n\n| reviewer | status |\n| --- | --- |\n"
 		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, name), []byte(head+table+"\n## claude\n\n"+body), 0o644)); err != nil {
@@ -275,15 +286,15 @@ func TestReviewState(t *testing.T) {
 		func() { report("cccccccccccc.md", "a", "| codex | ok |\n", "x\n") }, // reviewed a narrower range than verify checks
 		func() { report("cccccccccccc.md", "b", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") }}
 	for i, want := range []string{"없음", "낡음", "낡음", "낡음", "최신"} { // a reviewer's answer cannot claim a status
-		if steps[i](); ReviewState(root, tree, "b") != want {
-			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree, "b"), want)
+		if steps[i](); ReviewState(private, tree, "b") != want {
+			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(private, tree, "b"), want)
 		}
 	}
 }
 
 func TestRunReadsReviewAfterCommand(t *testing.T) {
 	dir := newRepo(t)
-	report := filepath.Join(Private, "reviews", git(t, dir, "rev-parse", "HEAD^{tree}")[:12]+".md")
+	report := filepath.Join(".git", "assay-harness", "reviews", git(t, dir, "rev-parse", "HEAD^{tree}")[:12]+".md")
 	head := "HEAD `h`\\nbase `" + git(t, dir, "rev-parse", "main") + "`\\n\\n" // verify's default base
 	cmd := "mkdir -p " + filepath.Dir(report) + " && printf '" + head + "| claude | ok |\\n' > " + report
 	if r, code, err := Run(Options{Dir: dir, Command: []string{"sh", "-c", cmd}}); err != nil || code != ExitPass || r.Review != "최신" {
@@ -327,7 +338,7 @@ func TestBrief(t *testing.T) {
 	if code != ExitPass {
 		t.Fatalf("code = %d, err %v", code, err)
 	}
-	path := filepath.Join(dir, Private, "brief.md")
+	path := filepath.Join(dir, ".git", "assay-harness", "brief.md")
 	read := func() string {
 		t.Helper()
 		b, err := os.ReadFile(path)
@@ -344,7 +355,7 @@ func TestBrief(t *testing.T) {
 
 	head := "intro\n"
 	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `d d.go:1`, `ratio 3:2`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
-	write(t, dir, Private+"/brief.md", head+openMark+"\nstale\n"+closeMark+tail)
+	write(t, dir, ".git/assay-harness/brief.md", head+openMark+"\nstale\n"+closeMark+tail)
 	refs, err = Brief(path, r)
 	if want := (Refs{Total: 7, OK: 3, Unmentioned: []string{"b.go"}}); err != nil || refs.Total != want.Total ||
 		refs.OK != want.OK || !slices.Equal(refs.Unmentioned, want.Unmentioned) {
@@ -385,13 +396,13 @@ func TestBrief(t *testing.T) {
 	// The block is opened by the first opening marker and closed by the first closing marker after
 	// it, on one line or several; a marker further down, as in a quoted example, is text.
 	quoted := " tail\n```\n" + closeMark + "\n```\n"
-	write(t, dir, Private+"/brief.md", "intro "+openMark+" old "+closeMark+quoted)
+	write(t, dir, ".git/assay-harness/brief.md", "intro "+openMark+" old "+closeMark+quoted)
 	refs, err = Brief(path, r)
 	if want := "intro " + Facts(r, refs) + quoted; err != nil || read() != want {
 		t.Errorf("one-line block (err %v) =\n%s\nwant\n%s", err, read(), want)
 	}
 
-	write(t, dir, Private+"/brief.md", "no block\n")
+	write(t, dir, ".git/assay-harness/brief.md", "no block\n")
 	if _, err := Brief(path, r); err == nil || read() != "no block\n" {
 		t.Errorf("a brief without a facts block: err %v, brief %q", err, read())
 	}

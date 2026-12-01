@@ -150,16 +150,9 @@ type Entry struct {
 	XY, Path, Orig string
 }
 
-// Status lists work-tree changes, untracked files included, excluding top-level paths.
-func Status(dir string, exclude ...string) ([]Entry, error) {
-	args := []string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(top)"}
-	for _, p := range exclude {
-		if p == "" {
-			return nil, errors.New("gitx: empty exclude path")
-		}
-		args = append(args, ":(top,exclude,literal)"+p)
-	}
-	toks, err := runZ(dir, args...)
+// Status lists the whole work tree's changes, untracked files included, from any folder in it.
+func Status(dir string) ([]Entry, error) {
+	toks, err := runZ(dir, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(top)")
 	if err != nil {
 		return nil, err
 	}
