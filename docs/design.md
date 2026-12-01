@@ -92,7 +92,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 ```
 
 1. **명령**: `--` 뒤 argv. 없으면 exit 2. (`.assay-harness.json`의 `verify`, `--brief`, `--allow-dirty`는 실사용에서 한 번도 쓰이지 않아 Phase 3에서 지웠다.)
-2. **기준**: `--base` → `origin/HEAD`와의 merge-base → `main`과의 merge-base. base와 HEAD는 전체 SHA로 고정.
+2. **기준**: `--base` → `origin/HEAD`와의 merge-base → `main`과의 merge-base. base와 HEAD는 전체 SHA로 고정. 후보를 읽는 git이 시작하지 못했거나 신호로 끝나면 다음 후보로 넘어가지 않고 exit 4다: 넘어가면 다른 기준으로 통과한다(#21).
 3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3.
 4. **실행**: 셸 없이 argv 그대로, stdout·stderr는 터미널로 통과. exit 0만 `PASS`, 0이 아니거나 신호 종료면 `FAIL`. 시간 제한 없음(중단은 사용자 몫).
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
@@ -125,7 +125,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 **`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
 
-**exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·브리프 오류, 명령을 시작할 수 없음 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님) · `4` 실행이 저장소를 바꿈, 또는 git 실행 실패.
+**exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·브리프 오류, 명령을 시작할 수 없음 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님: git이 돌아서 그렇게 답했을 때) · `4` 실행이 저장소를 바꿈, git을 시작하지 못했거나 git이 신호로 끝남(어느 단계든. 브리프 참조 대조만 예외로, 그 참조를 없는 것으로 센다), 또는 HEAD와 기준을 읽은 뒤 git이 실패함.
 
 ## 6. 검수 브리프
 
@@ -174,7 +174,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
    - codex와 agy는 같은 날 같은 방법으로, 작업 폴더의 `.codex/config.toml`(`notify`, MCP 서버)과 `.gemini`·`.agents`·`.antigravity`의 `settings.json`(MCP 서버, hook)을 실행하지 않았다. codex는 저장된 신뢰 없이는 프로젝트 hook과 샌드박스 밖 MCP를 돌리지 않는다. 경계: 시험하지 않은 다른 설정 위치는 확인하지 않았다.
 8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과 → 그 리뷰어만 `unavailable: <사유>`. 사유는 stderr 마지막 줄, 없으면 `exit N`, 실행 파일이 없으면 시작 오류, 시간 초과면 `timed out after 10m0s`. 답이 비어도 `unavailable`. 재시도·대체·429 분류 없음. 리뷰어마다 프로세스 그룹을 따로 두고, 시간 초과 때도 스스로 끝났을 때도 원본 확인 전에 그룹 전체를 종료한다(남은 자식이 확인 뒤에 쓰지 못하게). 리뷰어가 0으로 끝났는데 자식이 출력을 붙잡고 있으면, 1초 뒤 그 자식을 끊고 답은 받는다. 경계: 새 세션으로 빠져나간 자손(`setsid`)은 그룹 종료에 걸리지 않는다.
 9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
-10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` ref 없음 · `4` 전원 실패, 원본이 바뀜, 스냅샷을 만들 수 없음(§7-5의 이름 충돌·예약 경로 포함), 또는 git 실행 실패.
+10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` Git 저장소가 아님, ref 없음(git이 돌아서 그렇게 답했을 때) · `4` 전원 실패, 원본이 바뀜, 스냅샷이나 리포트를 쓸 수 없음(§7-5의 이름 충돌·예약 경로 포함), git을 시작하지 못했거나 git이 신호로 끝남(어느 단계든), 또는 HEAD와 기준을 읽은 뒤 git이 실패함.
 
 ## 8. 스킬과 호스트 배포
 
