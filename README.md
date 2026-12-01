@@ -11,7 +11,7 @@
 
 assay-harness lets you decide whether to trust a change that a coding agent such as Claude Code, Codex or agy has finished, **without reading all of the code**. It is one Go binary and a set of skills.
 
-- **Facts are written by the machine.** The binary writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
+- **Facts are checked and written by assay-harness itself.** It writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
 - **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, where you should look, and what you need to decide.
 - **How the agent works is not prescribed.** Only what a finished change must show is. Methods such as a decision table or exploring unfamiliar code are optional skills the agent picks when it needs them, so a better model's strengths carry straight through.
 
@@ -26,7 +26,7 @@ When an agent says "done", you have two options: read the diff from the start, o
 - Which of the things the agent decided alone would hurt if they were wrong?
 - Where do I need to look myself?
 
-assay-harness puts the answers on one page. What a machine can check, the machine writes; judgment is marked as judgment. You read that page for a minute and decide whether to trust the change or what to look at next.
+assay-harness puts the answers on one page. It shows the facts it checked apart from the agent's judgment. You read that page for a minute and decide whether to trust the change or what to look at next.
 
 ## How it works
 
@@ -108,7 +108,7 @@ All of `pytest -q` passed, and the new tests checked the cancellation and the co
 
 | Korean | Meaning |
 | --- | --- |
-| 자동 확인 `a` (변경 전 `b`) | Checked by the machine: HEAD `a`, base `b` |
+| 자동 확인 `a` (변경 전 `b`) | Checked by assay-harness: HEAD `a`, base `b` |
 | 검증 **통과** / **실패** 12.4초 | The check passed / failed, 12.4 seconds |
 | 테스트 외 N파일 +x/-y | N changed files that are not tests, lines added/removed |
 | 테스트 추가 · 수정 · 삭제 | Test files added · existing test files changed · existing test files deleted |
