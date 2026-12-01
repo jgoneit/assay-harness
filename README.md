@@ -30,6 +30,8 @@ assay-harness puts the answers on one page. It shows the facts it checked apart 
 
 ## How it works
 
+The brief is the one page you read to decide on a change. Its top line is the facts line, which assay-harness writes. The agent writes the rest.
+
 ```mermaid
 %%{init: {"sequence": {"mirrorActors": false}}}%%
 sequenceDiagram
@@ -43,23 +45,23 @@ sequenceDiagram
     AH-->>Agent: The brief, with the facts line on top
     Note over Agent: Answers the brief's<br/>five questions
     opt Risky changes only
-        Agent->>AH: review
-        AH-->>Agent: Findings from a reviewer model
-        Note over Agent: Fixes, rejects or<br/>defers each finding
+        Agent->>AH: review, with a reviewer model it picks
+        AH-->>Agent: Findings from that model
+        Note over Agent: Fixes, rejects or defers each finding.<br/>After a fix, commits and reviews again
     end
-    Agent->>AH: verify again, on the final commit
+    Agent->>AH: verify again, after the brief and any review
     AH-->>Agent: The facts line, updated
     Agent->>You: A pull request, with the brief as its body
     Note over You: Read it in a minute,<br/>then decide
 ```
 
-Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to do them when it finishes a change.
+Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to do them when it finishes a change. A change that does not alter behaviour, such as a typo fix, skips them (Track 0 in [First run](#first-run)).
 
 1. **You ask for a change.** Give it to your agent as usual.
-2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. If the check fails, the agent fixes the code and runs it again.
-3. **The agent writes the brief.** The brief is the one page you will read. The first run creates it, and assay-harness writes the facts line at the top. Below that line, the agent answers the five questions. It marks each decision that is yours to make with `[ASK]`.
-4. **A risky change also gets a review.** Risky means it touches money, permissions, state transitions, migrations, or existing code with many unwritten rules. [First run](#first-run) calls this Track 2. The agent runs `assay-harness review` with a reviewer model, from another model family when one is available. It fixes, rejects or defers each finding and says which in the brief.
-5. **The agent checks again and opens the pull request.** After each new commit or brief edit, it runs verify again. A rerun rewrites only the facts line, so the facts always match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
+2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. If the check fails, the agent fixes the code, commits, and runs it again.
+3. **The agent writes the brief.** The first run of verify creates it. Below the facts line, the agent answers the five questions. It marks each decision that is yours to make with `[ASK]`.
+4. **A risky change also gets a review.** Risky means it touches money, permissions, state transitions, migrations, or existing code with many unwritten rules. [First run](#first-run) calls this Track 2. The agent picks a reviewer model and runs `assay-harness review` with it. It picks another model family when one can answer. It fixes, rejects or defers each finding and says which in the brief. If a fix adds a commit, the agent gets a new review of that commit.
+5. **The agent checks again and opens the pull request.** After each new commit, brief edit or review, it runs verify again. A rerun rewrites only the facts line, so the facts match the final commit, the finished brief and the latest review. Then the agent opens the pull request with the brief as its body.
 6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. [Reading a brief](#reading-a-brief) suggests an order.
 
 ## Example brief
