@@ -1,30 +1,318 @@
-# assay-harness
+<p align="center"><strong>assay-harness</strong><br />에이전트가 끝낸 변경을, 브리프 한 장으로 1분 안에 믿을지 정합니다.</p>
 
-에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개와 스킬. 핵심 스킬은 끝난 변경이 보여야 할 것만 정하고 작업 방식은 정하지 않는다. 스펙과 결정표(`decision-table`), 잘 모르는 기존 코드(`brownfield`), 버그·리팩터링의 증거(`evidence`)는 에이전트가 필요할 때 고르는 선택 스킬이다.
+<p align="center">
+  <a href="https://github.com/jgoneit/assay-harness/releases"><img src="https://img.shields.io/github/v/release/jgoneit/assay-harness?display_name=tag&amp;label=release&amp;color=4F6CF7" alt="최신 릴리스" /></a>
+  <a href="#설치"><img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-arm64%20%C2%B7%20amd64-596579" alt="macOS·Linux, arm64·amd64" /></a>
+  <a href="#설치"><img src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20agy-8A63D2" alt="Claude Code·Codex·agy" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-168975" alt="MIT 라이선스" /></a>
+</p>
 
-- `assay-harness verify -- <cmd>`: 깨끗한 커밋에서 검증 명령을 돌리고, 기계가 확인한 사실(HEAD, 통과 여부, 테스트 변경, 브리프 참조)을 `.assay-harness/brief.md` 맨 위에 쓴다. 테스트는 파일 이름과 폴더로만 가려낸다. 제품 파일 안의 테스트(Rust `#[cfg(test)]` 등)는 `other`로 센다.
-- `assay-harness review --reviewer <claude|codex|agy>`: 위험한 변경에만, 다른 모델이 커밋된 HEAD의 읽기 전용 스냅샷에서 리뷰하고 리포트를 `.assay-harness/reviews/`에 쓴다. `verify`의 사실 줄이 그 리뷰가 지금 HEAD 것인지 보여 준다.
+<p align="center"><a href="#설치">설치</a> · <a href="#첫-사용">첫 사용</a> · <a href="#브리프-읽는-법">브리프 읽는 법</a> · <a href="#명령">명령</a> · <a href="#스킬">스킬</a> · <a href="#알려진-한계">알려진 한계</a> · <a href="docs/design.md">설계</a></p>
 
-**상태**: v0.1.0 — `verify`, 브리프, 스킬, `review` (2026-12-01). Jaekit v1(`ha`, `spar`)을 대신하는 새 제품이다. 라이선스: [MIT](LICENSE).
+assay-harness는 Claude Code, Codex, agy 같은 코딩 에이전트가 끝낸 변경을 **코드를 다 읽지 않고도 믿을지 정할 수 있게** 해 주는 도구입니다. Go 바이너리 하나와 스킬 묶음으로 되어 있습니다.
 
-**알려진 한계** (v0.1.0):
-- 사실 줄의 `리뷰 최신`은 서명 없는 표시다. 리포트 파일을 손으로 쓰면 속일 수 있고, 리뷰가 쓴 `--base`는 보지 않는다(#12).
-- 리뷰 스냅샷에 커밋된 링크는 링크로 남는다. 그 너머를 읽을 수 있는지는 리뷰어 CLI에 달려 있다(#11).
-- 리뷰 전후의 원본 무변경 확인은 Git이 무시하는 파일의 변경과, 이미 바뀌었거나 추적되지 않은 파일이 또 바뀐 것을 보지 않는다. `setsid`로 새 세션에 빠져나간 리뷰어 자손은 종료되지 않는다([설계 §7-6·§7-8](docs/design.md)).
-- agy 리뷰어는 기본 모델로 실사용 6번 모두 10분 안에 답하지 못했다(#14).
-- `.assay-harness/`는 아래 설치 3단계처럼 직접 커밋에서 빼야 한다. 그 자리의 링크는 브리프를 다른 곳에 쓰게 한다(#15).
+- **사실은 기계가 씁니다.** 검증이 통과했는지, 테스트를 몇 개 더하고 고치고 지웠는지, 브리프가 가리킨 줄이 실제로 있는지, 리뷰가 지금 코드에 대한 것인지를 바이너리가 브리프 맨 위에 한 줄로 씁니다.
+- **판단은 에이전트가, 정해진 자리에 씁니다.** 무엇이 바뀌었는지, 틀리면 안 되는 가정이 무엇이고 어떻게 아는지, 사람이 직접 볼 곳과 정해 줄 것을 질문 다섯 개에 답합니다.
+- **일하는 방식은 정하지 않습니다.** 끝났을 때 보여야 할 것만 정합니다. 결정표나 기존 코드 탐색 같은 방법은 에이전트가 필요할 때 고르는 선택 스킬로 둡니다. 모델이 좋아지면 그 강점이 그대로 쓰입니다.
 
-## 설치 (macOS·Linux)
+현재 배포판은 **v0.1.0**입니다(2026-12-01). 실제 작업에 써 보며 다듬는 초기 단계이고, [Jaekit](https://github.com/jgoneit/jaekit) v1을 대신하는 v2입니다.
 
-1. 바이너리(Go 1.26 이상): `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest`. Go 없이 쓰려면 [Releases](https://github.com/jgoneit/assay-harness/releases)에서 darwin·linux(amd64·arm64) 바이너리를 받아 `SHA256SUMS`로 확인한다
-2. 스킬은 쓰는 호스트에 하나씩 설치한다.
-   - Claude Code: `claude plugin install assay-harness --marketplace jgoneit/assay-harness`
-   - Codex: `codex plugin marketplace add jgoneit/assay-harness --ref main`, 이어서 `codex plugin add assay-harness@assay-harness`
-   - agy: `agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin`
-3. 브리프는 커밋하지 않는다. `git check-ignore -q .assay-harness/brief.md`가 실패하는 저장소에서는 `.assay-harness/`를 `git rev-parse --git-path info/exclude`가 알려 주는 파일에 넣는다(linked worktree에서도 맞는 경로).
+## 왜 필요한가
+
+에이전트가 "다 했습니다"라고 하면 사람에게 남는 길은 둘입니다. diff를 처음부터 읽거나, 그냥 믿는 것입니다. 앞은 시간이 들고, 뒤는 위험합니다. 그리고 확인하고 싶은 것은 늘 비슷합니다.
+
+- 검증을 정말 돌렸고, 지금 커밋에서 통과했나?
+- 기존 테스트를 지우거나 약하게 만들지는 않았나?
+- 에이전트가 혼자 정한 것 중에 틀리면 큰일 나는 것은 무엇인가?
+- 내가 직접 봐야 하는 곳은 어디인가?
+
+assay-harness는 이 질문들의 답을 한 장에 모읍니다. 기계가 확인할 수 있는 것은 기계가 쓰고, 판단은 판단이라고 표시합니다. 사람은 그 한 장을 1분 동안 읽고 믿을지, 무엇을 더 볼지 정합니다.
+
+## 사용 흐름
+
+```mermaid
+flowchart TD
+    ask(["원하는 일을 에이전트에게 말합니다"])
+    work["에이전트가 일합니다<br/>방식은 자유, 필요하면 선택 스킬"]
+    commit["작업을 커밋합니다"]
+    verify["assay-harness verify -- #lt;검증 명령#gt;<br/>깨끗한 커밋에서 실행하고<br/>사실 줄을 브리프 맨 위에 씁니다"]
+    brief["에이전트가 브리프를 씁니다<br/>질문 다섯 개와 접은 근거"]
+    track{"Track 2인가?<br/>돈·권한·상태 전이·마이그레이션"}
+    review["assay-harness review<br/>다른 모델이 읽기 전용으로 리뷰"]
+    pr["PR 본문 = 브리프"]
+    you(["사람이 1분 동안 읽고 정합니다<br/>[ASK]에 답하거나 머지"])
+
+    ask --> work --> commit --> verify
+    verify -->|"검증 실패"| work
+    verify --> brief --> track
+    track -->|"예"| review
+    review -->|"고칠 지적"| work
+    review --> pr
+    track -->|"아니오"| pr
+    pr --> you
+
+    classDef person fill:#EEF1FE,stroke:#4F6CF7,color:#1B2559
+    classDef agent fill:#FFF3E3,stroke:#C9761F,color:#4A2A06
+    classDef machine fill:#E7F5F1,stroke:#168975,color:#0B3B32
+    class ask,you person
+    class work,commit,brief,pr agent
+    class verify,review machine
+```
+
+1. 평소처럼 에이전트에게 일을 맡깁니다. assay-harness는 계획이나 작업 순서를 정하지 않습니다.
+2. 에이전트가 작업을 커밋하고 `assay-harness verify -- <검증 명령>`을 돌립니다. 바이너리는 깨끗한 커밋에서만 명령을 돌리고, 결과와 변경 사실을 `.assay-harness/brief.md` 맨 위에 씁니다.
+3. 에이전트가 브리프의 질문 다섯 개에 답합니다. 위험한 변경(Track 2)이면 `assay-harness review`로 다른 모델의 독립 리뷰를 받고, 지적을 처리합니다.
+4. 브리프가 그대로 PR 본문이 됩니다. 사람은 그 한 장을 읽고 `[ASK]`에 답하거나 머지합니다.
+
+## 브리프 예시
+
+가상의 쇼핑몰 저장소에서 "주문을 전액 취소하면 쓴 쿠폰을 되살려 줘"를 맡긴 결과입니다. 실제 작업이 아니라 형식을 보여 주려고 만든 예시입니다. PR에서는 `<details>` 부분이 접혀 보입니다.
+
+````markdown
+<!-- assay-harness:facts -->
+**자동 확인** `4c2e9a1` (변경 전 `b71d03f`) · 검증 **통과** 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 3/3 있음 · 브리프에 없는 변경 파일 0 · 리뷰 최신
+<details><summary>검증 명령과 테스트 파일</summary>
+
+`pytest -q` · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0
+</details>
+<!-- /assay-harness:facts -->
+
+### 무엇이 바뀌었나
+주문을 전액 취소하면 그 주문에 쓴 쿠폰이 다시 쓸 수 있는 상태로 돌아온다. 지금까지는 취소해도 쿠폰이 사용됨으로 남아 고객센터가 손으로 되살렸다.
+
+### 가장 중요한 가정
+부분 취소에서는 쿠폰을 되살리지 않는다는 것이다. 사용자 확인: 이슈에서 "전액 취소만"이라고 답했다.
+
+### 실제로 돌린 것
+`pytest -q` 전체가 통과했고, 새 테스트가 로컬 PostgreSQL에서 취소와 쿠폰 상태를 한 트랜잭션으로 확인했다. **만료된 쿠폰을 되살리는 경우는 시험하지 않았다: 시드 데이터에 만료 쿠폰이 없다.**
+
+### 직접 볼 곳
+1. `shop/orders/cancel.py:41-63` — 취소와 쿠폰 되살리기가 한 트랜잭션인지. 하나만 되면 쿠폰이 두 번 쓰인다.
+2. `shop/coupons/models.py:88-97` — 되살릴 때 만료일을 다시 보는지.
+
+### 정해 주세요
+- [ASK] 만료된 쿠폰도 되살려야 하나? 지금은 되살리지 않고 취소 기록에 남긴다.
+
+<details><summary>자세한 근거</summary>
+
+- Track 2 — 돈(쿠폰 금액)과 상태 전이를 바꾼다.
+- [AUTO] 되살린 쿠폰의 사용 기한은 원래 기한을 그대로 둔다 — `shop/coupons/models.py:92`. 틀리면: 늦게 취소한 주문의 쿠폰이 곧바로 만료된다.
+- 시나리오 → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`, `test_double_cancel` (실제 DB: 로컬 PostgreSQL)
+- 보지 않은 것: 결제 대행사의 취소 웹훅은 mock으로 대신했다.
+- 리뷰(codex): 1건 — 동시에 두 번 취소하면 쿠폰이 두 번 살아난다(고침, `test_double_cancel`).
+
+</details>
+````
+
+## 브리프 읽는 법
+
+1분이면 됩니다. 이 순서로 읽기를 권합니다.
+
+| 순서 | 볼 곳 | 확인할 것 |
+| --- | --- | --- |
+| 1 | 맨 위 사실 줄 | 검증 **통과**인가. 테스트 **수정·삭제**가 0이 아니면 이유를 찾는다. "가리킨 줄"이 다 있고 "브리프에 없는 변경 파일"이 0인가. 끝이 `리뷰 최신`인가(Track 2) |
+| 2 | 정해 주세요 | 내가 답해야 할 `[ASK]`. 되돌리기 어려운 결정은 여기에 있어야 한다 |
+| 3 | 가장 중요한 가정 | 그 가정을 어떻게 아는지: 사용자 확인, 돌려 봄, 데이터 대조, 코드로 따라감, 추측. 추측이면 더 본다 |
+| 4 | 실제로 돌린 것 | **굵은 글씨**는 지우거나 뺀 테스트, 약해진 기대값, 받지 못한 리뷰다 |
+| 5 | 직접 볼 곳 | 많아야 세 곳. 시간이 있으면 여기만 연다 |
+
+사실 줄은 바이너리가 쓰고 사람이 고치지 않습니다. 에이전트가 쓴 부분은 판단이므로, 혼자 정한 것은 `[AUTO]`로 표시하고 틀렸을 때 무엇이 깨지는지를 함께 적습니다.
+
+## 설치
+
+macOS와 Linux(arm64, amd64)를 지원합니다. Windows용 바이너리는 없고, WSL에서의 동작은 따로 시험하지 않았습니다.
+
+### 1. 바이너리
+
+Go 1.26 이상이 있으면:
+
+```sh
+go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest
+```
+
+Go 없이 쓰려면 [Releases](https://github.com/jgoneit/assay-harness/releases)에서 내 시스템의 바이너리(`assay-harness_<os>_<arch>`)와 `SHA256SUMS`를 받아 확인한 뒤 `PATH`에 둡니다.
+
+```sh
+grep assay-harness_darwin_arm64 SHA256SUMS | shasum -a 256 -c -   # Linux는 sha256sum -c -
+chmod +x assay-harness_darwin_arm64
+mv assay-harness_darwin_arm64 /usr/local/bin/assay-harness
+```
+
+### 2. 스킬
+
+쓰는 에이전트 호스트마다 플러그인을 설치합니다. 플러그인 하나에 핵심 스킬과 선택 스킬이 모두 들어 있습니다.
+
+| 호스트 | 명령 |
+| --- | --- |
+| Claude Code | `claude plugin install assay-harness --marketplace jgoneit/assay-harness` |
+| Codex | `codex plugin marketplace add jgoneit/assay-harness --ref main`, 이어서 `codex plugin add assay-harness@assay-harness` |
+| agy | `agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin` |
+
+### 3. 브리프를 커밋에서 빼기
+
+브리프와 리뷰 리포트는 `.assay-harness/`에 생기고, 커밋하지 않습니다. 작업할 저장소의 루트에서 한 번 실행합니다.
+
+```sh
+git check-ignore -q .assay-harness/brief.md || echo ".assay-harness/" >> "$(git rev-parse --git-path info/exclude)"
+```
+
+`git rev-parse --git-path info/exclude`는 linked worktree에서도 맞는 파일을 알려 줍니다. 그 파일은 원래 체크아웃과 함께 쓰입니다.
+
+### 업데이트
+
+- 바이너리: 같은 `go install … @latest`를 다시 실행하거나, 새 릴리스를 받습니다.
+- Claude Code: `claude plugin marketplace update assay-harness`, 이어서 `claude plugin update assay-harness@assay-harness`. 적용하려면 Claude Code를 다시 시작합니다.
+
+## 첫 사용
+
+스킬을 설치했다면 따로 부를 필요가 없습니다. 에이전트가 변경을 마무리하거나 PR을 열 때 핵심 스킬이 실리고, 아래 과정을 에이전트가 진행합니다. 직접 해 보려면:
+
+```sh
+git commit -am "Restore coupons on full cancellation"
+assay-harness verify -- pytest -q          # 프로젝트의 검증 명령을 -- 뒤에
+$EDITOR .assay-harness/brief.md            # 질문 다섯 개에 답한다
+assay-harness verify -- pytest -q          # 다시 돌리면 사실 줄만 새로 쓴다
+gh pr create --body-file .assay-harness/brief.md
+```
+
+변경의 위험도(Track)에 따라 필요한 증거가 다릅니다. Track은 에이전트가 고르고, 애매하면 높은 쪽을 고릅니다.
+
+| Track | 대상 | 필요한 것 |
+| --- | --- | --- |
+| 0 | 동작이 바뀌지 않는 사소한 변경(오타, 주석, 포맷) | 없음. 이 도구를 쓰지 않는다 |
+| 1 | 기본 | 통과한 `verify`와 브리프 |
+| 2 | 돈, 권한, 상태 전이, 마이그레이션, 암묵 계약이 많은 기존 코드 | 위에 더해 `assay-harness review`로 받은 독립 리뷰. 되도록 다른 모델 계열로 받고, 같은 계열이면 브리프에 굵게 밝힌다 |
+
+## 명령
+
+### `assay-harness verify`
+
+```sh
+assay-harness verify [--base <ref>] -- <cmd> [args...]
+```
+
+- **깨끗한 커밋에서만 돕니다.** 커밋하지 않은 변경이 있으면 명령을 시작하지 않습니다(`.assay-harness/` 안은 예외).
+- **명령은 셸 없이 그대로 실행합니다.** 시간 제한은 없고, 출력은 터미널로 그대로 나옵니다. exit 0만 통과입니다.
+- **명령이 저장소를 바꾸면 통과가 아닙니다.** 실행 뒤 HEAD와 작업 트리를 다시 보고, 달라졌으면 exit 4로 끝냅니다. 되돌리지는 않습니다.
+- **기준 커밋**은 `--base`, 없으면 `origin/HEAD`와의 merge-base, 그다음 `main`과의 merge-base입니다.
+- **사실 줄**에 들어가는 것:
+
+  | 항목 | 뜻 |
+  | --- | --- |
+  | 자동 확인 | 검증한 HEAD와 기준 커밋 |
+  | 검증 통과·실패 | 명령의 결과와 걸린 시간 |
+  | 테스트 외 N파일 | 테스트가 아닌 바뀐 파일 수와 줄 수 |
+  | 테스트 추가·수정·삭제 | 새 테스트 파일, 기존 테스트 파일의 변경, 기존 테스트 파일의 삭제. 삭제한 테스트는 이름을 단다 |
+  | 가리킨 줄 N/M 있음 | 브리프의 `` `path:line` ``·`` `path:a-b` `` 참조 중 HEAD에 있는 것 |
+  | 브리프에 없는 변경 파일 | 바뀐 테스트 외 파일 중 브리프가 한 번도 이름을 대지 않은 것. 이름을 단다 |
+  | 리뷰 최신·낡음·없음 | 최신: 지금 HEAD의 코드(tree)에 대해 한 명 이상 답한 `review` 리포트가 있다. 낡음: 리포트는 있지만 지금 코드에 답한 것이 없다. 없음: 리포트가 없다 |
+
+- **테스트 파일은 이름과 폴더로만 가려냅니다.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`이거나, 경로에 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`가 있으면 테스트로 셉니다. 나머지는 `other`로 세고 "제품 코드"라고 주장하지 않습니다.
+- **브리프 갱신**: 브리프가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->` 블록만 바꿔 씁니다. 같은 입력이면 같은 바이트입니다.
+
+| exit | 뜻 |
+| --- | --- |
+| 0 | 통과 |
+| 1 | 검증 명령이 실패 |
+| 2 | 사용법·브리프 오류, 또는 명령을 시작할 수 없음 |
+| 3 | 거부: 커밋하지 않은 변경, 기준 커밋 없음, Git 저장소가 아님 |
+| 4 | 실행이 저장소를 바꿈, 또는 git을 실행할 수 없음 |
+
+### `assay-harness review`
+
+```sh
+assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
+```
+
+- **리뷰어**는 `claude`, `codex`, `agy` 중에서 `--reviewer`(여러 번 가능)로 고르거나 설정 파일로 정합니다. 기본 리뷰어는 없습니다.
+- **모두에게 같은 패킷**을 줍니다. 리뷰 지시, 저장소의 `REVIEW.md`(있으면), 브리프, `--context` 파일, 바뀐 파일 목록, 테스트 diff, 그 밖의 diff 순서입니다. 패킷이 256KiB를 넘으면 모델을 부르지 않고 exit 2로 끝냅니다. 그때는 변경을 나눕니다.
+- **리뷰어는 읽기 전용 스냅샷에서 일합니다.**
+  - 커밋된 HEAD를 Git에 저장된 바이트 그대로 임시 폴더에 풀고, 쓰기 권한을 뺍니다.
+  - 리뷰어 CLI는 각자의 읽기 전용 모드로 부릅니다. 예를 들어 Claude Code는 저장소의 설정 파일, hook, MCP 서버를 읽지 않게 합니다.
+  - 리뷰어마다 10분 제한이 있습니다.
+- **원본이 바뀌면 결과를 버립니다.** 리뷰 전후에 원본 저장소를 비교해서, 그사이 추적 파일이 바뀌었으면 exit 4입니다. 리뷰가 도는 동안에는 추적 파일을 고치지 마세요.
+- **지적의 형식**: 지적마다 깨지는 규칙, 재현할 수 있는 실패 시나리오, `path:line`이 있어야 합니다. 스타일 지적은 받지 않습니다. 브리프와 diff가 어긋나는 것(밝히지 않은 `[AUTO]`, 빠진 mock 경계, 숨긴 테스트 약화)도 지적합니다.
+- **리포트**는 `.assay-harness/reviews/<tree 앞 12자>.md`에 씁니다. 리뷰어별 상태와 답 원문이 들어 있고, 판정이나 상태 기계는 없습니다. 지적을 고칠지, 거절할지, 미룰지는 브리프에 적습니다.
+
+| exit | 뜻 |
+| --- | --- |
+| 0 | 리뷰어 한 명 이상 답함 |
+| 2 | 사용법·설정 오류, 또는 패킷이 상한을 넘음 |
+| 3 | 기준 커밋을 찾을 수 없음 |
+| 4 | 모든 리뷰어 실패, 원본이 바뀜, 스냅샷을 만들 수 없음, 또는 git 실행 실패 |
+
+### 설정
+
+저장소 루트의 `.assay-harness.json`은 선택입니다. 키는 하나뿐입니다.
+
+```json
+{"reviewers": ["codex"]}
+```
+
+`review`는 `--reviewer`가 없을 때 이 목록을 씁니다. 모르는 키나 깨진 JSON은 exit 2입니다. `verify`는 설정을 읽지 않습니다.
+
+## 스킬
+
+핵심 스킬 하나와 선택 스킬 셋입니다. 핵심 스킬은 선택 스킬을 부르지도, 썼는지 검사하지도 않습니다. 에이전트가 각 스킬의 설명을 보고 필요할 때 고릅니다.
+
+| 스킬 | 언제 쓰이나 | 무엇을 정하나 |
+| --- | --- | --- |
+| `assay-harness` (핵심) | 변경을 마무리하거나 PR을 열 때 | 끝난 변경이 보여야 할 것: Track, `verify` 통과, 브리프 다섯 답과 근거 표시, 되돌리기 어려운 결정의 `[ASK]`, Track 2 리뷰 |
+| `decision-table` | 바꾸는 규칙에 조건이 여럿이거나, 요청이 동작을 다 말하지 않을 때 | 결정표, 요청이 잘 말하지 않는 다섯 가지(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증), 추천 답과 함께 한 번에 묻는 질문 |
+| `brownfield` | 지금 동작이나 호출하는 쪽을 잘 모르는 기존 코드를 바꿀 때 | 텍스트 검색에 안 보이는 소비자까지, 바깥 경계에서 고정한 현재 동작, 실제 데이터 대조, 관측하지 못한 것과 그것을 대신 지키는 장치 |
+| `evidence` | 버그를 고치거나 리팩터링할 때 | 버그: 고치기 전 커밋에서 실패하고 지금 통과하는 재현. 리팩터링: 두 커밋에서 같은 결과를 내는 동작 고정 |
+
+여러 PR에 걸친 일의 결정표는 그 일이 나온 이슈의 댓글 하나에 둡니다. 이슈는 공개이므로 이슈를 만들거나 댓글을 쓰거나 고치기 전에 사람에게 묻습니다.
+
+## 알려진 한계
+
+v0.1.0 기준입니다.
+
+- 사실 줄의 `리뷰 최신`은 서명 없는 표시입니다. 리포트 파일을 손으로 쓰면 속일 수 있고, 리뷰가 쓴 `--base`는 보지 않습니다(#12).
+- "가리킨 줄"은 그 줄이 있는지만 봅니다. 범위가 엉뚱한 곳을 가리켜도 있으면 셉니다.
+- 테스트 분류는 이름과 폴더만 봅니다. Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 셉니다. 반대로 `spec/` 같은 폴더 안의 테스트가 아닌 파일은 테스트로 셉니다.
+- 리뷰 스냅샷에 커밋된 링크는 링크로 남습니다. 그 너머를 읽을 수 있는지는 리뷰어 CLI에 달려 있습니다(#11).
+- 리뷰 전후의 원본 확인은 Git이 무시하는 파일의 변경과, 이미 바뀌었거나 추적되지 않은 파일이 또 바뀐 것을 보지 않습니다. `setsid`로 새 세션에 빠져나간 리뷰어 자손은 종료되지 않습니다([설계 §7-6·§7-8](docs/design.md)).
+- agy 리뷰어는 기본 모델로 실사용 6번 모두 10분 안에 답하지 못했습니다(#14).
+- `.assay-harness/`는 설치 3단계처럼 직접 커밋에서 빼야 합니다. 그 자리에 링크가 있으면 브리프를 다른 곳에 쓰게 됩니다(#15).
+
+## Jaekit v1과의 관계
+
+assay-harness는 [Jaekit](https://github.com/jgoneit/jaekit)(`ha`, `spar`)의 후속입니다. 가장 큰 차이는 무엇을 다스리느냐입니다.
+
+| | Jaekit v1 | assay-harness |
+| --- | --- | --- |
+| 다스리는 것 | 에이전트의 절차: 목표 문서, 계획, 실행 예산, 바꿀 수 있는 경로 | 끝난 결과: 사실 줄, 브리프, 위험도별 리뷰 |
+| 남는 문서 | SPEC, PLAN, REVIEW, PROGRESS와 실행 기록 | 브리프 한 장(= PR 본문) |
+| 리뷰 | 단계·상한·게이트가 있는 Spar | 패킷 하나와 평문 리포트 |
+| 크기 | 제품 Go 약 2만 5천 줄, 명령 24개 | 제품 Go 1,200줄 이하, 명령 2개 |
+
+v1의 검수 요약, 독립 리뷰, 누락 관점 다섯 가지는 이어받았고, 기준선·완료 기록·보호 회귀 목록은 내려놓았습니다. 이유와 결정 과정은 [설계 문서](docs/design.md)에 있습니다.
+
+## 문서
 
 | 문서 | 내용 |
 | --- | --- |
-| [docs/design.md](docs/design.md) | 결정 요약, 세 제안의 쟁점과 결정, 기술 스택, 명령 계약, 브리프 형식, 비목표 |
-| [docs/workflow.md](docs/workflow.md) | 역할, 단계와 관문, PR 흐름, 검증 명령, 첫 10 작업일, 오너 결정 |
+| [docs/design.md](docs/design.md) | 결정 요약, 쟁점과 결정, 기술 스택, 명령 계약, 브리프 형식, 비목표 |
+| [docs/workflow.md](docs/workflow.md) | 역할, 단계와 관문, PR 흐름, 검증 명령, 오너 결정 |
 | [AGENTS.md](AGENTS.md) | 이 저장소에서 일하는 에이전트용 규칙 |
+
+## 개발
+
+```sh
+scripts/check.sh
+```
+
+`go vet`과 `go test -race`를 돌립니다. 테스트 안에서 크기 상한도 확인합니다.
+
+| 대상 | 상한 |
+| --- | --- |
+| 제품 Go | 1,200줄 |
+| 테스트 Go | 1,500줄 |
+| `AGENTS.md` | 80줄 |
+| 핵심 스킬 | 70줄 |
+| 선택 스킬 | 각 40줄 |
+
+외부 모듈은 쓰지 않습니다(Go 표준 라이브러리만). CI는 같은 검사를 Ubuntu와 macOS에서 돌리고, 태그를 올리면 릴리스 바이너리를 만듭니다. 기능을 더하려면 먼저 지울 것을 고릅니다.
+
+라이선스: [MIT](LICENSE)
