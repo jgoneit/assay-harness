@@ -12,6 +12,8 @@ Find defects that this change introduces or exposes. Report a finding only when 
 
 Also report the brief when it says something the diff does not support: a decision made alone that is not marked `[AUTO]`, a boundary replaced by a mock that the brief does not name, or a test that was deleted, excluded, skipped or weakened without saying so.
 
+Also report what the change leaves out, when you can give a scenario: a gap in counts and ownership, lifecycle (creation, change, end), concurrency, allowed and unique values, or what is left behind after a failure; a reader or writer outside the diff that the change breaks; and a decision that is hard to undo (stored data, permissions, migrations, public interfaces) that the brief does not raise as `[ASK]`.
+
 Do not report style, naming or formatting; guesses you cannot turn into a scenario; or missing defensive checks in test helpers.
 
 When the diff alone does not show whether a scenario is real, read the files in the snapshot.

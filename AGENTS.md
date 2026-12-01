@@ -1,6 +1,6 @@
 # Repository instructions
 
-assay-harness, the successor to Jaekit v1: one Go binary (`assay-harness verify`, `assay-harness review`) and one skill that let a person decide in 60 seconds, from a single brief, whether to trust an agent's change. Design: `docs/design.md`. How we work: `docs/workflow.md`. Read those two before changing anything.
+assay-harness, the successor to Jaekit v1: one Go binary (`assay-harness verify`, `assay-harness review`) and a core skill (plus optional skills the agent picks when needed) that let a person decide in 60 seconds, from a single brief, whether to trust an agent's change. Design: `docs/design.md`. How we work: `docs/workflow.md`. Read those two before changing anything.
 
 ## Rules
 

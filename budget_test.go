@@ -5,8 +5,11 @@ import (
 	"errors"
 	"go/format"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,11 +20,14 @@ const (
 	maxTestLines = 1500
 )
 
-// docLimits are the line limits of the files an agent loads on every task.
-var docLimits = []struct {
-	path  string
-	limit int
-}{{"AGENTS.md", 80}, {"plugin/skills/assay-harness/SKILL.md", 70}}
+// docLimits are the line limits of the files an agent loads on every task; every other
+// plugin/skills/*/SKILL.md is an optional skill, loaded when picked, and gets toolLimit.
+var docLimits = map[string]int{"AGENTS.md": 80, coreSkill: 70}
+
+const (
+	coreSkill = "plugin/skills/assay-harness/SKILL.md"
+	toolLimit = 40
+)
 
 func TestBudget(t *testing.T) {
 	out, err := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go").Output()
@@ -74,15 +80,29 @@ func TestBudget(t *testing.T) {
 	if test > maxTestLines {
 		t.Errorf("test Go lines = %d, want <= %d", test, maxTestLines)
 	}
-	for _, d := range docLimits {
-		b, err := os.ReadFile(d.path)
+	skills, err := filepath.Glob("plugin/skills/*/SKILL.md")
+	if err != nil || !slices.Contains(skills, coreSkill) { // a missing core skill, or a glob that finds nothing, fails
+		t.Fatalf("plugin/skills/*/SKILL.md = %v, %v; want it to list %s", skills, err, coreSkill)
+	}
+	paths := slices.Sorted(maps.Keys(docLimits)) // fixed paths are read whatever the glob found
+	for _, p := range skills {
+		if _, fixed := docLimits[p]; !fixed {
+			paths = append(paths, p)
+		}
+	}
+	for _, path := range paths {
+		limit, ok := docLimits[path]
+		if !ok {
+			limit = toolLimit
+		}
+		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		n := countLines(b)
-		t.Logf("%s=%d/%d", d.path, n, d.limit)
-		if n > d.limit {
-			t.Errorf("%s lines = %d, want <= %d", d.path, n, d.limit)
+		t.Logf("%s=%d/%d", path, n, limit)
+		if n > limit {
+			t.Errorf("%s lines = %d, want <= %d", path, n, limit)
 		}
 	}
 }
