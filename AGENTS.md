@@ -4,7 +4,7 @@ assay-harness, the successor to Jaekit v1: one Go binary (`assay-harness verify`
 
 ## Rules
 
-1. Delete before you guard. When a review finding class repeats, narrow the contract or remove the feature; do not add a check, shim or special case. A guard is a fix only when the state it handles can legitimately occur; when that state should never exist, find and remove what produces it.
+1. Delete before you guard. A guard is a fix only when the state it handles can legitimately occur; when that state should never exist, find and remove what produces it. When a review finding class repeats anyway, stop guarding: narrow the contract or remove the feature, and add no further check, shim or special case.
 2. No compatibility code: no rule versions, no reading old formats, no deprecated flags. A behavior change removes the old path in the same PR.
 3. Production Go stays at or under 1,200 lines (700 during Phase 1) and test Go at or under 1,500 (`scripts/check.sh` enforces it). Every PR body states net lines for production Go, test Go and docs.
 4. Go standard library only: `go list -m all` lists this module and nothing else, so neither a `require` nor a `go.work` may bring in another module. Configuration is JSON.
