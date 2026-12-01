@@ -70,7 +70,7 @@ internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·
 internal/config/                   .assay-harness.json 읽기                      ~45
 internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조         ~340
 internal/verify/brief.md           브리프 템플릿 (바이너리에 embed. 스킬은 복사본을 두지 않는다)
-internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
+internal/review/                   패킷, 스냅샷, 리뷰어 2종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
 plugin/plugin.json                 agy 매니페스트
@@ -206,7 +206,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | --- | --- |
 | 브리프가 형식만 갖춘 사후 합리화가 됨 | 참조 대조·미언급 파일 수를 헤더에 표시, Track 2 리뷰어가 브리프·diff 대조, dogfood에서 60초 4문항 확인([workflow §2](workflow.md#2-단계와-관문)) |
 | 1,200줄 상한이 깨짐 | `check.sh`가 실패. 넘으면 기능을 지우고 범위를 낮춘다 |
-| 모델 CLI 플래그 변경 | 어댑터는 argv 표 3개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
+| 모델 CLI 플래그 변경 | 어댑터는 argv 표 2개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
 | 경로 분류의 맹점 | `other`로 정직하게 두고 README에 경계 명시. 규칙을 늘리기 전에 실사용에서 빠진 경로를 모은다 |
 | v1 습관(가드 추가) 재발 | AGENTS.md 첫 규칙, PR마다 순 증감 줄 수 |
 

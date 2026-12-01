@@ -89,7 +89,6 @@ func TestReview(t *testing.T) {
 		{name: "a child left by a reviewer that exits is killed, its answer kept", args: one, rows: []string{"claude: ok"},
 			fakes: map[string]string{"claude": `"$SLEEP" 30 & echo $! > "$OUT/child.pid"; echo NO_FINDINGS`}, check: childGone},
 		{name: "duplicate reviewer", args: append(one, one...), code: 2, stderr: []string{"duplicate"}},
-		{name: "unknown reviewer", args: []string{"--reviewer", "agy"}, code: 2, stderr: []string{`invalid or duplicate reviewer "agy"`}},
 		{name: "over the limit", fakes: map[string]string{"claude": `: > "$OUT/started"; echo NO_FINDINGS`}, args: one, code: 2, max: 10,
 			stderr: []string{"(limit 10)", "a.go: ", "a_test.go: "}, check: func(t *testing.T, out, _ string) {
 				if _, err := os.Stat(filepath.Join(out, "started")); !errors.Is(err, fs.ErrNotExist) {

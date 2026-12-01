@@ -8,7 +8,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | --- | --- | --- |
 | **Claude** (리드) | 설계 문서, 작업 조각 정의(조각마다 결정표 + 수용 테스트 이름), Go 구현: `verify`(실행·재확인·헤더·브리프·참조 대조)와 그 `cmd` 연결, `SKILL.md`·README·AGENTS.md, 통합, 오너 보고 | 자기 구현의 리뷰 |
 | **agy** | Go 구현: `gitx`, `review`(패킷·스냅샷·리뷰어 어댑터)와 그 `cmd` 연결 + table-driven 테스트, 디버깅 | 자기 PR 리뷰 |
-| **Codex** | Day 1 CLI 스모크(3종 argv), 플러그인 매니페스트 검증(`claude`·`agy plugin validate`, Codex 설치), PR마다 "불필요한 가드·예산" 감사, 리뷰어 3명 중 하나 | 핵심 경로 단독 구현 |
+| **Codex** | Day 1 CLI 스모크(3종 argv), 플러그인 매니페스트 검증(`claude`·`agy plugin validate`, Codex 설치), PR마다 "불필요한 가드·예산" 감사, 리뷰어(2026-12-01부터는 오너 결정 5에 따라 쓰지 않음) | 핵심 경로 단독 구현 |
 | **오너** | 이름·공개·태그·머지, dogfood 대상, 60초 검수 체감 | — |
 
 - Go는 패키지별로 나눈다: `gitx`·`review`는 agy, `verify`는 Claude, 점검·감사는 Codex(오너 결정, 2026-11-30). 한쪽이 멈추면(agy quota 429 등) 그 조각은 다른 쪽이 이어받고 PR에 적는다.
