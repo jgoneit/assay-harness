@@ -1,54 +1,54 @@
-<p align="center"><strong>assay-harness</strong><br />에이전트가 끝낸 변경을, 브리프 한 장으로 1분 안에 믿을지 정합니다.</p>
+<p align="center"><strong>assay-harness</strong><br />Decide in a minute, from one brief, whether to trust a change your coding agent finished.</p>
 
 <p align="center">
-  <a href="https://github.com/jgoneit/assay-harness/releases"><img src="https://img.shields.io/github/v/release/jgoneit/assay-harness?display_name=tag&amp;label=release&amp;color=4F6CF7" alt="최신 릴리스" /></a>
-  <a href="#설치"><img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-arm64%20%C2%B7%20amd64-596579" alt="macOS·Linux, arm64·amd64" /></a>
-  <a href="#설치"><img src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20agy-8A63D2" alt="Claude Code·Codex·agy" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-168975" alt="MIT 라이선스" /></a>
+  <a href="https://github.com/jgoneit/assay-harness/releases"><img src="https://img.shields.io/github/v/release/jgoneit/assay-harness?display_name=tag&amp;label=release&amp;color=4F6CF7" alt="Latest release" /></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-arm64%20%C2%B7%20amd64-596579" alt="macOS and Linux, arm64 and amd64" /></a>
+  <a href="#install"><img src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20agy-8A63D2" alt="Claude Code, Codex and agy" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-168975" alt="MIT license" /></a>
 </p>
 
-<p align="center"><a href="#설치">설치</a> · <a href="#첫-사용">첫 사용</a> · <a href="#브리프-읽는-법">브리프 읽는 법</a> · <a href="#명령">명령</a> · <a href="#스킬">스킬</a> · <a href="#알려진-한계">알려진 한계</a> · <a href="docs/design.md">설계</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a><br /><a href="#install">Install</a> · <a href="#first-run">First run</a> · <a href="#reading-a-brief">Reading a brief</a> · <a href="#commands">Commands</a> · <a href="#skills">Skills</a> · <a href="#known-limits">Known limits</a> · <a href="docs/design.md">Design (Korean)</a></p>
 
-assay-harness는 Claude Code, Codex, agy 같은 코딩 에이전트가 끝낸 변경을 **코드를 다 읽지 않고도 믿을지 정할 수 있게** 해 주는 도구입니다. Go 바이너리 하나와 스킬 묶음으로 되어 있습니다.
+assay-harness lets you decide whether to trust a change that a coding agent such as Claude Code, Codex or agy has finished, **without reading all of the code**. It is one Go binary and a set of skills.
 
-- **사실은 기계가 씁니다.** 검증이 통과했는지, 테스트를 몇 개 더하고 고치고 지웠는지, 브리프가 가리킨 줄이 실제로 있는지, 리뷰가 지금 코드에 대한 것인지를 바이너리가 브리프 맨 위에 한 줄로 씁니다.
-- **판단은 에이전트가, 정해진 자리에 씁니다.** 무엇이 바뀌었는지, 틀리면 안 되는 가정이 무엇이고 어떻게 아는지, 사람이 직접 볼 곳과 정해 줄 것을 질문 다섯 개에 답합니다.
-- **일하는 방식은 정하지 않습니다.** 끝났을 때 보여야 할 것만 정합니다. 결정표나 기존 코드 탐색 같은 방법은 에이전트가 필요할 때 고르는 선택 스킬로 둡니다. 모델이 좋아지면 그 강점이 그대로 쓰입니다.
+- **Facts are written by the machine.** The binary writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
+- **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, where you should look, and what you need to decide.
+- **How the agent works is not prescribed.** Only what a finished change must show is. Methods such as a decision table or exploring unfamiliar code are optional skills the agent picks when it needs them, so a better model's strengths carry straight through.
 
-현재 배포판은 **v0.1.0**입니다(2026-12-01). 실제 작업에 써 보며 다듬는 초기 단계이고, [Jaekit](https://github.com/jgoneit/jaekit) v1을 대신하는 v2입니다.
+The current release is **v0.1.0** (2026-12-01). It is early and being refined in real use. It is v2 of [Jaekit](https://github.com/jgoneit/jaekit) and replaces it.
 
-## 왜 필요한가
+## Why
 
-에이전트가 "다 했습니다"라고 하면 사람에게 남는 길은 둘입니다. diff를 처음부터 읽거나, 그냥 믿는 것입니다. 앞은 시간이 들고, 뒤는 위험합니다. 그리고 확인하고 싶은 것은 늘 비슷합니다.
+When an agent says "done", you have two options: read the diff from the start, or just trust it. The first takes time and the second is risky. And what you want to know is nearly always the same:
 
-- 검증을 정말 돌렸고, 지금 커밋에서 통과했나?
-- 기존 테스트를 지우거나 약하게 만들지는 않았나?
-- 에이전트가 혼자 정한 것 중에 틀리면 큰일 나는 것은 무엇인가?
-- 내가 직접 봐야 하는 곳은 어디인가?
+- Did the check really run, and did it pass on this commit?
+- Were existing tests deleted or weakened?
+- Which of the things the agent decided alone would hurt if they were wrong?
+- Where do I need to look myself?
 
-assay-harness는 이 질문들의 답을 한 장에 모읍니다. 기계가 확인할 수 있는 것은 기계가 쓰고, 판단은 판단이라고 표시합니다. 사람은 그 한 장을 1분 동안 읽고 믿을지, 무엇을 더 볼지 정합니다.
+assay-harness puts the answers on one page. What a machine can check, the machine writes; judgment is marked as judgment. You read that page for a minute and decide whether to trust the change or what to look at next.
 
-## 사용 흐름
+## How it works
 
 ```mermaid
 flowchart TD
-    ask(["원하는 일을 에이전트에게 말합니다"])
-    work["에이전트가 일합니다<br/>방식은 자유, 필요하면 선택 스킬"]
-    commit["작업을 커밋합니다"]
-    verify["assay-harness verify -- #lt;검증 명령#gt;<br/>깨끗한 커밋에서 실행하고<br/>사실 줄을 브리프 맨 위에 씁니다"]
-    brief["에이전트가 브리프를 씁니다<br/>질문 다섯 개와 접은 근거"]
-    track{"Track 2인가?<br/>돈·권한·상태 전이·마이그레이션"}
-    review["assay-harness review<br/>다른 모델이 읽기 전용으로 리뷰"]
-    pr["PR 본문 = 브리프"]
-    you(["사람이 1분 동안 읽고 정합니다<br/>[ASK]에 답하거나 머지"])
+    ask(["You tell the agent what you want"])
+    work["The agent works<br/>any way it likes, optional skills when needed"]
+    commit["It commits the work"]
+    verify["assay-harness verify -- #lt;check command#gt;<br/>runs on a clean commit and writes<br/>the facts line at the top of the brief"]
+    brief["The agent writes the brief<br/>five answers and folded evidence"]
+    track{"Track 2?<br/>money, permissions, state transitions, migrations"}
+    review["assay-harness review<br/>another model reviews read-only"]
+    pr["Pull request body = the brief"]
+    you(["You read it for a minute<br/>answer [ASK] items or merge"])
 
     ask --> work --> commit --> verify
-    verify -->|"검증 실패"| work
+    verify -->|"check failed"| work
     verify --> brief --> track
-    track -->|"예"| review
-    review -->|"고칠 지적"| work
+    track -->|"yes"| review
+    review -->|"findings to fix"| work
     review --> pr
-    track -->|"아니오"| pr
+    track -->|"no"| pr
     pr --> you
 
     classDef person fill:#EEF1FE,stroke:#4F6CF7,color:#1B2559
@@ -59,14 +59,16 @@ flowchart TD
     class verify,review machine
 ```
 
-1. 평소처럼 에이전트에게 일을 맡깁니다. assay-harness는 계획이나 작업 순서를 정하지 않습니다.
-2. 에이전트가 작업을 커밋하고 `assay-harness verify -- <검증 명령>`을 돌립니다. 바이너리는 깨끗한 커밋에서만 명령을 돌리고, 결과와 변경 사실을 `.assay-harness/brief.md` 맨 위에 씁니다.
-3. 에이전트가 브리프의 질문 다섯 개에 답합니다. 위험한 변경(Track 2)이면 `assay-harness review`로 다른 모델의 독립 리뷰를 받고, 지적을 처리합니다.
-4. 브리프가 그대로 PR 본문이 됩니다. 사람은 그 한 장을 읽고 `[ASK]`에 답하거나 머지합니다.
+1. Hand work to your agent as usual. assay-harness does not set a plan or an order of work.
+2. The agent commits and runs `assay-harness verify -- <check command>`. The binary runs the command only on a clean commit and writes the result and the facts of the change at the top of `.assay-harness/brief.md`.
+3. The agent answers the brief's five questions. For a risky change (Track 2) it gets an independent review from another model with `assay-harness review` and handles the findings.
+4. The brief becomes the pull request body. You read that page and answer the `[ASK]` items or merge.
 
-## 브리프 예시
+## Example brief
 
-가상의 쇼핑몰 저장소에서 "주문을 전액 취소하면 쓴 쿠폰을 되살려 줘"를 맡긴 결과입니다. 실제 작업이 아니라 형식을 보여 주려고 만든 예시입니다. PR에서는 `<details>` 부분이 접혀 보입니다.
+This is what a made-up shop repository might get for "restore the coupon when an order is fully cancelled". It is a synthetic example that shows the format. On a pull request the `<details>` parts are folded.
+
+The facts line and the five headings come from the binary and its template, and they are in Korean today (see [Known limits](#known-limits)). The agent writes its answers in your language. The table after the example translates the fixed parts.
 
 ````markdown
 <!-- assay-harness:facts -->
@@ -78,112 +80,128 @@ flowchart TD
 <!-- /assay-harness:facts -->
 
 ### 무엇이 바뀌었나
-주문을 전액 취소하면 그 주문에 쓴 쿠폰이 다시 쓸 수 있는 상태로 돌아온다. 지금까지는 취소해도 쿠폰이 사용됨으로 남아 고객센터가 손으로 되살렸다.
+Fully cancelling an order now makes the coupon used on it usable again. Until now the coupon stayed used, and support restored it by hand.
 
 ### 가장 중요한 가정
-부분 취소에서는 쿠폰을 되살리지 않는다는 것이다. 사용자 확인: 이슈에서 "전액 취소만"이라고 답했다.
+A partial cancellation does not restore the coupon. User confirmed: they answered "full cancellations only" on the issue.
 
 ### 실제로 돌린 것
-`pytest -q` 전체가 통과했고, 새 테스트가 로컬 PostgreSQL에서 취소와 쿠폰 상태를 한 트랜잭션으로 확인했다. **만료된 쿠폰을 되살리는 경우는 시험하지 않았다: 시드 데이터에 만료 쿠폰이 없다.**
+All of `pytest -q` passed, and the new tests checked the cancellation and the coupon state in one transaction on a local PostgreSQL. **Restoring an expired coupon was not tested: the seed data has no expired coupon.**
 
 ### 직접 볼 곳
-1. `shop/orders/cancel.py:41-63` — 취소와 쿠폰 되살리기가 한 트랜잭션인지. 하나만 되면 쿠폰이 두 번 쓰인다.
-2. `shop/coupons/models.py:88-97` — 되살릴 때 만료일을 다시 보는지.
+1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring are one transaction. If only one happens, the coupon can be used twice.
+2. `shop/coupons/models.py:88-97` — whether restoring checks the expiry date again.
 
 ### 정해 주세요
-- [ASK] 만료된 쿠폰도 되살려야 하나? 지금은 되살리지 않고 취소 기록에 남긴다.
+- [ASK] Should an expired coupon be restored too? Right now it is not restored and the cancellation record notes it.
 
 <details><summary>자세한 근거</summary>
 
-- Track 2 — 돈(쿠폰 금액)과 상태 전이를 바꾼다.
-- [AUTO] 되살린 쿠폰의 사용 기한은 원래 기한을 그대로 둔다 — `shop/coupons/models.py:92`. 틀리면: 늦게 취소한 주문의 쿠폰이 곧바로 만료된다.
-- 시나리오 → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`, `test_double_cancel` (실제 DB: 로컬 PostgreSQL)
-- 보지 않은 것: 결제 대행사의 취소 웹훅은 mock으로 대신했다.
-- 리뷰(codex): 1라운드 1건 — 동시에 두 번 취소하면 쿠폰이 두 번 살아난다(고침, `test_double_cancel`). 고친 커밋으로 다시 받은 2라운드는 지적 없음.
+- Track 2 — changes money (coupon value) and a state transition.
+- [AUTO] A restored coupon keeps its original expiry — `shop/coupons/models.py:92`. If wrong: coupons from late cancellations expire right away.
+- Scenarios → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`, `test_double_cancel` (real database: local PostgreSQL)
+- Not checked: the payment provider's cancellation webhook was replaced by a mock.
+- Review (codex): round 1, one finding — cancelling twice at once restored the coupon twice (fixed, `test_double_cancel`). Round 2 on the fixed commit: no findings.
 
 </details>
 ````
 
-## 브리프 읽는 법
+| Korean | Meaning |
+| --- | --- |
+| 자동 확인 `a` (변경 전 `b`) | Checked by the machine: HEAD `a`, base `b` |
+| 검증 **통과** / **실패** 12.4초 | The check passed / failed, 12.4 seconds |
+| 테스트 외 N파일 +x/-y | N changed files that are not tests, lines added/removed |
+| 테스트 추가 · 수정 · 삭제 | Test files added · existing test files changed · existing test files deleted |
+| 가리킨 줄 n/m 있음 | n of the m `path:line` references in the brief exist at HEAD |
+| 브리프에 없는 변경 파일 | Changed non-test files the brief never names |
+| 리뷰 최신 · 낡음 · 없음 | Review fresh · stale · none |
+| 무엇이 바뀌었나 | What changed |
+| 가장 중요한 가정 | The key assumption |
+| 실제로 돌린 것 | What actually ran |
+| 직접 볼 곳 | Where to look |
+| 정해 주세요 | Decisions needed |
+| 자세한 근거 | Detailed evidence |
 
-1분이면 됩니다. 이 순서로 읽기를 권합니다.
+## Reading a brief
 
-| 순서 | 볼 곳 | 확인할 것 |
+It takes a minute. We suggest this order.
+
+| Order | Where | What to check |
 | --- | --- | --- |
-| 1 | 맨 위 사실 줄 | 검증 **통과**인가. 테스트 **수정·삭제**가 0이 아니면 이유를 찾는다. "가리킨 줄"이 다 있고 "브리프에 없는 변경 파일"이 0인가. 끝이 `리뷰 최신`인가(Track 2) |
-| 2 | 정해 주세요 | 내가 답해야 할 `[ASK]`. 되돌리기 어려운 결정은 여기에 있어야 한다 |
-| 3 | 가장 중요한 가정 | 그 가정을 어떻게 아는지: 사용자 확인, 돌려 봄, 데이터 대조, 코드로 따라감, 추측. 추측이면 더 본다 |
-| 4 | 실제로 돌린 것 | **굵은 글씨**는 지우거나 뺀 테스트, 약해진 기대값, 받지 못한 리뷰다 |
-| 5 | 직접 볼 곳 | 많아야 세 곳. 시간이 있으면 여기만 연다 |
+| 1 | The facts line at the top | Did the check **pass**? If test **changes or deletions** are not 0, find the reason. Do all referenced lines exist, and are 0 changed files left out of the brief? Does it end in `리뷰 최신` (fresh review) for Track 2? |
+| 2 | Decisions needed | The `[ASK]` items you must answer. Hard-to-undo decisions belong here |
+| 3 | The key assumption | How it is known: the user confirmed it, the agent ran it, compared it with real data, traced it in the code, or guessed. Look closer when it is a guess |
+| 4 | What actually ran | **Bold** text marks tests deleted or excluded, weakened expectations, and reviews not received |
+| 5 | Where to look | Three places at most. If you have time, open only these |
 
-사실 줄은 바이너리가 쓰고 사람이 고치지 않습니다. 에이전트가 쓴 부분은 판단이므로, 혼자 정한 것은 `[AUTO]`로 표시하고 틀렸을 때 무엇이 깨지는지를 함께 적습니다.
+The binary writes the facts line, and nobody edits it by hand. The rest is the agent's judgment: anything it decided alone is marked `[AUTO]`, with what breaks if it is wrong.
 
-## 설치
+## Install
 
-macOS와 Linux(arm64, amd64)를 지원합니다. Windows용 바이너리는 없고, WSL에서의 동작은 따로 시험하지 않았습니다.
+macOS and Linux (arm64, amd64) are supported. There is no Windows binary, and WSL has not been tested.
 
-### 1. 바이너리
+### 1. The binary
 
-Go 1.26 이상이 있으면:
+With Go 1.26 or later:
 
 ```sh
 go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest
 ```
 
-Go 없이 쓰려면 [Releases](https://github.com/jgoneit/assay-harness/releases)에서 내 시스템의 바이너리(`assay-harness_<os>_<arch>`)와 `SHA256SUMS`를 받아 확인한 뒤 `PATH`에 둡니다.
+Without Go, download your system's binary (`assay-harness_<os>_<arch>`) and `SHA256SUMS` from [Releases](https://github.com/jgoneit/assay-harness/releases), check it, and put it on your `PATH`.
 
 ```sh
-grep assay-harness_darwin_arm64 SHA256SUMS | shasum -a 256 -c -   # Linux는 sha256sum -c -
+grep assay-harness_darwin_arm64 SHA256SUMS | shasum -a 256 -c -   # on Linux: sha256sum -c -
 chmod +x assay-harness_darwin_arm64
 mv assay-harness_darwin_arm64 /usr/local/bin/assay-harness
 ```
 
-### 2. 스킬
+### 2. The skills
 
-쓰는 에이전트 호스트마다 플러그인을 설치합니다. 플러그인 하나에 핵심 스킬과 선택 스킬이 모두 들어 있습니다.
+Install the plugin in each agent host you use. One plugin holds the core skill and the optional skills.
 
-| 호스트 | 명령 |
+| Host | Command |
 | --- | --- |
 | Claude Code | `claude plugin install assay-harness --marketplace jgoneit/assay-harness` |
-| Codex | `codex plugin marketplace add jgoneit/assay-harness --ref main`, 이어서 `codex plugin add assay-harness@assay-harness` |
+| Codex | `codex plugin marketplace add jgoneit/assay-harness --ref main`, then `codex plugin add assay-harness@assay-harness` |
 | agy | `agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin` |
 
-### 3. 브리프를 커밋에서 빼기
+### 3. Keep the brief out of commits
 
-브리프와 리뷰 리포트는 `.assay-harness/`에 생기고, 커밋하지 않습니다. 작업할 저장소의 루트에서 한 번 실행합니다.
+The brief and review reports live in `.assay-harness/` and are never committed. Run this once at the root of each repository you work in:
 
 ```sh
 git check-ignore -q .assay-harness/brief.md || echo ".assay-harness/" >> "$(git rev-parse --git-path info/exclude)"
 ```
 
-`git rev-parse --git-path info/exclude`는 linked worktree에서도 맞는 파일을 알려 줍니다. 그 파일은 원래 체크아웃과 함께 쓰입니다.
+`git rev-parse --git-path info/exclude` names the right file in a linked worktree too; that file is shared with the main checkout.
 
-### 업데이트
+### Updating
 
-- 바이너리: 같은 `go install … @latest`를 다시 실행하거나, 새 릴리스를 받습니다.
-- Claude Code: `claude plugin marketplace update assay-harness`, 이어서 `claude plugin update assay-harness@assay-harness`. 적용하려면 Claude Code를 다시 시작합니다.
+- Binary: run the same `go install … @latest` again, or download the new release.
+- Claude Code: `claude plugin marketplace update assay-harness`, then `claude plugin update assay-harness@assay-harness`. Restart Claude Code to apply it.
 
-## 첫 사용
+## First run
 
-스킬을 설치했다면 따로 부를 필요가 없습니다. 에이전트가 변경을 마무리하거나 PR을 열 때 핵심 스킬이 실리고, 아래 과정을 에이전트가 진행합니다. 직접 해 보려면:
+With the skills installed there is nothing to call: the core skill loads when the agent finishes a change or opens a pull request, and the agent goes through these steps. To try them by hand:
 
 ```sh
-git add -A && git commit -m "Restore coupons on full cancellation"   # 새 파일도 함께
-assay-harness verify -- pytest -q          # 프로젝트의 검증 명령을 -- 뒤에
-$EDITOR .assay-harness/brief.md            # 질문 다섯 개에 답한다
-assay-harness verify -- pytest -q          # 다시 돌리면 사실 줄만 새로 쓴다
+git add -A && git commit -m "Restore coupons on full cancellation"   # new files too
+assay-harness verify -- pytest -q          # the project's check command after --
+$EDITOR .assay-harness/brief.md            # answer the five questions
+assay-harness verify -- pytest -q          # rerunning rewrites only the facts line
 gh pr create --body-file .assay-harness/brief.md
 ```
 
-변경의 위험도(Track)에 따라 필요한 증거가 다릅니다. Track은 에이전트가 고르고, 애매하면 높은 쪽을 고릅니다.
+How much evidence a change needs depends on its risk (Track). The agent picks the Track, and the higher one when unsure.
 
-| Track | 대상 | 필요한 것 |
+| Track | For | Needs |
 | --- | --- | --- |
-| 0 | 동작이 바뀌지 않는 사소한 변경(오타, 주석, 포맷) | 없음. 이 도구를 쓰지 않는다 |
-| 1 | 기본 | 통과한 `verify`와 브리프 |
-| 2 | 돈, 권한, 상태 전이, 마이그레이션, 암묵 계약이 많은 기존 코드 | 위에 더해 `assay-harness review`로 받은 독립 리뷰. 되도록 다른 모델 계열로 받고, 같은 계열이면 브리프에 굵게 밝힌다 |
+| 0 | Trivial changes that do not change behaviour (typos, comments, formatting) | Nothing. The tool is not used |
+| 1 | The default | A passing `verify` and the brief |
+| 2 | Money, permissions, state transitions, migrations, existing code with many implicit contracts | Also an independent review from `assay-harness review`, from another model family where possible; a same-family review is disclosed in bold in the brief |
 
-## 명령
+## Commands
 
 ### `assay-harness verify`
 
@@ -191,32 +209,32 @@ gh pr create --body-file .assay-harness/brief.md
 assay-harness verify [--base <ref>] -- <cmd> [args...]
 ```
 
-- **깨끗한 커밋에서만 돕니다.** 커밋하지 않은 변경이 있으면 명령을 시작하지 않습니다(`.assay-harness/` 안은 예외).
-- **명령은 셸 없이 그대로 실행합니다.** 시간 제한은 없고, 출력은 터미널로 그대로 나옵니다. exit 0만 통과입니다.
-- **명령이 저장소를 바꾸면 통과가 아닙니다.** 실행 뒤 HEAD와 작업 트리를 다시 보고, 달라졌으면 exit 4로 끝냅니다. 되돌리지는 않습니다.
-- **기준 커밋**은 `--base`, 없으면 `origin/HEAD`와의 merge-base, 그다음 `main`과의 merge-base입니다.
-- **사실 줄**에 들어가는 것:
+- **Runs only on a clean commit.** With uncommitted changes it does not start the command (`.assay-harness/` is exempt).
+- **Runs the command as is, without a shell.** No time limit; output goes straight to the terminal. Only exit 0 passes.
+- **A command that changes the repository does not pass.** It checks HEAD and the work tree again afterwards and exits 4 if they changed. It does not undo the change.
+- **The base** is `--base`, else the merge base with `origin/HEAD`, else the merge base with `main`.
+- **The facts line** holds:
 
-  | 항목 | 뜻 |
+  | Item | Meaning |
   | --- | --- |
-  | 자동 확인 | 검증한 HEAD와 기준 커밋 |
-  | 검증 통과·실패 | 명령의 결과와 걸린 시간 |
-  | 테스트 외 N파일 | 테스트가 아닌 바뀐 파일 수와 줄 수 |
-  | 테스트 추가·수정·삭제 | 새 테스트 파일, 기존 테스트 파일의 변경, 기존 테스트 파일의 삭제. 삭제한 테스트는 이름을 단다 |
-  | 가리킨 줄 N/M 있음 | 브리프의 `` `path:line` ``·`` `path:a-b` `` 참조 중 HEAD에 있는 것 |
-  | 브리프에 없는 변경 파일 | 바뀐 테스트 외 파일 중 브리프가 한 번도 이름을 대지 않은 것. 이름을 단다 |
-  | 리뷰 최신·낡음·없음 | 최신: 지금 HEAD의 코드(tree)에 대해 한 명 이상 답한 `review` 리포트가 있다. 낡음: 리포트는 있지만 지금 코드에 답한 것이 없다. 없음: 리포트가 없다 |
+  | 자동 확인 | The HEAD that was checked and the base |
+  | 검증 통과·실패 | The command's result and how long it took |
+  | 테스트 외 N파일 | Number of changed files that are not tests, with line counts |
+  | 테스트 추가·수정·삭제 | New test files, changes to existing test files, deleted existing test files. Deleted tests are named |
+  | 가리킨 줄 n/m 있음 | How many of the brief's `` `path:line` `` and `` `path:a-b` `` references exist at HEAD |
+  | 브리프에 없는 변경 파일 | Changed non-test files the brief never names, by name |
+  | 리뷰 최신·낡음·없음 | Fresh: a `review` report for HEAD's code (tree) in which at least one reviewer answered. Stale: reports exist, but none answered for the current code. None: no report |
 
-- **테스트 파일은 이름과 폴더로만 가려냅니다.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`이거나, 경로에 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`가 있으면 테스트로 셉니다. 나머지는 `other`로 세고 "제품 코드"라고 주장하지 않습니다.
-- **브리프 갱신**: 브리프가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->` 블록만 바꿔 씁니다. 같은 입력이면 같은 바이트입니다.
+- **Test files are recognised by name and folder only.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or a path containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/` or `src/test/` counts as a test. Everything else counts as `other`, without claiming it is product code.
+- **Brief update:** without a brief it creates one from the template; with one, it rewrites only the `<!-- assay-harness:facts -->` block. The same inputs give the same bytes.
 
-| exit | 뜻 |
+| exit | Meaning |
 | --- | --- |
-| 0 | 통과 |
-| 1 | 검증 명령이 실패 |
-| 2 | 사용법·브리프 오류, 또는 명령을 시작할 수 없음 |
-| 3 | 거부: 커밋하지 않은 변경, 기준 커밋 없음, Git 저장소가 아님 |
-| 4 | 실행이 저장소를 바꿈, git을 시작할 수 없음, 또는 git이 저장소를 읽다 실패함 |
+| 0 | Passed |
+| 1 | The check command failed |
+| 2 | Usage or brief error, or the command could not start |
+| 3 | Refused: uncommitted changes, HEAD or the base cannot be read, not a Git repository |
+| 4 | The run changed the repository, git could not start, or git failed reading the repository state or diff after HEAD and the base were read |
 
 ### `assay-harness review`
 
@@ -224,95 +242,96 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 ```
 
-- **리뷰어**는 `claude`, `codex`, `agy` 중에서 `--reviewer`(여러 번 가능)로 고르거나 설정 파일로 정합니다. 기본 리뷰어는 없습니다.
-- **모두에게 같은 패킷**을 줍니다. 리뷰 지시, 저장소의 `REVIEW.md`(있으면), 브리프, `--context` 파일, 바뀐 파일 목록, 테스트 diff, 그 밖의 diff 순서입니다. 패킷이 256KiB를 넘으면 모델을 부르지 않고 exit 2로 끝냅니다. 그때는 변경을 나눕니다.
-- **리뷰어는 읽기 전용 스냅샷에서 일합니다.**
-  - 커밋된 HEAD를 Git에 저장된 바이트 그대로 임시 폴더에 풀고, 쓰기 권한을 뺍니다.
-  - 리뷰어 CLI는 각자의 읽기 전용 모드로 부릅니다. 예를 들어 Claude Code는 저장소의 설정 파일, hook, MCP 서버를 읽지 않게 합니다.
-  - 리뷰어마다 10분 제한이 있습니다.
-- **원본이 바뀌면 결과를 버립니다.** 리뷰 전후에 원본 저장소의 HEAD와 작업 트리(추적 파일, 무시되지 않은 새 파일)를 비교해서, 달라졌으면 리포트를 쓰지 않고 exit 4로 끝냅니다. 리뷰가 도는 동안에는 커밋하거나 파일을 만들거나 고치지 마세요.
-- **지적의 형식**: 지적마다 깨지는 규칙, 재현할 수 있는 실패 시나리오, `path:line`이 있어야 합니다. 스타일 지적은 받지 않습니다. 브리프와 diff가 어긋나는 것(밝히지 않은 `[AUTO]`, 빠진 mock 경계, 숨긴 테스트 약화)도 지적합니다.
-- **리포트**는 `.assay-harness/reviews/<tree 앞 12자>.md`에 씁니다. 리뷰어별 상태와 답 원문이 들어 있고, 판정이나 상태 기계는 없습니다. 지적을 고칠지, 거절할지, 미룰지는 브리프에 적습니다.
+- **Reviewers** are `claude`, `codex` and `agy`, chosen with `--reviewer` (repeatable) or in the configuration file. There is no default reviewer.
+- **Every reviewer gets the same packet:** the review instructions, the repository's `REVIEW.md` (if any), the brief, the `--context` file, the list of changed files, the test diff, then the rest of the diff. If the packet is over 256 KiB, no model is called and it exits 2; split the change.
+- **Reviewers work on a read-only snapshot.**
+  - Committed HEAD is written to a temporary folder byte for byte as Git stores it, and write permission is removed.
+  - Each reviewer CLI runs in its own read-only mode. Claude Code, for example, is kept from loading the repository's settings files, hooks and MCP servers.
+  - Each reviewer has a 10-minute limit.
+- **A changed original discards the result.** It compares the original repository's HEAD and work tree (tracked files and new files that are not ignored) before and after; if they differ it writes no report and exits 4. Do not commit, create or edit files while a review runs.
+- **The form of a finding:** each one needs the rule that breaks, a failure scenario someone can reproduce, and `path:line`. Style findings are not wanted. Mismatches between the brief and the diff (an unmarked `[AUTO]`, a mocked boundary left unnamed, a hidden test weakening) are reported too.
+- **The report** goes to `.assay-harness/reviews/<first 12 characters of the tree>.md`. It holds each reviewer's status and full answer, with no verdict or state machine. Whether each finding is fixed, rejected or deferred is written in the brief.
 
-| exit | 뜻 |
+| exit | Meaning |
 | --- | --- |
-| 0 | 리뷰어 한 명 이상 답함 |
-| 2 | 사용법·설정 오류, 또는 패킷이 상한을 넘음 |
-| 3 | 기준 커밋을 찾을 수 없음 |
-| 4 | 모든 리뷰어 실패, 원본이 바뀜, 스냅샷을 만들 수 없음, 또는 git 실행 실패 |
+| 0 | At least one reviewer answered |
+| 2 | Usage or configuration error, or the packet is over the limit |
+| 3 | The base cannot be found |
+| 4 | Every reviewer failed, the original changed, the snapshot could not be made, or git failed |
 
-### 설정
+### Configuration
 
-저장소 루트의 `.assay-harness.json`은 선택입니다. 키는 하나뿐입니다.
+`.assay-harness.json` at the repository root is optional and has one key:
 
 ```json
 {"reviewers": ["codex"]}
 ```
 
-`review`는 `--reviewer`가 없을 때 이 목록을 씁니다. 모르는 키나 깨진 JSON은 exit 2입니다. `verify`는 설정을 읽지 않습니다.
+`review` uses this list when no `--reviewer` is given. An unknown key or broken JSON exits 2. `verify` does not read the configuration.
 
-## 스킬
+## Skills
 
-핵심 스킬 하나와 선택 스킬 셋입니다. 핵심 스킬은 선택 스킬을 부르지도, 썼는지 검사하지도 않습니다. 에이전트가 각 스킬의 설명을 보고 필요할 때 고릅니다.
+One core skill and three optional skills. The core skill neither calls the optional skills nor checks whether they were used; the agent reads each skill's description and picks it when it needs it.
 
-| 스킬 | 언제 쓰이나 | 무엇을 정하나 |
+| Skill | When it applies | What it fixes |
 | --- | --- | --- |
-| `assay-harness` (핵심) | 변경을 마무리하거나 PR을 열 때 | 끝난 변경이 보여야 할 것: Track, `verify` 통과, 브리프 다섯 답과 근거 표시, 되돌리기 어려운 결정의 `[ASK]`, Track 2 리뷰 |
-| `decision-table` | 바꾸는 규칙에 조건이 여럿이거나, 요청이 동작을 다 말하지 않을 때 | 결정표, 요청이 잘 말하지 않는 다섯 가지(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증), 추천 답과 함께 한 번에 묻는 질문 |
-| `brownfield` | 지금 동작이나 호출하는 쪽을 잘 모르는 기존 코드를 바꿀 때 | 텍스트 검색에 안 보이는 소비자까지, 바깥 경계에서 고정한 현재 동작, 실제 데이터 대조, 관측하지 못한 것과 그것을 대신 지키는 장치 |
-| `evidence` | 버그를 고치거나 리팩터링할 때 | 버그: 고치기 전 커밋에서 실패하고 지금 통과하는 재현. 리팩터링: 두 커밋에서 같은 결과를 내는 동작 고정 |
+| `assay-harness` (core) | When a change is finished or a pull request is opened | What a finished change must show: the Track, a passing `verify`, the brief's five answers with how each assumption is known, `[ASK]` for hard-to-undo decisions, and the Track 2 review |
+| `decision-table` | When the rules a change touches have several conditions, or the request leaves behaviour unstated | A decision table, the five things a request rarely states (counts and ownership, lifecycle, concurrency, allowed and unique values, what a failure leaves behind), and questions asked once, each with a recommended answer |
+| `brownfield` | When changing existing code whose behaviour or callers you do not fully know | Consumers a text search misses, current behaviour pinned at the outer boundary, a comparison with real data, and what could not be observed with what protects it instead |
+| `evidence` | When fixing a bug or refactoring | Bug: a reproduction that fails at the commit before the fix and passes now. Refactor: kept behaviour pinned with the same results on both commits |
 
-여러 PR에 걸친 일의 결정표는 그 일이 나온 이슈의 댓글 하나에 둡니다. 이슈는 공개이므로 이슈를 만들거나 댓글을 쓰거나 고치기 전에 사람에게 묻습니다.
+For work that spans several pull requests, the decision table lives in one comment on the issue the work came from. Issues are public, so the agent asks before creating an issue, posting the comment or changing it.
 
-## 알려진 한계
+## Known limits
 
-v0.1.0 기준입니다.
+As of v0.1.0:
 
-- 사실 줄의 `리뷰 최신`은 서명 없는 표시입니다. 리포트 파일을 손으로 쓰면 속일 수 있고, 리뷰가 쓴 `--base`는 보지 않습니다(#12).
-- "가리킨 줄"은 그 줄이 있는지만 봅니다. 범위가 엉뚱한 곳을 가리켜도 있으면 셉니다.
-- 테스트 분류는 이름과 폴더만 봅니다. Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 셉니다. 반대로 `spec/` 같은 폴더 안의 테스트가 아닌 파일은 테스트로 셉니다.
-- 리뷰 스냅샷에 커밋된 링크는 링크로 남습니다. 그 너머를 읽을 수 있는지는 리뷰어 CLI에 달려 있습니다(#11).
-- 리뷰 전후의 원본 확인은 Git이 무시하는 파일의 변경과, 이미 바뀌었거나 추적되지 않은 파일이 또 바뀐 것을 보지 않습니다. `setsid`로 새 세션에 빠져나간 리뷰어 자손은 종료되지 않습니다([설계 §7-6·§7-8](docs/design.md)).
-- agy 리뷰어는 기본 모델로 실사용 6번 모두 10분 안에 답하지 못했습니다(#14).
-- `.assay-harness/`는 설치 3단계처럼 직접 커밋에서 빼야 합니다. 그 자리에 링크가 있으면 브리프를 다른 곳에 쓰게 됩니다(#15).
+- `리뷰 최신` (fresh review) on the facts line is an unsigned marker. A hand-written report file can fake it, and the `--base` a review used is not checked (#12).
+- The referenced-lines count only checks that a line exists. A range that points at the wrong place still counts.
+- Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
+- Links committed into the review snapshot stay links. Whether a reviewer can read beyond them depends on the reviewer CLI (#11).
+- The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
+- With its default model, the agy reviewer did not answer within 10 minutes in any of 6 real runs (#14).
+- `.assay-harness/` must be kept out of commits by hand, as in install step 3. A link in its place makes the brief be written elsewhere (#15).
+- The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
 
-## Jaekit v1과의 관계
+## Relation to Jaekit v1
 
-assay-harness는 [Jaekit](https://github.com/jgoneit/jaekit)(`ha`, `spar`)의 후속입니다. 가장 큰 차이는 무엇을 다스리느냐입니다.
+assay-harness succeeds [Jaekit](https://github.com/jgoneit/jaekit) (`ha`, `spar`). The biggest difference is what each one governs.
 
 | | Jaekit v1 | assay-harness |
 | --- | --- | --- |
-| 다스리는 것 | 에이전트의 절차: 목표 문서, 계획, 실행 예산, 바꿀 수 있는 경로 | 끝난 결과: 사실 줄, 브리프, 위험도별 리뷰 |
-| 남는 문서 | SPEC, PLAN, REVIEW, PROGRESS와 실행 기록 | 브리프 한 장(= PR 본문) |
-| 리뷰 | 단계·상한·게이트가 있는 Spar | 패킷 하나와 평문 리포트 |
-| 크기 | 제품 Go 약 2만 5천 줄, 명령 24개 | 제품 Go 1,200줄 이하, 명령 2개 |
+| Governs | The agent's process: goal documents, plans, run budgets, which paths may change | The finished result: the facts line, the brief, review by risk |
+| Documents left | SPEC, PLAN, REVIEW, PROGRESS and run records | One brief (= the pull request body) |
+| Review | Spar, with stages, caps and gates | One packet and a plain report |
+| Size | About 25,000 lines of production Go, 24 commands | At most 1,200 lines of production Go, 2 commands |
 
-v1의 검수 요약, 독립 리뷰, 누락 관점 다섯 가지는 이어받았고, 기준선·완료 기록·보호 회귀 목록은 내려놓았습니다. 이유와 결정 과정은 [설계 문서](docs/design.md)에 있습니다.
+It keeps v1's review summary, independent review and the five rarely stated gaps, and drops baselines, completion records and the protected-regression list. The reasons and how they were decided are in the [design document](docs/design.md) (Korean).
 
-## 문서
+## Documents
 
-| 문서 | 내용 |
+| Document | Contents |
 | --- | --- |
-| [docs/design.md](docs/design.md) | 결정 요약, 쟁점과 결정, 기술 스택, 명령 계약, 브리프 형식, 비목표 |
-| [docs/workflow.md](docs/workflow.md) | 역할, 단계와 관문, PR 흐름, 검증 명령, 오너 결정 |
-| [AGENTS.md](AGENTS.md) | 이 저장소에서 일하는 에이전트용 규칙 |
+| [docs/design.md](docs/design.md) (Korean) | Decision summary, issues and decisions, stack, command contracts, brief format, non-goals |
+| [docs/workflow.md](docs/workflow.md) (Korean) | Roles, phases and gates, pull request flow, checks, owner decisions |
+| [AGENTS.md](AGENTS.md) | Rules for agents working in this repository |
 
-## 개발
+## Development
 
 ```sh
 scripts/check.sh
 ```
 
-`go vet`과 `go test -race`를 돌립니다. 테스트 안에서 크기 상한도 확인합니다.
+It runs `go vet` and `go test -race`; a test inside also checks the size budgets.
 
-| 대상 | 상한 |
+| Target | Limit |
 | --- | --- |
-| 제품 Go | 1,200줄 |
-| 테스트 Go | 1,500줄 |
-| `AGENTS.md` | 80줄 |
-| 핵심 스킬 | 70줄 |
-| 선택 스킬 | 각 40줄 |
+| Production Go | 1,200 lines |
+| Test Go | 1,500 lines |
+| `AGENTS.md` | 80 lines |
+| Core skill | 70 lines |
+| Each optional skill | 40 lines |
 
-외부 모듈은 쓰지 않습니다(Go 표준 라이브러리만). CI는 같은 검사를 Ubuntu와 macOS에서 돌리고, 태그를 올리면 릴리스 바이너리를 만듭니다. 기능을 더하려면 먼저 지울 것을 고릅니다.
+No external modules (Go standard library only). CI runs the same check on Ubuntu and macOS, and pushing a tag builds the release binaries. To add a feature, first choose something to delete.
 
-라이선스: [MIT](LICENSE)
+License: [MIT](LICENSE)
