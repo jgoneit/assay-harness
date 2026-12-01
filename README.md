@@ -1,6 +1,6 @@
 # assay-harness
 
-에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개와 스킬 1개.
+에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개와 스킬. 핵심 스킬은 끝난 변경이 보여야 할 것만 정하고 작업 방식은 정하지 않는다. 스펙과 결정표(`decision-table`), 잘 모르는 기존 코드(`brownfield`), 버그·리팩터링의 증거(`evidence`)는 에이전트가 필요할 때 고르는 선택 스킬이다.
 
 - `assay-harness verify -- <cmd>`: 깨끗한 커밋에서 검증 명령을 돌리고, 기계가 확인한 사실(HEAD, 통과 여부, 테스트 변경, 브리프 참조)을 `.assay-harness/brief.md` 맨 위에 쓴다. 테스트는 파일 이름과 폴더로만 가려낸다. 제품 파일 안의 테스트(Rust `#[cfg(test)]` 등)는 `other`로 센다.
 - `assay-harness review --reviewer <claude|codex|agy>`: 위험한 변경에만, 다른 모델이 커밋된 HEAD의 읽기 전용 스냅샷에서 리뷰하고 리포트를 `.assay-harness/reviews/`에 쓴다. `verify`의 사실 줄이 그 리뷰가 지금 HEAD 것인지 보여 준다.

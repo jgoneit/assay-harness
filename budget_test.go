@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -17,11 +18,11 @@ const (
 	maxTestLines = 1500
 )
 
-// docLimits are the line limits of the files an agent loads on every task.
-var docLimits = []struct {
-	path  string
-	limit int
-}{{"AGENTS.md", 80}, {"plugin/skills/assay-harness/SKILL.md", 70}}
+// docLimits are the line limits of the files an agent loads on every task; every other
+// plugin/skills/*/SKILL.md is an optional skill, loaded when picked, and gets toolLimit.
+var docLimits = map[string]int{"AGENTS.md": 80, "plugin/skills/assay-harness/SKILL.md": 70}
+
+const toolLimit = 40
 
 func TestBudget(t *testing.T) {
 	out, err := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go").Output()
@@ -74,15 +75,23 @@ func TestBudget(t *testing.T) {
 	if test > maxTestLines {
 		t.Errorf("test Go lines = %d, want <= %d", test, maxTestLines)
 	}
-	for _, d := range docLimits {
-		b, err := os.ReadFile(d.path)
+	skills, err := filepath.Glob("plugin/skills/*/SKILL.md")
+	if err != nil || len(skills) < 2 {
+		t.Fatalf("plugin/skills/*/SKILL.md = %v, %v; want the core skill and optional skills", skills, err)
+	}
+	for _, path := range append(skills, "AGENTS.md") {
+		limit, ok := docLimits[path]
+		if !ok {
+			limit = toolLimit
+		}
+		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		n := countLines(b)
-		t.Logf("%s=%d/%d", d.path, n, d.limit)
-		if n > d.limit {
-			t.Errorf("%s lines = %d, want <= %d", d.path, n, d.limit)
+		t.Logf("%s=%d/%d", path, n, limit)
+		if n > limit {
+			t.Errorf("%s lines = %d, want <= %d", path, n, limit)
 		}
 	}
 }

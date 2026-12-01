@@ -19,7 +19,7 @@
   "interface": {
     "displayName": "assay-harness",
     "shortDescription": "Verify a change and write the brief a person trusts it from",
-    "longDescription": "assay-harness has the agent finish a change the same way every time: pick a Track, run the project's check on a clean commit with the assay-harness binary, and write a one-page brief whose facts block the binary fills in. The brief becomes the pull request body.",
+    "longDescription": "assay-harness fixes what a finished change must show, not how the agent works. The agent runs the project's check on a clean commit with the assay-harness binary and writes a one-page brief whose facts block the binary fills in; the brief becomes the pull request body. Optional skills help with specs, unfamiliar existing code, and bug or refactor evidence when the agent wants them.",
     "developerName": "jgoneit",
     "category": "Developer Tools",
     "capabilities": [
