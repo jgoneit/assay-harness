@@ -11,7 +11,7 @@
 
 assay-harness lets you decide whether to trust a change that a coding agent such as Claude Code, Codex or agy has finished, **without reading all of the code**. It is one Go binary and a set of skills.
 
-- **Facts are written by assay-harness itself.** It writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
+- **Facts are checked and written by assay-harness itself.** It writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
 - **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, where you should look, and what you need to decide.
 - **How the agent works is not prescribed.** Only what a finished change must show is. Methods such as a decision table or exploring unfamiliar code are optional skills the agent picks when it needs them, so a better model's strengths carry straight through.
 
