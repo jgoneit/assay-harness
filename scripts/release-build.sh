@@ -1,8 +1,11 @@
 #!/bin/sh
-# Builds the release binaries and their SHA256SUMS into a fresh dist/ (design §3).
+# Builds the release binaries and their SHA256SUMS into dist/ (design §3).
 set -eu
-cd "$(dirname "$0")/.."
-rm -rf dist # build output only; .gitignore keeps it out of commits
+cd "$(git -C "$(dirname -- "$0")" rev-parse --show-toplevel)" # an absolute path: CDPATH does not apply
+if [ -e dist ]; then
+	echo "release-build: dist/ already exists; remove it to build again" >&2
+	exit 1
+fi
 mkdir dist
 for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
 	os=${target%/*} arch=${target#*/}
