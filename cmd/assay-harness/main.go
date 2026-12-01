@@ -37,7 +37,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		fs.StringVar(&o.Base, "base", "", "commit to compare against (default: as verify)")
 		fs.Func("context", "notes for the reviewers, added to the packet", func(s string) (err error) { o.Context, err = filepath.Abs(s); return err })
-		fs.Func("reviewer", "claude, codex or agy; repeatable (default: reviewers in .assay-harness.json)", func(s string) error { o.Reviewers = append(o.Reviewers, s); return nil })
+		fs.Func("reviewer", "claude or codex; repeatable (default: reviewers in .assay-harness.json)", func(s string) error { o.Reviewers = append(o.Reviewers, s); return nil })
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 			fmt.Fprintln(stderr, "usage: assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...")
 			return verify.ExitUsage

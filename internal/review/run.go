@@ -21,8 +21,8 @@ import (
 	"github.com/jgoneit/assay-harness/internal/verify"
 )
 
-var Reviewers = []string{"claude", "codex", "agy"} // reviewer names §7-1 allows
-var Timeout = 10 * time.Minute                     // how long one reviewer may run (§7-8); tests lower it
+var Reviewers = []string{"claude", "codex"} // reviewer names §7-1 allows
+var Timeout = 10 * time.Minute              // how long one reviewer may run (§7-8); tests lower it
 
 type RunOptions struct {
 	Dir, Base, Context string    // start dir, --base ("" = verify rule), --context abs path ("" = none)
@@ -81,7 +81,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitUsage, err
 	}
 	r.PacketBytes = len(packet)
-	src, cleanup, err := Snapshot(root, r.Head, packet)
+	src, cleanup, err := Snapshot(root, r.Head)
 	if err != nil {
 		return r, verify.ExitChanged, err
 	}
@@ -114,14 +114,11 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 	args := map[string][]string{
 		"claude": {"-p", "--safe-mode", "--restricted", "--strict-mcp-config", "--tools", "Read,Grep,Glob", "--permission-mode", "dontAsk", "--no-session-persistence", "--disable-slash-commands"},
 		"codex":  {"exec", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--ephemeral", "--skip-git-repo-check", "-C", src, "-c", `web_search="disabled"`, "-o", codexOut, "-"},
-		"agy":    {"-p", "Read " + PacketPath + " in the current folder and follow its instructions. Reply only with your review.", "--sandbox", "--disable-slash-commands", "--print-timeout", "600s"},
 	}[name]
 	cmd := exec.CommandContext(ctx, name, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.WaitDelay, cmd.SysProcAttr = src, &stdout, &stderr, time.Second, &syscall.SysProcAttr{Setpgid: true}
-	if name != "agy" {
-		cmd.Stdin = bytes.NewReader(packet)
-	}
+	cmd.Stdin = bytes.NewReader(packet)
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	err := cmd.Run()
 	if cmd.Process != nil { // also after a normal exit: a child left behind could write after the origin check

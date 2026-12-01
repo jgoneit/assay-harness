@@ -8,11 +8,11 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | --- | --- | --- |
 | **Claude** (리드) | 설계 문서, 작업 조각 정의(조각마다 결정표 + 수용 테스트 이름), Go 구현: `verify`(실행·재확인·헤더·브리프·참조 대조)와 그 `cmd` 연결, `SKILL.md`·README·AGENTS.md, 통합, 오너 보고 | 자기 구현의 리뷰 |
 | **agy** | Go 구현: `gitx`, `review`(패킷·스냅샷·리뷰어 어댑터)와 그 `cmd` 연결 + table-driven 테스트, 디버깅 | 자기 PR 리뷰 |
-| **Codex** | Day 1 CLI 스모크(3종 argv), 플러그인 매니페스트 검증(`claude`·`agy plugin validate`, Codex 설치), PR마다 "불필요한 가드·예산" 감사, 리뷰어 3명 중 하나 | 핵심 경로 단독 구현 |
+| **Codex** | Day 1 CLI 스모크(3종 argv), 플러그인 매니페스트 검증(`claude`·`agy plugin validate`, Codex 설치), PR마다 "불필요한 가드·예산" 감사, 리뷰어(2026-12-01부터는 오너 결정 5에 따라 쓰지 않음) | 핵심 경로 단독 구현 |
 | **오너** | 이름·공개·태그·머지, dogfood 대상, 60초 검수 체감 | — |
 
 - Go는 패키지별로 나눈다: `gitx`·`review`는 agy, `verify`는 Claude, 점검·감사는 Codex(오너 결정, 2026-11-30). 한쪽이 멈추면(agy quota 429 등) 그 조각은 다른 쪽이 이어받고 PR에 적는다.
-- 구현한 세션은 리뷰로 치지 않는다. 리뷰는 매 라운드 claude·codex·agy의 새 읽기 전용 세션 3개로 한다(오너 결정 5).
+- 구현한 세션은 리뷰로 치지 않는다. 리뷰는 매 라운드 claude의 새 읽기 전용 세션으로 한다(오너 결정 5).
 - 동시 브랜치는 최대 2개, 패키지가 겹치지 않게 나눈다(`gitx`·`review` ↔ `verify`·`plugin`·문서).
 - 작업자는 Herdr `hc run` 템플릿(`codex-worker`, `agy-worker`)으로 띄우고 결과는 Markdown 파일로 받는다.
 
@@ -34,7 +34,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. production Go 순증 ≤300줄. 테스트는 test Go 예산(1,500줄)이 막는다.
 2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → `.assay-harness/brief.md` 작성(접기 위 다섯 답 + 접은 근거, [설계 §6](design.md#6-검수-브리프)).
 3. PR 본문 = 브리프 + 한 줄 `prod Go before→after (net ±N / 1200) · test Go ±N · docs ±N`.
-4. 리뷰 (Track 1·2 모두): 라운드마다 claude·codex·agy 세 리뷰어를 다 쓴다. `assay-harness review`가 생기기 전에는 기존 clean-review 스킬, 생긴 뒤에는 `assay-harness review --reviewer claude --reviewer codex --reviewer agy` 자신. 한 리뷰어가 결과를 못 내면(quota 등) PR에 이유를 적고 나머지 결과로 진행한다. Track 2(`gitx`, 판정 로직, 리뷰 격리, exit 코드)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
+4. 리뷰 (Track 1·2 모두): 라운드마다 claude 리뷰어를 쓴다(오너 결정 5). clean-review 스킬이나 `assay-harness review --reviewer claude`. 리뷰어가 결과를 못 내면 PR에 이유를 적는다. Track 2(`gitx`, 판정 로직, 리뷰 격리, exit 코드)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
    - 지적마다 fix / reject / defer 중 하나와 이유 1줄을 PR에 적는다. 같은 전제가 근거 없이 다시 오면 이전 처리를 인용해 duplicate로 닫는다.
 5. 머지는 오너. 오너가 상시 허락을 주면 CI 통과 + 지적 처리 완료 시 Claude가 머지한다.
 
@@ -85,7 +85,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | 2 | 네이티브 Windows | **결정됨: 폐기.** macOS·Linux만, Windows는 WSL 안내 | — |
 | 3 | 저장소와 공개 | **결정됨: 공개 저장소 `jgoneit/assay-harness`** (2026-11-30), MIT 라이선스(v1과 같음). v1 `jgoneit/jaekit`은 그대로 두고 `v1-final` 태그로 보관(태그는 오너 지시 때) | — |
 | 4 | 첫 Brownfield 대상 | **결정됨: Track 1 오너 Brownfield 저장소 A, Track 2 DB 경계가 있는 오너 Brownfield 저장소 B** (실제 이름은 Git이 무시하는 개인 폴더에만 기록) | — |
-| 5 | 리뷰어 | **결정됨: 제품에는 기본값·필수 리뷰어 없음**, `--reviewer`나 `reviewers` 설정으로 고른다. **이 저장소를 만드는 동안에는 claude·codex·agy 셋 다** 쓴다 | — |
+| 5 | 리뷰어 | **결정됨: 제품에는 기본값·필수 리뷰어 없음**, `--reviewer`나 `reviewers` 설정으로 `claude`·`codex` 중에서 고른다. agy 리뷰어는 실사용에서 제때 답한 적이 없어 지웠다(2026-12-01, #14). **이 저장소의 리뷰는 오너가 달리 말할 때까지 claude만** 쓴다(2026-12-01) | — |
 
 다섯 가지 모두 정해졌다. 다음 오너 결정은 v0.1.0 태그다.
 

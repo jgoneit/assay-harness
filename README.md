@@ -245,7 +245,7 @@ Git that could not start or was killed by a signal gives 4 at any step; only in 
 assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 ```
 
-- **Reviewers** are `claude`, `codex` and `agy`, chosen with `--reviewer` (repeatable) or in the configuration file. There is no default reviewer.
+- **Reviewers** are `claude` and `codex`, chosen with `--reviewer` (repeatable) or in the configuration file. There is no default reviewer.
 - **Every reviewer gets the same packet:** the review instructions, the repository's `REVIEW.md` (if any), the brief, the `--context` file, the list of changed files, the test diff, then the rest of the diff. If the packet is over 256 KiB, no model is called and it exits 2; split the change.
 - **Reviewers work on a read-only snapshot.**
   - Committed HEAD is written to a temporary folder byte for byte as Git stores it, and write permission is removed.
@@ -296,7 +296,6 @@ As of v0.1.0:
 - Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
 - Links committed into the review snapshot stay links. Whether a reviewer can read beyond them depends on the reviewer CLI (#11).
 - The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
-- With its default model, the agy reviewer did not answer within 10 minutes in any of 6 real runs (#14).
 - `.assay-harness/` must be kept out of commits by hand, as in install step 3. A link in its place makes the brief be written elsewhere (#15).
 - The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
 

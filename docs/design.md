@@ -70,7 +70,7 @@ internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·
 internal/config/                   .assay-harness.json 읽기                      ~45
 internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조         ~340
 internal/verify/brief.md           브리프 템플릿 (바이너리에 embed. 스킬은 복사본을 두지 않는다)
-internal/review/                   패킷, 스냅샷, 리뷰어 3종, 리포트               ~450
+internal/review/                   패킷, 스냅샷, 리뷰어 2종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
 plugin/.codex-plugin/plugin.json   Codex 매니페스트
 plugin/plugin.json                 agy 매니페스트
@@ -161,17 +161,16 @@ Track · [AUTO] 판단 · 시나리오와 테스트 이름 · 보지 않은 것
 assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 ```
 
-1. **리뷰어**: `--reviewer`(반복 가능) → `.assay-harness.json`의 `reviewers` → 없으면 exit 2. `claude`, `codex`, `agy` 셋만, 같은 이름 두 번은 exit 2. 이름이 곧 실행 파일이므로, 저장소에 커밋된 설정이 다른 프로그램(예: `sh`)에 패킷을 넘기지 못하게 하는 검사이기도 하다.
+1. **리뷰어**: `--reviewer`(반복 가능) → `.assay-harness.json`의 `reviewers` → 없으면 exit 2. `claude`, `codex` 둘만, 같은 이름 두 번은 exit 2. `agy`는 실사용 6번 모두 10분 안에 답하지 못해 지웠다(#14). 스킬 설치 호스트로서의 agy(§8)는 그대로다. 이름이 곧 실행 파일이므로, 저장소에 커밋된 설정이 다른 프로그램(예: `sh`)에 패킷을 넘기지 못하게 하는 검사이기도 하다.
 2. **패킷** (모두에게 같은 바이트): 리뷰 지시(영어 ~25줄) → 저장소 `REVIEW.md`(있으면) → `.assay-harness/brief.md`(있으면) → `--context` 파일(호스트가 쓴 10~30줄: 결정표, diff 밖 소비자, 공격 관점, 이미 정리된 판단) → 바뀐 파일 목록 → 테스트 diff → 그 밖의 diff. 잠금 파일(`go.sum`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`)은 본문 대신 `+N/-M omitted` 1줄. diff는 `--no-ext-diff --no-textconv`로 만들어, 저장소 속성이 외부 프로그램을 실행하지 못하게 한다.
 3. **상한**: 256KiB 고정. 넘으면 모델을 부르지 않고 exit 2와 큰 파일 상위 5개. 변경을 나눠 다시 리뷰한다. `--max-bytes`(최대 900,000)는 Phase 2 구현에서 줄 예산 때문에 뺐다: 256KiB를 넘는 diff는 사람도 리뷰하지 않는다는 근거와도 맞다.
 4. **리뷰 지시의 계약**: 지적마다 ① 깨지는 규칙·불변식 ② 재현 가능한 실패 시나리오 ③ `path:line`. 스타일·추측·테스트 헬퍼 과잉 방어 금지. 브리프가 diff와 어긋나면(숨은 `[AUTO]`, 빠진 Mock 경계) 지적한다. 없으면 `NO_FINDINGS`. 요구에서 빠지기 쉬운 빈틈(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증), diff 밖 소비자의 깨짐, `[ASK]`로 올리지 않은 되돌리기 어려운 결정도 시나리오가 있으면 지적한다. 에이전트가 선택 스킬을 쓰지 않았어도 리뷰에서 걸리게 하려는 것이다.
-5. **격리**: HEAD의 tree를 git에 저장된 바이트 그대로(`git ls-tree` + `git cat-file --batch`) 임시 폴더 `src/`에 쓰고 쓰기 권한을 모두 뺀다(심볼릭 링크는 따라가지 않는다. 링크가 스냅샷 밖 파일을 가리킬 수 있다. 경계: 커밋된 링크는 링크 그대로 남으므로, 리뷰어가 그 너머를 읽을 수 있는지는 각 리뷰어 CLI의 읽기 범위에 달려 있다. 이 도구가 막는 것은 원본에 쓰기다). HEAD가 `.assay-harness/` 아래 무엇이든 추적하면(커밋하지 않는 비공개 폴더, §5) 리뷰하지 않는다: 커밋된 `.assay-harness/reviews -> ../docs` 같은 링크가 원본 확인 뒤의 리포트 쓰기를 다른 곳으로 돌릴 수 있고, 패킷 경로와도 겹친다. `git archive`는 쓰지 않는다: 저장소 속성의 `filter`가 외부 프로그램을 실행하고 `export-ignore`가 파일을 숨긴다. 심볼릭 링크는 맨 마지막에 만들고, 파일은 새로 만들기만 한다. 그래서 대소문자나 유니코드 정규화로 같은 이름이 되는 파일·링크가 있으면 스냅샷 밖에 쓰거나 덮어쓰지 않고 리뷰를 거부한다. 경계: 그렇게 같은 이름이 되는 폴더는 하나로 합쳐진다(스냅샷 안에서만). 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
+5. **격리**: HEAD의 tree를 git에 저장된 바이트 그대로(`git ls-tree` + `git cat-file --batch`) 임시 폴더 `src/`에 쓰고 쓰기 권한을 모두 뺀다(심볼릭 링크는 따라가지 않는다. 링크가 스냅샷 밖 파일을 가리킬 수 있다. 경계: 커밋된 링크는 링크 그대로 남으므로, 리뷰어가 그 너머를 읽을 수 있는지는 각 리뷰어 CLI의 읽기 범위에 달려 있다. 이 도구가 막는 것은 원본에 쓰기다). HEAD가 `.assay-harness/` 아래 무엇이든 추적하면(커밋하지 않는 비공개 폴더, §5) 리뷰하지 않는다: 커밋된 `.assay-harness/reviews -> ../docs` 같은 링크가 원본 확인 뒤의 리포트 쓰기를 다른 곳으로 돌릴 수 있다. `git archive`는 쓰지 않는다: 저장소 속성의 `filter`가 외부 프로그램을 실행하고 `export-ignore`가 파일을 숨긴다. 심볼릭 링크는 맨 마지막에 만들고, 파일은 새로 만들기만 한다. 그래서 대소문자나 유니코드 정규화로 같은 이름이 되는 파일·링크가 있으면 스냅샷 밖에 쓰거나 덮어쓰지 않고 리뷰를 거부한다. 경계: 그렇게 같은 이름이 되는 폴더는 하나로 합쳐진다(스냅샷 안에서만). 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
 6. **원본 무변경 확인**: 실행 전후 원본의 HEAD와 §5-3 status를 비교. 리뷰할 HEAD를 읽은 뒤 실행 전 확인의 HEAD가 그것과 다르면 exit 4이므로, 준비 중에 브랜치를 바꿔도 변경으로 잡힌다. git status가 실패해도 exit 4(verify와 같다). 다르면 출력을 버리고 exit 4. 경계: Git이 무시하는 파일의 변경, 그리고 이미 바뀌었거나 추적되지 않은 파일의 내용이 또 바뀐 것은 보지 않는다(status 줄이 같으면 같다고 본다). 1차 방어는 리뷰어 CLI의 읽기 전용 모드이고, 이 확인은 그 뒤의 그물이다.
-7. **호출 argv** (2026-11-30 Day 1 스모크로 확인: claude 2.1.332, codex 0.172.0, agy 1.5.20. 셋 다 입력 대기 없이 exit 0으로 끝났고, 심어 둔 결함을 `path:line`으로 짚었고, 스냅샷은 그대로였다):
+7. **호출 argv** (2026-11-30 Day 1 스모크로 확인: claude 2.1.332, codex 0.172.0. 둘 다 입력 대기 없이 exit 0으로 끝났고, 심어 둔 결함을 `path:line`으로 짚었고, 스냅샷은 그대로였다):
    - claude: `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --disable-slash-commands [--model m]`, 패킷은 stdin. 세 플래그가 없으면 스냅샷에 커밋된 `.claude/settings.json`의 hook과 `.mcp.json`의 MCP 서버가 사용자 권한으로 실행된다(2026-11-30 확인: 표지 파일을 만드는 hook 둘과 MCP 서버가 모두 실행됐고, 세 플래그를 넣자 하나도 실행되지 않았다). `--restricted`는 사용자·프로젝트·로컬 설정 파일을, `--safe-mode`는 CLAUDE.md·hook·플러그인을, `--strict-mcp-config`는 MCP 서버를 끈다.
    - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지. `--ignore-user-config` 때문에 사용자 설정 모델이 아니라 codex 기본 모델로 돈다(Day 1: `gpt-6.2-sol`)
-   - agy: `agy -p "<짧은 안내: PACKET.md를 읽고 지시대로 답하라>" --sandbox --disable-slash-commands --print-timeout 600s [--model m]`, 패킷은 `src/.assay-harness/PACKET.md`(chmod 전에 씀. 저장소에 원래 있는 `PACKET.md`와 겹치지 않게 비공개 폴더에 둔다. HEAD에 그 경로가 이미 있으면 리뷰하지 않는다). Linux 단일 인자 상한(128KiB) 때문에 argv로 넘기지 않는다. `--mode plan`은 `--disable-slash-commands`와 함께면 효과가 없다고 agy가 경고해 뺐다
-   - codex와 agy는 같은 날 같은 방법으로, 작업 폴더의 `.codex/config.toml`(`notify`, MCP 서버)과 `.gemini`·`.agents`·`.antigravity`의 `settings.json`(MCP 서버, hook)을 실행하지 않았다. codex는 저장된 신뢰 없이는 프로젝트 hook과 샌드박스 밖 MCP를 돌리지 않는다. 경계: 시험하지 않은 다른 설정 위치는 확인하지 않았다.
+   - codex는 같은 날 같은 방법으로, 작업 폴더의 `.codex/config.toml`(`notify`, MCP 서버)을 실행하지 않았다. codex는 저장된 신뢰 없이는 프로젝트 hook과 샌드박스 밖 MCP를 돌리지 않는다. 경계: 시험하지 않은 다른 설정 위치는 확인하지 않았다.
 8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과 → 그 리뷰어만 `unavailable: <사유>`. 사유는 stderr 마지막 줄, 없으면 `exit N`, 실행 파일이 없으면 시작 오류, 시간 초과면 `timed out after 10m0s`. 답이 비어도 `unavailable`. 재시도·대체·429 분류 없음. 리뷰어마다 프로세스 그룹을 따로 두고, 시간 초과 때도 스스로 끝났을 때도 원본 확인 전에 그룹 전체를 종료한다(남은 자식이 확인 뒤에 쓰지 못하게). 리뷰어가 0으로 끝났는데 자식이 출력을 붙잡고 있으면, 1초 뒤 그 자식을 끊고 답은 받는다. 경계: 새 세션으로 빠져나간 자손(`setsid`)은 그룹 종료에 걸리지 않는다.
 9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
 10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` Git 저장소가 아님, ref 없음(git이 돌아서 그렇게 답했을 때) · `4` 전원 실패, 원본이 바뀜, 스냅샷이나 리포트를 쓸 수 없음(§7-5의 이름 충돌·예약 경로 포함), git을 시작하지 못했거나 git이 신호로 끝남(어느 단계든), 또는 HEAD와 기준을 읽은 뒤 git이 실패함.
@@ -207,7 +206,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | --- | --- |
 | 브리프가 형식만 갖춘 사후 합리화가 됨 | 참조 대조·미언급 파일 수를 헤더에 표시, Track 2 리뷰어가 브리프·diff 대조, dogfood에서 60초 4문항 확인([workflow §2](workflow.md#2-단계와-관문)) |
 | 1,200줄 상한이 깨짐 | `check.sh`가 실패. 넘으면 기능을 지우고 범위를 낮춘다 |
-| 모델 CLI 플래그 변경 | 어댑터는 argv 표 3개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
+| 모델 CLI 플래그 변경 | 어댑터는 argv 표 2개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
 | 경로 분류의 맹점 | `other`로 정직하게 두고 README에 경계 명시. 규칙을 늘리기 전에 실사용에서 빠진 경로를 모은다 |
 | v1 습관(가드 추가) 재발 | AGENTS.md 첫 규칙, PR마다 순 증감 줄 수 |
 

@@ -16,7 +16,7 @@ assay-harness, the successor to Jaekit v1: one Go binary (`assay-harness verify`
 ## Tests
 
 - Test against real `git init` repositories in `t.TempDir()`. No mocks of Git.
-- Reviewer CLIs are replaced by small fake executables in tests. Real `claude`, `codex` and `agy` runs are manual smoke checks, once per phase.
+- Reviewer CLIs are replaced by small fake executables in tests. Real `claude` and `codex` runs are manual smoke checks, once per phase.
 - Do not write tests that pin document wording.
 
 ## Verification
@@ -31,7 +31,7 @@ It runs `go vet` and `go test -race`; `budget_test.go` inside `go test` checks g
 
 - One slice, one branch (`feat/<slug>`, `fix/<slug>`), one PR, net ≤300 lines of production Go. Tests are bounded by the test Go budget.
 - The PR body is `.assay-harness/brief.md`: the facts line written by `assay-harness verify`, then the five answers above the fold and the folded evidence (`docs/design.md` §6). Mark self-made decisions `[AUTO]` and open questions `[ASK]`.
-- The session that implemented a PR does not count as its review. Every review round in this repository runs fresh read-only claude, codex and agy sessions; if one returns no result, the PR says why. Record each finding as fix, reject or defer with one line of reason.
+- The session that implemented a PR does not count as its review. Every review round in this repository runs a fresh read-only claude session (owner decision 5 in `docs/workflow.md`); if it returns no result, the PR says why. Record each finding as fix, reject or defer with one line of reason.
 - Targets: macOS and Linux only. No native Windows code paths.
 - `.local/` is ignored and holds private inputs; Go tooling skips it. Never quote conversations, local config paths or private plans in commits, PRs or docs.
 - Language: `AGENTS.md`, `SKILL.md`, code and comments in English. `README.md` is English and `README.ko.md` is its Korean version; change both in the same PR. `docs/` is in Korean.
