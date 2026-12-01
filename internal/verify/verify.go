@@ -4,8 +4,11 @@
 package verify
 
 import (
+	"bytes"
 	"cmp"
+	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -83,24 +86,24 @@ func Run(o Options) (Result, int, error) {
 	if r.Command = o.Command; len(r.Command) == 0 {
 		return r, ExitUsage, errors.New("no verification command; give one after --")
 	}
-	if r.Head, err = gitx.Commit(r.Root, "HEAD"); err != nil {
+	if r.Head, err = gitx.Peel(r.Root, "HEAD", "commit"); err != nil {
 		return r, GitFailure(err), err
 	}
 	if r.Base, err = ResolveBase(r.Root, r.Head, o.Base); err != nil {
 		return r, GitFailure(err), err
 	}
-	if r.Tree, err = gitx.Tree(r.Root, r.Head); err == nil {
+	if r.Tree, err = gitx.Peel(r.Root, r.Head, "tree"); err == nil {
 		r.Private, err = PrivateDir(r.Root)
 	}
 	if err != nil {
 		return r, ExitChanged, err
 	}
-	before, err := gitx.Status(r.Root)
+	before, err := gitx.Capture(r.Root)
 	if err != nil {
 		return r, ExitChanged, err
 	}
-	if len(before) > 0 {
-		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them first", before[0].Path)
+	if len(before.Status) > 0 {
+		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them first", before.Status[0].Path)
 	}
 	changes, err := gitx.Changes(r.Root, r.Base, r.Head)
 	if err == nil {
@@ -124,16 +127,8 @@ func Run(o Options) (Result, int, error) {
 		return r, ExitUsage, fmt.Errorf("cannot start %s: %w", r.Command[0], err)
 	}
 
-	head, err := gitx.Commit(r.Root, "HEAD")
-	if err != nil {
-		return r, ExitChanged, err
-	}
-	after, err := gitx.Status(r.Root)
-	if err != nil {
-		return r, ExitChanged, err
-	}
-	if head != r.Head || !slices.Equal(before, after) {
-		return r, ExitChanged, errors.New("the verification command changed the repository; its result is not evidence")
+	if after, err := gitx.Capture(r.Root); err != nil || before.Head != r.Head || !before.Same(after) {
+		return r, ExitChanged, cmp.Or(err, errors.New("the verification command changed the repository; its result is not evidence"))
 	}
 	if r.Review = ReviewState(r.Private, r.Tree, r.Base); r.ExitCode != 0 { // after the command, which may write or remove a report
 		return r, ExitFail, nil
@@ -162,14 +157,14 @@ func gitStopped(err error) bool {
 // start or was killed ends the search, since the next candidate would be a different base.
 func ResolveBase(root, head, ref string) (string, error) {
 	if ref != "" {
-		base, err := gitx.Commit(root, ref)
+		base, err := gitx.Peel(root, ref, "commit")
 		if err != nil {
 			return "", fmt.Errorf("unknown base %q: %w", ref, err)
 		}
 		return base, nil
 	}
 	for _, c := range []string{"origin/HEAD", "main"} {
-		_, err := gitx.Commit(root, c)
+		_, err := gitx.Peel(root, c, "commit")
 		base := ""
 		if err == nil {
 			base, err = gitx.MergeBase(root, head, c)
@@ -359,6 +354,40 @@ func ReviewState(private, tree, base string) string {
 		return "낡음"
 	}
 	return "없음"
+}
+
+// JSON is the document the post-verify hook reads (§5-10): the facts as counts, with no path,
+// command, output or brief text. Keys are sorted, so the same run gives the same bytes.
+func JSON(r Result, refs Refs) []byte {
+	t := []Counts{r.NewTests, r.ChangedTests, r.DeletedTests}
+	b, _ := json.Marshal(map[string]any{"head": r.Head, "base": r.Base, "tree": r.Tree, "exit_code": r.ExitCode,
+		"result": map[bool]string{true: "pass", false: "fail"}[r.Pass], "duration_ms": r.Duration.Milliseconds(),
+		"other": map[string]int{"files": len(r.Other.Paths), "added": r.Other.Added, "deleted": r.Other.Deleted},
+		"tests": map[string]int{"new": len(t[0].Paths), "changed": len(t[1].Paths), "deleted": len(t[2].Paths),
+			"added": t[0].Added + t[1].Added + t[2].Added, "removed": t[0].Deleted + t[1].Deleted + t[2].Deleted},
+		"brief":  map[string]int{"refs": refs.Total, "refs_ok": refs.OK, "unmentioned": len(refs.Unmentioned)},
+		"review": map[string]string{"최신": "fresh", "낡음": "stale", "없음": "none"}[r.Review]}) // strings and ints only: no error
+	return append(b, '\n')
+}
+
+// HookTimeout is how long the post-verify hook may run (§5-10). Tests lower it.
+var HookTimeout = 5 * time.Second
+
+// Hook runs the program at path, when one is given, in the repository top with JSON(r, refs) on
+// stdin and its output discarded. It cannot change the run's result: a relative path, a failure
+// or a timeout is one line on stderr. On a timeout only the program itself is killed.
+func Hook(path string, r Result, refs Refs, stderr io.Writer) {
+	ctx, cancel := context.WithTimeout(context.Background(), HookTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path)
+	cmd.Dir, cmd.Stdin = r.Root, bytes.NewReader(JSON(r, refs))
+	err := errors.New("not an absolute path; not run")
+	if filepath.IsAbs(path) {
+		err = cmd.Run()
+	}
+	if path != "" && err != nil { // no path, no hook
+		fmt.Fprintf(stderr, "assay-harness verify: post-verify hook %q: %v\n", path, err)
+	}
 }
 
 // String is how many files and how many lines they gained and lost: "2 +10/-3".

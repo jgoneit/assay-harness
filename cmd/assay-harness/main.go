@@ -60,7 +60,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // runVerify parses `verify [--base <ref>] [--] <cmd> [args...]`,
-// rewrites the brief's facts block and prints it after the command's own output.
+// rewrites the brief's facts block, prints it after the command's own output, then runs the hook.
 func runVerify(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("assay-harness verify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -82,5 +82,6 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		return verify.ExitUsage
 	}
 	fmt.Fprintln(stdout, verify.Facts(r, refs))
+	verify.Hook(os.Getenv("ASSAY_HARNESS_POST_VERIFY_HOOK"), r, refs, stderr)
 	return code
 }

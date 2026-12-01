@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -45,16 +46,6 @@ func run(dir string, stdin io.Reader, args ...string) ([]byte, error) {
 		return nil, e
 	}
 	return stdout.Bytes(), nil
-}
-
-// Commit resolves rev to a full commit SHA.
-func Commit(dir, rev string) (string, error) {
-	return peel(dir, rev, "commit")
-}
-
-// Tree resolves rev to a full tree SHA.
-func Tree(dir, rev string) (string, error) {
-	return peel(dir, rev, "tree")
 }
 
 // MergeBase returns the full SHA of a best common ancestor of a and b.
@@ -117,7 +108,8 @@ func Export(dir, rev, dest string) error {
 	return errors.Join(err, e)
 }
 
-func peel(dir, rev, kind string) (string, error) {
+// Peel resolves rev to the full SHA of the object of kind ("commit" or "tree") it names.
+func Peel(dir, rev, kind string) (string, error) {
 	sha, err := revParse(dir, rev)
 	if err != nil {
 		return "", err
@@ -166,6 +158,22 @@ func Status(dir string) ([]Entry, error) {
 	}
 	return entries, nil
 }
+
+// Origin is what a run must not change in the repository: HEAD's commit and the work tree's status.
+type Origin struct {
+	Head   string
+	Status []Entry
+}
+
+// Capture reads dir's Origin.
+func Capture(dir string) (o Origin, err error) {
+	if o.Head, err = Peel(dir, "HEAD", "commit"); err == nil {
+		o.Status, err = Status(dir)
+	}
+	return o, err
+}
+
+func (o Origin) Same(p Origin) bool { return o.Head == p.Head && slices.Equal(o.Status, p.Status) }
 
 // Change is one file changed between two commits.
 type Change struct {

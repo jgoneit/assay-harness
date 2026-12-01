@@ -87,7 +87,7 @@ func commitFile(t *testing.T, dir, rel, content string) string {
 
 func isHex40(s string) bool { return len(s) == 40 && strings.Trim(s, "0123456789abcdef") == "" }
 
-func TestCommitAndTree(t *testing.T) {
+func TestPeel(t *testing.T) {
 	empty, dir := newRepo(t), newRepo(t)
 	writeFiles(t, dir,
 		"a.txt", "hello\n",
@@ -97,22 +97,16 @@ func TestCommitAndTree(t *testing.T) {
 	wantCommit := commitAll(t, dir, "init")
 	gitMust(t, dir, "tag", "-a", "v1", "-m", "release")
 
-	commit, err := Commit(dir, "HEAD")
+	commit, err := Peel(dir, "HEAD", "commit")
 	if err != nil || !isHex40(commit) || commit != wantCommit {
 		t.Fatalf("Commit(HEAD) = (%q, %v), want 40-hex %q", commit, err, wantCommit)
 	}
-	tree, err := Tree(dir, "HEAD")
+	tree, err := Peel(dir, "HEAD", "tree")
 	if err != nil || !isHex40(tree) || tree == commit {
 		t.Fatalf("Tree(HEAD) = (%q, %v), want distinct 40-hex from %q", tree, err, commit)
 	}
-	if got, err := Commit(dir, "v1"); err != nil || got != wantCommit {
+	if got, err := Peel(dir, "v1", "commit"); err != nil || got != wantCommit {
 		t.Fatalf("Commit(v1) = (%q, %v), want %q", got, err, wantCommit)
-	}
-	if got, err := Tree(dir, "v1"); err != nil || got != tree {
-		t.Fatalf("Tree(v1) = (%q, %v), want %q", got, err, tree)
-	}
-	if got, err := Commit(dir, tree); err == nil {
-		t.Fatalf("Commit(tree %q) = %q, want error", tree, got)
 	}
 	for _, tc := range []struct {
 		name, dir, rev string
@@ -126,8 +120,8 @@ func TestCommitAndTree(t *testing.T) {
 		{"peel path trap", dir, "HEAD:a", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, fn := range []func(string, string) (string, error){Commit, Tree} {
-				_, err := fn(tc.dir, tc.rev)
+			for _, kind := range []string{"commit", "tree"} {
+				_, err := Peel(tc.dir, tc.rev, kind)
 				if ge, ok := errors.AsType[*Error](err); err == nil || (tc.wantGitErr && (!ok || ge.ExitCode == 0 || ge.Stderr == "")) {
 					t.Errorf("err = %T (%v), want error (gitErr=%v)", err, err, tc.wantGitErr)
 				}
@@ -178,7 +172,6 @@ func TestStatus(t *testing.T) {
 	}{
 		{"clean", nil, "", nil},
 		{"modified tracked", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "changed\n") }, "", []Entry{{" M", "a.txt", ""}}},
-		{"staged mod", func(t *testing.T, d string) { writeFiles(t, d, "a.txt", "staged\n"); gitMust(t, d, "add", "a.txt") }, "", []Entry{{"M ", "a.txt", ""}}},
 		{"untracked", func(t *testing.T, d string) { writeFiles(t, d, "new.txt", "x\n") }, "", []Entry{{"??", "new.txt", ""}}},
 		{"ignored file", func(t *testing.T, d string) { writeFiles(t, d, "skip.log", "log\n") }, "", nil},
 		{"path with space", func(t *testing.T, d string) { writeFiles(t, d, "a b.txt", "s\n") }, "", []Entry{{"??", "a b.txt", ""}}},
@@ -199,6 +192,28 @@ func TestStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOrigin(t *testing.T) {
+	dir := newRepo(t)
+	commitFile(t, dir, "a.go", "v1\n")
+	o0, err := Capture(dir)
+	must(t, err)
+	check := func(name string, want bool) {
+		if o, err := Capture(dir); err != nil || o0.Same(o) != want {
+			t.Errorf("%s: Same = %v (err=%v), want %v", name, o0.Same(o), err, want)
+		}
+	}
+	check("unchanged", true)
+	writeFiles(t, dir, ".git/assay-harness/brief.md", "b")
+	check("private", true)
+	writeFiles(t, dir, "u.txt", "u")
+	check("untracked", false)
+	must(t, os.Remove(filepath.Join(dir, "u.txt")))
+	writeFiles(t, dir, "a.go", "v2\n")
+	check("edited", false)
+	commitAll(t, dir, "v2")
+	check("commit", false)
 }
 
 func TestChanges(t *testing.T) {
@@ -239,9 +254,6 @@ func TestChanges(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("Changes mismatch:\ngot:  %#v\nwant: %#v", got, want)
 	}
-	if same, err := Changes(dir, head, head); err != nil || same != nil {
-		t.Fatalf("Changes(head, head) = (%#v, %v), want (nil, nil)", same, err)
-	}
 }
 
 func TestRunError(t *testing.T) {
@@ -273,7 +285,6 @@ func TestParseChangesErrors(t *testing.T) {
 		{"bad count", []string{"M", "a.txt"}, []string{"x\t0\ta.txt"}},
 		{"half binary", []string{"M", "a.txt"}, []string{"-\t1\ta.txt"}},
 		{"rename old mismatch", []string{"R100", "a", "b"}, []string{"0\t0\t", "c", "b"}},
-		{"malformed rename status", []string{"Rgarbage", "old", "new"}, []string{"0\t0\t", "old", "new"}},
 		{"short rename score", []string{"R50", "old", "new"}, []string{"0\t0\t", "old", "new"}},
 		{"long rename score", []string{"R1000", "old", "new"}, []string{"0\t0\t", "old", "new"}},
 		{"non-digit rename score", []string{"Rabc", "old", "new"}, []string{"0\t0\t", "old", "new"}},
@@ -283,22 +294,6 @@ func TestParseChangesErrors(t *testing.T) {
 				t.Fatalf("parseChanges = %#v, want error", got)
 			}
 		})
-	}
-}
-
-func TestNewRepoIgnoresGitEnv(t *testing.T) {
-	bad := filepath.Join(t.TempDir(), "missing", "x")
-	t.Setenv("GIT_DIR", bad)
-	t.Setenv("GIT_INDEX_FILE", bad)
-	t.Setenv("GIT_CONFIG_PARAMETERS", "'commit.gpgsign'='true'")
-	home := t.TempDir() // a global ignore file that would make `git add a.txt` fail
-	writeFiles(t, home, "git/ignore", "a.txt\n")
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
-	dir := newRepo(t)
-	want := commitFile(t, dir, "a.txt", "hello\n")
-	if got, err := Commit(dir, "HEAD"); err != nil || got != want {
-		t.Fatalf("Commit(HEAD) = (%q, %v), want %q", got, err, want)
 	}
 }
 

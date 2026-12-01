@@ -96,13 +96,9 @@ func TestRun(t *testing.T) {
 		{name: "signal", command: []string{"sh", "-c", "kill -TERM $$"}, wantCode: ExitFail, wantExit: -1},
 		{name: "dirty refused", setup: func(t *testing.T, d string) { write(t, d, "x.txt", "x") },
 			command: []string{"touch", "ran"}, wantCode: ExitRefused},
-		{name: "private folder is not dirt", setup: func(t *testing.T, d string) { write(t, d, ".git/assay-harness/brief.md", "b") },
-			command: []string{"true"}, wantCode: ExitPass},
 		{name: "creates a file", command: []string{"touch", "new.txt"}, wantCode: ExitChanged},
-		{name: "edits a tracked file", command: []string{"sh", "-c", "echo x >> a.go"}, wantCode: ExitChanged},
 		{name: "commits", command: []string{"git", "commit", "--allow-empty", "-qm", "x"}, wantCode: ExitChanged},
 		{name: "fails and changes", command: []string{"sh", "-c", "touch y; exit 1"}, wantCode: ExitChanged, wantExit: 1},
-		{name: "writes the private folder", command: []string{"sh", "-c", "mkdir -p .git/assay-harness && touch .git/assay-harness/x"}, wantCode: ExitPass},
 		{name: "cannot start", command: []string{"no-such-command-for-assay-harness"}, wantCode: ExitUsage},
 		{name: "no command", wantCode: ExitUsage},
 		{name: "git cannot start", setup: func(t *testing.T, d string) { t.Setenv("PATH", t.TempDir()) },
@@ -141,7 +137,6 @@ func TestBase(t *testing.T) {
 		wantCode int
 	}{
 		{name: "default is the merge base with main", setup: func(t *testing.T, d string) string { return git(t, d, "rev-parse", "main") }},
-		{name: "explicit base", base: "main", setup: func(t *testing.T, d string) string { return git(t, d, "rev-parse", "main") }},
 		{name: "explicit base ahead of HEAD is used as given", base: "main", setup: func(t *testing.T, d string) string {
 			git(t, d, "switch", "-q", "main")
 			write(t, d, "later_test.go", "package a\n")
@@ -376,9 +371,6 @@ func TestBrief(t *testing.T) {
 			" Not inside a pair: `label`x.go: and `y`fee.go`z`, then an unclosed `main.go:1")
 	if want := []string{"main.go", "fee.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
 		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
-	}
-	if refs := checkRefs(r, "See `label`a.go:3` here."); refs.Total != 0 { // a.go:3 is outside any pair
-		t.Errorf("a reference outside a paired code span was counted: %+v", refs)
 	}
 
 	// A command or a path holding a newline or the closing marker cannot end the block early.

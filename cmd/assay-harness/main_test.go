@@ -3,11 +3,15 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jgoneit/assay-harness/internal/verify"
 )
 
 func TestRun(t *testing.T) {
@@ -49,7 +53,7 @@ func TestRun(t *testing.T) {
 }
 
 // newRepo makes a repository that shares nothing with the machine (no user, global or system Git
-// files; HOME in a temporary folder): a.go on main, then a feature commit on feat that changes it
+// files; HOME in a temporary folder; no post-verify hook): a.go on main, then a feature commit on feat that changes it
 // and adds a_test.go. It changes into sub/, a folder committed on main that holds ctx.md.
 func newRepo(t *testing.T) string {
 	t.Helper()
@@ -65,7 +69,7 @@ func newRepo(t *testing.T) string {
 	}
 	for k, v := range map[string]string{"HOME": dir, "XDG_CONFIG_HOME": dir, "GIT_CONFIG_GLOBAL": os.DevNull,
 		"GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com",
-		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com"} {
+		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "ASSAY_HARNESS_POST_VERIFY_HOOK": ""} {
 		t.Setenv(k, v)
 	}
 	repo := filepath.Join(dir, "repo")
@@ -119,5 +123,47 @@ func TestVerifyBrief(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".git", "assay-harness", "brief.md")); err != nil {
 		t.Errorf("the brief was not written in the Git directory: %v", err)
+	}
+}
+
+// TestVerifyHook runs the post-verify hook after the facts (docs/design.md §5-10): it reads the
+// facts as JSON in the repository top, and nothing it does changes verify's exit code.
+func TestVerifyHook(t *testing.T) {
+	repo, tmp := newRepo(t), t.TempDir()
+	hook, slow := filepath.Join(tmp, "hook"), filepath.Join(tmp, "slow")
+	write(t, hook, "#!/bin/sh\n{ pwd -P; cat; } >\"$0.out\"\nexit \"$HOOK_EXIT\"\n")
+	write(t, slow, "#!/bin/sh\nexec sleep 10\n")
+	if err := cmp.Or(os.Chmod(hook, 0o755), os.Chmod(slow, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { verify.HookTimeout = 5 * time.Second })
+	verify.HookTimeout = 300 * time.Millisecond
+	for _, tc := range []struct {
+		path, exit, cmd, stderr string
+		code                    int
+	}{
+		{hook, "0", "true", "", 0},
+		{hook, "3", "false", "exit status 3", 1},
+		{"hook", "0", "true", "not an absolute path", 0},
+		{slow, "0", "true", "signal: killed", 0},
+	} {
+		t.Setenv("ASSAY_HARNESS_POST_VERIFY_HOOK", tc.path)
+		t.Setenv("HOOK_EXIT", tc.exit)
+		var out, errOut bytes.Buffer
+		code := run([]string{"verify", "--", tc.cmd}, &out, &errOut)
+		if code != tc.code || !strings.Contains(out.String(), "-->") || !strings.Contains(errOut.String(), tc.stderr) || (tc.stderr == "") != (errOut.Len() == 0) {
+			t.Errorf("%s exit %s: code %d, stdout %q, stderr %q", tc.path, tc.exit, code, out.String(), errOut.String())
+		}
+		got, err := os.ReadFile(hook + ".out")
+		dir, doc, _ := strings.Cut(string(got), "\n")
+		var facts struct {
+			Head, Result, Review string
+			Tests, Other         struct{ New, Files, Added int }
+		}
+		if want := map[bool]string{true: "pass", false: "fail"}[tc.code == 0]; tc.path == hook && (err != nil || dir != repo ||
+			json.Unmarshal([]byte(doc), &facts) != nil || facts.Head != git(t, "-C", repo, "rev-parse", "HEAD") || facts.Result != want ||
+			facts.Review != "none" || facts.Tests.New != 1 || facts.Other.Files != 1 || facts.Other.Added != 2) {
+			t.Errorf("hook read %q (%v)", got, err)
+		}
 	}
 }

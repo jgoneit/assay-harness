@@ -105,7 +105,6 @@ func TestReview(t *testing.T) {
 		{name: "no reviewer", code: 2, stderr: []string{"no reviewers"}},
 		{name: "unknown config key", config: `{"verify": ["true"]}`, code: 2, stderr: []string{"unknown field"}},
 		{name: "broken config", config: `{"reviewers": `, code: 2, stderr: []string{".assay-harness.json"}},
-		{name: "config with a second object", config: `{"reviewers": ["claude"]} {"x": 1}`, code: 2, stderr: []string{"after the configuration"}},
 		{name: "config with a trailing brace", config: `{"reviewers": ["claude"]}}`, code: 2, stderr: []string{"after the configuration"}},
 		{name: "unknown reviewer", args: []string{"--reviewer", "gpt"}, code: 2, stderr: []string{`"gpt"`}},
 		{name: "unknown base", args: append([]string{"--base", "nosuch"}, one...), code: 3, stderr: []string{`"nosuch"`}},

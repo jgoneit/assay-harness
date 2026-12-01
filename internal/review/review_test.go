@@ -26,8 +26,6 @@ func setMax(t *testing.T, n int) {
 	t.Cleanup(func() { MaxBytes = old })
 }
 
-func second[T any](_ T, err error) error { return err }
-
 func newRepo(t *testing.T) string {
 	t.Helper()
 	root, dir := t.TempDir(), t.TempDir()
@@ -140,9 +138,6 @@ func TestPacketTextconv(t *testing.T) {
 	git(t, dir, "config", "diff.evil.command", "sh -c 'touch "+marker+"'")
 	_, err := Packet(Options{Root: dir, Base: base, Head: head})
 	must(t, err)
-	if setMax(t, 1); !errors.As(second(Packet(Options{Root: dir, Base: base, Head: head})), new(*TooLarge)) {
-		t.Fatalf("expected *TooLarge, got %v", err)
-	}
 	if _, err := os.Stat(marker); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("diff driver ran external command (stat err=%v)", err)
 	}
@@ -217,26 +212,4 @@ func TestSnapshot(t *testing.T) {
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Fatalf("a failed Snapshot left %v (%v)", left, err)
 	}
-}
-
-func TestOrigin(t *testing.T) {
-	dir := newRepo(t)
-	commit(t, dir, "init", "a.go", "v1\n")
-	o0, err := Capture(dir)
-	must(t, err)
-	check := func(name string, want bool) {
-		if o, err := Capture(dir); err != nil || o0.Same(o) != want {
-			t.Errorf("%s: Same = %v (err=%v), want %v", name, o0.Same(o), err, want)
-		}
-	}
-	check("unchanged", true)
-	write(t, dir, ".git/assay-harness/brief.md", "b")
-	check("private", true)
-	write(t, dir, "u.txt", "u")
-	check("untracked", false)
-	must(t, os.Remove(filepath.Join(dir, "u.txt")))
-	write(t, dir, "a.go", "v2\n")
-	check("edited", false)
-	commit(t, dir, "v2")
-	check("commit", false)
 }

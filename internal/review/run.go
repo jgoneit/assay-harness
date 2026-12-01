@@ -59,14 +59,14 @@ func Run(o RunOptions) (r Report, code int, err error) {
 			return r, verify.ExitUsage, fmt.Errorf("invalid or duplicate reviewer %q", name)
 		}
 	}
-	if r.Head, err = gitx.Commit(root, "HEAD"); err == nil {
+	if r.Head, err = gitx.Peel(root, "HEAD", "commit"); err == nil {
 		r.Base, err = verify.ResolveBase(root, r.Head, o.Base)
 	}
 	if err != nil {
 		return r, verify.GitFailure(err), err
 	}
-	before, err := Capture(root)
-	tree, terr := gitx.Tree(root, r.Head)
+	before, err := gitx.Capture(root) // the origin a review must not change (§7-6)
+	tree, terr := gitx.Peel(root, r.Head, "tree")
 	private, perr := verify.PrivateDir(root)
 	if err = cmp.Or(err, terr, perr); err != nil || before.Head != r.Head { // a checkout while starting is a change
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("HEAD moved while the review was starting"))
@@ -94,7 +94,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		wg.Go(func() { r.Outcomes[i] = runReviewer(name, src, packet, timeout) })
 	}
 	wg.Wait()
-	if after, err := Capture(root); err != nil || !before.Same(after) {
+	if after, err := gitx.Capture(root); err != nil || !before.Same(after) {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("the review changed the original repository"))
 	}
 	path := filepath.Join(private, "reviews", tree[:min(len(tree), 12)]+".md")
