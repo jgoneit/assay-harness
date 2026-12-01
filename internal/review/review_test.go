@@ -190,19 +190,17 @@ func TestSnapshot(t *testing.T) {
 	must(t, os.Symlink(outside, filepath.Join(dir, "ext")))
 	head := commit(t, dir, "init", "a.go", "committed\n")
 	write(t, dir, "a.go", "dirty\n", "untracked.txt", "x\n")
-	src, cleanup, err := Snapshot(dir, head, []byte("packet-body"))
+	src, cleanup, err := Snapshot(dir, head)
 	must(t, err)
-	for p, want := range map[string]string{"a.go": "committed\n", PacketPath: "packet-body"} {
-		if b, err := os.ReadFile(filepath.Join(src, p)); err != nil || string(b) != want {
-			t.Errorf("%s = %q (%v), want %q", p, b, err, want)
-		}
+	if b, err := os.ReadFile(filepath.Join(src, "a.go")); err != nil || string(b) != "committed\n" {
+		t.Errorf("a.go = %q (%v), want the committed bytes", b, err)
 	}
 	for _, p := range []string{".git", "untracked.txt"} {
 		if _, err := os.Lstat(filepath.Join(src, p)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s present in snapshot", p)
 		}
 	}
-	for _, p := range []string{"new.txt", "a.go", PacketPath} {
+	for _, p := range []string{"new.txt", "a.go"} {
 		if os.WriteFile(filepath.Join(src, p), []byte("x"), 0o644) == nil {
 			t.Errorf("writing %s under snapshot succeeded", p)
 		}
@@ -216,19 +214,20 @@ func TestSnapshot(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	hidden := commit(t, dir, "clash", PacketPath, "clash", ".gitattributes", "/.assay-harness/PACKET.md export-ignore\n")
-	if _, _, err := Snapshot(dir, hidden, []byte("pkt")); err == nil {
-		t.Fatal("Snapshot with PacketPath at head, hidden by export-ignore: expected error")
+	private := verify.Private + "/x"
+	hidden := commit(t, dir, "tracked private file", private, "x", ".gitattributes", "/"+private+" export-ignore\n")
+	if _, _, err := Snapshot(dir, hidden); err == nil {
+		t.Fatal("Snapshot of a HEAD that tracks the private folder, hidden by export-ignore: expected error")
 	}
-	git(t, dir, "rm", "-q", "--cached", PacketPath)
-	git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+hidden+","+PacketPath)
-	git(t, dir, "commit", "-qm", "submodule at the packet path")
-	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD"), []byte("pkt")); err == nil {
-		t.Fatal("Snapshot with a submodule at PacketPath: expected error")
+	git(t, dir, "rm", "-q", "--cached", private)
+	git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+hidden+","+private)
+	git(t, dir, "commit", "-qm", "submodule in the private folder")
+	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD")); err == nil {
+		t.Fatal("Snapshot with a submodule in the private folder: expected error")
 	}
 	linked := newRepo(t) // HEAD tracks a link in the private folder: the report would follow it into docs/
 	must(t, errors.Join(os.Mkdir(filepath.Join(linked, verify.Private), 0o755), os.Symlink("../docs", filepath.Join(linked, verify.Private, "reviews"))))
-	if _, _, err := Snapshot(linked, commit(t, linked, "committed private link", "a.go", "x\n"), nil); err == nil {
+	if _, _, err := Snapshot(linked, commit(t, linked, "committed private link", "a.go", "x\n")); err == nil {
 		t.Fatal("Snapshot of a HEAD that tracks .assay-harness/reviews: expected error")
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {

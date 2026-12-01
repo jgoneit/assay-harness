@@ -20,7 +20,7 @@ import (
 func read(path string) string { b, _ := os.ReadFile(path); return string(b) } // "" when missing
 
 // TestReview runs assay-harness review (docs/design.md §7) end to end with fake reviewers. PATH
-// holds only git, tar, sh and the fakes, so a real claude, codex or agy can never start. A fake
+// holds only git, tar, sh and the fakes, so a real claude or codex can never start. A fake
 // sees $OUT, a folder outside the repository and the snapshot; $REPO, the original repository;
 // and $CAT and $SLEEP, the real programs.
 // childGone fails unless the process whose pid a fake wrote to $OUT/child.pid is gone within 5 s.
@@ -46,10 +46,9 @@ func TestReview(t *testing.T) {
 		"claude": `echo "$*" > "$OUT/claude.args"; "$CAT" > "$OUT/claude.in"; echo NO_FINDINGS`,
 		"codex": `echo "$*" > "$OUT/codex.args"; while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done
 			"$CAT" > "$OUT/codex.in"; echo NO_FINDINGS > "$o"`,
-		"agy": `echo "$*" > "$OUT/agy.args"; "$CAT" .assay-harness/PACKET.md > "$OUT/agy.in"; "$CAT" > "$OUT/agy.stdin"; echo NO_FINDINGS`,
 	}
 	fails := `echo starting >&2; echo "rate limited: try later" >&2; exit 3`
-	one, all := []string{"--reviewer", "claude"}, []string{"--reviewer", "claude", "--reviewer", "codex", "--reviewer", "agy"}
+	one, all := []string{"--reviewer", "claude"}, []string{"--reviewer", "claude", "--reviewer", "codex"}
 	cases := []struct {
 		name    string
 		fakes   map[string]string // reviewer name -> script; a reviewer not listed has no executable
@@ -63,36 +62,34 @@ func TestReview(t *testing.T) {
 		max     int
 		check   func(t *testing.T, out, report string)
 	}{
-		{name: "success", fakes: answer, args: append(all, "--context", "ctx.md"), rows: []string{"claude: ok", "codex: ok", "agy: ok"},
-			report: []string{"## claude\n\nNO_FINDINGS\n", "## codex\n\nNO_FINDINGS\n", "## agy\n\nNO_FINDINGS\n"},
+		{name: "success", fakes: answer, args: append(all, "--context", "ctx.md"), rows: []string{"claude: ok", "codex: ok"},
+			report: []string{"## claude\n\nNO_FINDINGS\n", "## codex\n\nNO_FINDINGS\n"},
 			check: func(t *testing.T, out, report string) {
 				in := read(filepath.Join(out, "claude.in"))
 				if !strings.Contains(in, "CONTEXT-NOTE") || !strings.Contains(in, "+func A() {}") || !strings.Contains(report, "\npacket "+strconv.Itoa(len(in))+" bytes\n") {
 					t.Errorf("claude's stdin lacks the context or the diff, or the report has another size:\n%s", in)
 				}
-				for _, f := range []string{"codex.in", "agy.in"} {
-					if read(filepath.Join(out, f)) != in {
-						t.Errorf("%s is not the packet claude read", f)
-					}
+				if read(filepath.Join(out, "codex.in")) != in {
+					t.Error("codex.in is not the packet claude read")
 				}
-				if s := read(filepath.Join(out, "agy.stdin")); s != "" {
-					t.Errorf("agy stdin = %q, want nothing", s)
-				}
-				for f, flags := range map[string]string{"claude": "--safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk", "codex": "-s read-only", "agy": "--sandbox"} {
+				for f, flags := range map[string]string{"claude": "--safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk", "codex": "-s read-only"} {
 					if s := read(filepath.Join(out, f+".args")); !strings.Contains(s, flags) {
 						t.Errorf("%s argv %q lacks %q", f, s, flags)
 					}
 				}
 			}},
-		{name: "missing executable and nonzero exit", fakes: map[string]string{"claude": answer["claude"], "agy": fails}, args: all,
-			rows: []string{"claude: ok", `codex: unavailable: exec: "codex": executable file not found`, "agy: unavailable: rate limited: try later"}},
-		{name: "timeout kills the group, all unavailable", args: all[:4], code: 4, timeout: time.Second,
+		{name: "missing executable", fakes: map[string]string{"claude": answer["claude"]}, args: all,
+			rows: []string{"claude: ok", `codex: unavailable: exec: "codex": executable file not found`}},
+		{name: "nonzero exit", fakes: map[string]string{"claude": fails, "codex": answer["codex"]}, args: all,
+			rows: []string{"claude: unavailable: rate limited: try later", "codex: ok"}},
+		{name: "timeout kills the group, all unavailable", args: all, code: 4, timeout: time.Second,
 			fakes:  map[string]string{"claude": `"$SLEEP" 30 & echo $! > "$OUT/child.pid"; "$SLEEP" 30`, "codex": fails},
 			rows:   []string{"claude: unavailable: timed out after 1s", "codex: unavailable: rate limited: try later"},
 			stderr: []string{"all reviewers unavailable"}, check: childGone},
 		{name: "a child left by a reviewer that exits is killed, its answer kept", args: one, rows: []string{"claude: ok"},
 			fakes: map[string]string{"claude": `"$SLEEP" 30 & echo $! > "$OUT/child.pid"; echo NO_FINDINGS`}, check: childGone},
 		{name: "duplicate reviewer", args: append(one, one...), code: 2, stderr: []string{"duplicate"}},
+		{name: "unknown reviewer", args: []string{"--reviewer", "agy"}, code: 2, stderr: []string{`invalid or duplicate reviewer "agy"`}},
 		{name: "over the limit", fakes: map[string]string{"claude": `: > "$OUT/started"; echo NO_FINDINGS`}, args: one, code: 2, max: 10,
 			stderr: []string{"(limit 10)", "a.go: ", "a_test.go: "}, check: func(t *testing.T, out, _ string) {
 				if _, err := os.Stat(filepath.Join(out, "started")); !errors.Is(err, fs.ErrNotExist) {
@@ -103,9 +100,9 @@ func TestReview(t *testing.T) {
 			stderr: []string{"changed the original repository"}},
 		{name: "read-only snapshot", args: one, rows: []string{"claude: ok"}, report: []string{"## claude\n\nREAD_ONLY\n"},
 			fakes: map[string]string{"claude": `if [ -e .git ] || ! [ -f a_test.go ]; then echo NOT_A_SNAPSHOT
-				elif echo x > new.txt || echo x > a.go || echo x > .assay-harness/PACKET.md; then echo WROTE; else echo READ_ONLY; fi`}},
-		{name: "reviewers from the config, dirty warning", fakes: answer, config: `{"reviewers": ["agy", "claude"]}`,
-			rows: []string{"agy: ok", "claude: ok"}, stderr: []string{"uncommitted changes"}},
+				elif echo x > new.txt || echo x > a.go; then echo WROTE; else echo READ_ONLY; fi`}},
+		{name: "reviewers from the config, dirty warning", fakes: answer, config: `{"reviewers": ["codex", "claude"]}`,
+			rows: []string{"codex: ok", "claude: ok"}, stderr: []string{"uncommitted changes"}},
 		{name: "no reviewer", code: 2, stderr: []string{"no reviewers"}},
 		{name: "unknown config key", config: `{"verify": ["true"]}`, code: 2, stderr: []string{"unknown field"}},
 		{name: "broken config", config: `{"reviewers": `, code: 2, stderr: []string{".assay-harness.json"}},

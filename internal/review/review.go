@@ -23,8 +23,6 @@ var instructions string
 // MaxBytes is the packet limit (§7-3): a larger change is split, not reviewed whole. Tests lower it.
 var MaxBytes = 256 << 10
 
-const PacketPath = ".assay-harness/PACKET.md" // inside the snapshot
-
 type Options struct {
 	Root, Base, Head, Context string // Root is repo top; Base, Head are full commit ids; Context "" for none
 }
@@ -150,9 +148,9 @@ func diffSection(o Options, changes []gitx.Change) (string, error) {
 	return string(out) + locks.String(), nil
 }
 
-// Snapshot writes head's tree, exactly as stored, into src/ of a new temporary folder, writes
-// packet to src/<PacketPath>, and makes src read-only; cleanup restores folder write bits and deletes it.
-func Snapshot(root, head string, packet []byte) (src string, cleanup func() error, err error) {
+// Snapshot writes head's tree, exactly as stored, into src/ of a new temporary folder and makes
+// src read-only; cleanup restores folder write bits and deletes it.
+func Snapshot(root, head string) (src string, cleanup func() error, err error) {
 	tmp, err := os.MkdirTemp("", "assay-harness-review-*")
 	if err != nil {
 		return "", nil, err
@@ -168,16 +166,10 @@ func Snapshot(root, head string, packet []byte) (src string, cleanup func() erro
 	if err = gitx.Export(root, head, dir); err != nil {
 		return
 	}
-	dst := filepath.Join(dir, PacketPath)
-	if _, e := os.Lstat(filepath.Dir(dst)); !errors.Is(e, fs.ErrNotExist) { // a committed link there could redirect the report
+	if _, e := os.Lstat(filepath.Join(dir, verify.Private)); !errors.Is(e, fs.ErrNotExist) { // a committed link there could redirect the report
 		return "", nil, cmp.Or(e, fmt.Errorf("review: HEAD tracks %s/, the private folder that is never committed", verify.Private))
 	}
-	if err = os.MkdirAll(filepath.Dir(dst), 0o755); err == nil {
-		if err = os.WriteFile(dst, packet, 0o644); err == nil {
-			err = chmodTree(dir, false)
-		}
-	}
-	return dir, clean, err
+	return dir, clean, chmodTree(dir, false)
 }
 
 // chmodTree strips write bits (writable=false) or restores folder owner write bits, skipping symlinks.
