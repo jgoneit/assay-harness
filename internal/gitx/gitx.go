@@ -66,7 +66,7 @@ func MergeBase(dir, a, b string) (string, error) {
 // Export writes rev's files under dest as git stores them. Unlike git archive, no filter,
 // text conversion or export attribute of the tree applies, so the tree cannot start a
 // program or hide a file. A submodule becomes an empty folder, as in git archive. A symbolic
-// link becomes a file holding its target, as git stores it, so nothing under dest leads outside
+// link becomes a file holding its target, as git stores it, so no link under dest leads outside
 // it and no write goes through a link, even when names collide on a case-insensitive file system.
 func Export(dir, rev, dest string) error {
 	toks, err := runZ(dir, "ls-tree", "-r", "-z", "--full-tree", "--end-of-options", rev)
