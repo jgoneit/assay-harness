@@ -56,6 +56,22 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// killedGit puts a git first on PATH that kills itself when an argument matches pattern (an sh
+// case pattern) and otherwise runs the real git.
+func killedGit(t *testing.T, pattern string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	write(t, bin, "git", "#!/bin/sh\nfor a; do case \"$a\" in "+pattern+") kill -KILL $$;; esac; done\nexec '"+real+"' \"$@\"\n")
+	if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func write(t *testing.T, dir, name, content string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -151,6 +167,14 @@ func TestBase(t *testing.T) {
 			git(t, d, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 			return fork
 		}},
+		{name: "git killed reading origin/HEAD does not fall back to main", wantCode: ExitChanged, setup: func(t *testing.T, d string) string {
+			git(t, d, "update-ref", "refs/remotes/origin/main", "HEAD")
+			git(t, d, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+			killedGit(t, "*origin/HEAD*")
+			return ""
+		}},
+		{name: "git killed in merge-base is not unrelated history", wantCode: ExitChanged,
+			setup: func(t *testing.T, d string) string { killedGit(t, "merge-base"); return "" }},
 		{name: "unknown base", base: "nope", wantCode: ExitRefused},
 		{name: "no default base", wantCode: ExitRefused, setup: func(t *testing.T, d string) string {
 			git(t, d, "branch", "-qm", "main", "trunk")

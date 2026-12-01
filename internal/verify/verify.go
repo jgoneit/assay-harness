@@ -130,17 +130,24 @@ func Run(o Options) (Result, int, error) {
 	return r, ExitPass, nil
 }
 
-// GitFailure is the exit code for a git error before the run: git that could not start is
-// exit 4, any other failure (no repository, unknown ref) is a refusal.
+// GitFailure is the exit code for a git error before the run: git that could not start or was
+// killed is exit 4, any other failure (no repository, unknown ref) is a refusal.
 func GitFailure(err error) int {
-	if e, ok := errors.AsType[*gitx.Error](err); ok && e.ExitCode == -1 {
+	if gitStopped(err) {
 		return ExitChanged
 	}
 	return ExitRefused
 }
 
+// gitStopped reports a git that could not start or was killed: it said nothing about the repository.
+func gitStopped(err error) bool {
+	e, ok := errors.AsType[*gitx.Error](err)
+	return ok && e.ExitCode == -1
+}
+
 // ResolveBase uses an explicit ref as given. Without one it takes the merge base of head with
-// origin/HEAD, then with main, so the diff holds only this branch's changes.
+// origin/HEAD, then with main, so the diff holds only this branch's changes. A git that could not
+// start or was killed ends the search, since the next candidate would be a different base.
 func ResolveBase(root, head, ref string) (string, error) {
 	if ref != "" {
 		base, err := gitx.Commit(root, ref)
@@ -150,11 +157,16 @@ func ResolveBase(root, head, ref string) (string, error) {
 		return base, nil
 	}
 	for _, c := range []string{"origin/HEAD", "main"} {
-		if _, err := gitx.Commit(root, c); err != nil {
-			continue
+		_, err := gitx.Commit(root, c)
+		base := ""
+		if err == nil {
+			base, err = gitx.MergeBase(root, head, c)
 		}
-		if base, err := gitx.MergeBase(root, head, c); err == nil {
+		if err == nil {
 			return base, nil
+		}
+		if gitStopped(err) { // not an answer that c is missing or unrelated; another candidate would be a different base
+			return "", fmt.Errorf("base candidate %s: %w", c, err)
 		}
 	}
 	return "", errors.New("no base: neither origin/HEAD nor main shares history with HEAD; pass --base")

@@ -237,7 +237,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 | 3 | Refused: uncommitted changes, HEAD or the base cannot be read, not a Git repository |
 | 4 | The run changed the repository, or git failed after HEAD and the base were read (except in the brief's reference check, where the reference just counts as missing) |
 
-When git could not start or was killed by a signal, the exit code depends on the step it failed in.
+Git that could not start or was killed by a signal gives 4 at any step; only in the brief's reference check does the reference count as missing instead.
 
 ### `assay-harness review`
 
@@ -262,7 +262,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | 3 | Not a Git repository, or HEAD or the base cannot be read |
 | 4 | Every reviewer failed, the original changed, the snapshot or the report could not be written, or git failed after HEAD and the base were read |
 
-When git could not start or was killed by a signal, the exit code depends on the step it failed in.
+Git that could not start or was killed by a signal gives 4 at any step.
 
 ### Configuration
 
