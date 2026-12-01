@@ -121,6 +121,7 @@ All of `pytest -q` passed, and the new tests checked the cancellation and the co
 | 직접 볼 곳 | Where to look |
 | 정해 주세요 | Decisions needed |
 | 자세한 근거 | Detailed evidence |
+| 검증 명령과 테스트 파일 | Folded under the facts line: the check command, and lines added/removed for each test group (added, changed, deleted) |
 
 ## Reading a brief
 
@@ -256,8 +257,8 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | --- | --- |
 | 0 | At least one reviewer answered |
 | 2 | Usage or configuration error, or the packet is over the limit |
-| 3 | The base cannot be found |
-| 4 | Every reviewer failed, the original changed, the snapshot could not be made, or git failed |
+| 3 | Not a Git repository, or HEAD or the base cannot be read |
+| 4 | Every reviewer failed, the original changed, the snapshot or the report could not be written, or git failed after HEAD and the base were read |
 
 ### Configuration
 
