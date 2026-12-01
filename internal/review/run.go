@@ -120,7 +120,7 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 	var stdout, stderr bytes.Buffer
 	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.WaitDelay, cmd.SysProcAttr = src, &stdout, &stderr, time.Second, &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdin = bytes.NewReader(packet)
-	cmd.Env = append(os.Environ(), "GIT_DIR="+os.DevNull) // git never reads a .git the tree put in the snapshot
+	cmd.Env = append(os.Environ(), "GIT_DIR="+os.DevNull) // git does not look for a repository in the snapshot
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	err := cmd.Run()
 	if cmd.Process != nil { // also after a normal exit: a child left behind could write after the origin check
