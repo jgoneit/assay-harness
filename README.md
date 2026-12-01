@@ -224,7 +224,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
   | 테스트 추가·수정·삭제 | New test files, changes to existing test files, deleted existing test files. Deleted tests are named |
   | 가리킨 줄 n/m 있음 | How many of the brief's `` `path:line` `` and `` `path:a-b` `` references exist at HEAD |
   | 브리프에 없는 변경 파일 | Changed non-test files the brief never names, by name |
-  | 리뷰 최신·낡음·없음 | Fresh: a `review` report for HEAD's code (tree) in which at least one reviewer answered. Stale: reports exist, but none answered for the current code. None: no report |
+  | 리뷰 최신·낡음·없음 | Fresh: a `review` report for HEAD's code (tree), made against the same base as this `verify`, in which at least one reviewer answered. Stale: reports exist, but none answered for the current code and base. None: no report |
 
 - **Test files are recognised by name and folder only.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or a path containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/` or `src/test/` counts as a test. Everything else counts as `other`, without claiming it is product code.
 - **Brief update:** without a brief it creates one from the template; with one, it rewrites only the `<!-- assay-harness:facts -->` block. The same inputs give the same bytes.
@@ -291,7 +291,7 @@ For work that spans several pull requests, the decision table lives in one comme
 
 As of v0.1.0:
 
-- `리뷰 최신` (fresh review) on the facts line is an unsigned marker. A hand-written report file can fake it, and the `--base` a review used is not checked (#12).
+- `리뷰 최신` (fresh review) on the facts line is an unsigned marker. A hand-written report file can fake it.
 - The referenced-lines count only checks that a line exists. A range that points at the wrong place still counts.
 - Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
 - Links committed into the review snapshot stay links. Whether a reviewer can read beyond them depends on the reviewer CLI (#11).
