@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jgoneit/assay-harness/internal/verify"
@@ -19,6 +20,26 @@ func TestRunStatusFails(t *testing.T) { // git status fails, rev-parse does not:
 	t.Setenv("PATH", bin)
 	if _, code, err := Run(RunOptions{Dir: dir, Base: "HEAD~1", Reviewers: []string{"claude"}}); code != verify.ExitChanged || err == nil {
 		t.Fatalf("Run = %d, %v; want exit 4", code, err)
+	}
+}
+
+// TestRunHidesCommittedGit: a tree built with git mktree can carry a .git gitfile that leads to the
+// original repository; reviewers must not see it as a repository (§7-5).
+func TestRunHidesCommittedGit(t *testing.T) {
+	dir, bin, out, gitfile := newRepo(t), t.TempDir(), filepath.Join(t.TempDir(), "git-dir"), filepath.Join(t.TempDir(), "gitfile")
+	base := commit(t, dir, "base", "a.go", "package a\n")
+	must(t, errors.Join(os.WriteFile(gitfile, []byte("gitdir: "+filepath.Join(dir, ".git")+"\n"), 0o644),
+		os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\ncat >/dev/null; git rev-parse --git-dir >\"$OUT\" 2>&1; echo NO_FINDINGS\n"), 0o755)))
+	mktree := exec.Command("git", "-C", dir, "mktree")
+	mktree.Stdin = strings.NewReader("100644 blob " + git(t, dir, "hash-object", "-w", gitfile) + "\t.git\n")
+	tree, err := mktree.Output()
+	must(t, err)
+	git(t, dir, "update-ref", "HEAD", git(t, dir, "commit-tree", strings.TrimSpace(string(tree)), "-p", base, "-m", "carries .git"))
+	t.Setenv("OUT", out)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, code, err := Run(RunOptions{Dir: dir, Base: base, Reviewers: []string{"claude"}})
+	if b, _ := os.ReadFile(out); code != verify.ExitPass || !strings.Contains(string(b), "not a git repository") {
+		t.Fatalf("Run = %d (%v); git in the snapshot said %q, want no repository", code, err, b)
 	}
 }
 
