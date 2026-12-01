@@ -13,7 +13,7 @@
 | 언어 | Go (`go.mod` `go 1.26`), 표준 라이브러리만, `require` 0개 |
 | 설정 | 선택 파일 `.assay-harness.json`, 키 1개 (`reviewers`) |
 | 산출물 | 비공개 폴더(Git 디렉터리의 `assay-harness/`, §5-7)의 `brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `reviews/<tree>.md` |
-| 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
+| 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 post-verify 훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
 | 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1 동안은 700), 테스트 Go 1,500줄. `scripts/check.sh`의 `go test`가 강제 |
 | 리뷰 | 일상은 호스트 서브에이전트. Track 2만 크로스모델. AI 리뷰는 게이트가 아니다 |
@@ -38,8 +38,8 @@
 | 헤더 전달 | 브리프 파일에 직접 씀 | stdout 복사 | 파일에 직접 씀 | **파일에 직접 씀 + stdout** | 복사 단계가 없어야 낡은 헤더가 안 남는다 |
 | 테스트 경로 분류 | 경로 규칙 + 지워진 테스트 이름 | 하지 않음 | 3분류 + glob 7종 | **2분류(`tests` / `other`) + 기존 테스트 파일 변경을 이름으로** | 초안의 핵심 가치(기존 테스트 약화 노출)는 남기되, 분류 밖은 `product`라고 주장하지 않고 `other`로 둔다. 테스트 함수 이름 추출은 언어별 규칙이 늘어나므로 뺀다 |
 | 검증 명령이 트리를 바꾸면 | — | PASS 아님 | — | **PASS 아님 (exit 4)** | 실행 뒤 HEAD·status 재확인은 몇 줄로 끝나는 결정론적 사실 |
-| `events.jsonl` | 최소 필드 | 없음 | 코어 밖 | **없음. `--json` + 훅 stdin** | 저장소마다 로그·스키마 부채가 생긴다. Phase 4 외부 수집기가 훅으로 받는다 |
-| post-verify 훅 | 유지 | 삭제 | 유지 | **유지, Phase 4에 출시** | 실제 소비자가 있다: 오너 환경의 Herdr 판정 칩 브리지(비공개)가 지금 `JAEKIT_POST_VERIFY_HOOK`을 읽는다(확인). 이름이 바뀌므로 훅을 출시할 때 브리지도 `ASSAY_HARNESS_POST_VERIFY_HOOK`으로 옮긴다. 두 이름을 함께 받지 않는다. Phase 1 예산에 들어가지 않아 `--json`과 함께 Phase 4(저장소 밖 관측)로 옮겼다. 그때까지 브리지는 v1 훅을 읽는다 |
+| `events.jsonl` | 최소 필드 | 없음 | 코어 밖 | **없음. 훅 stdin** | 저장소마다 로그·스키마 부채가 생긴다. 저장소 밖 수집기가 훅으로 받는다 |
+| post-verify 훅 | 유지 | 삭제 | 유지 | **유지, 2주 실사용 전에 출시 (2026-12-02)** | 실제 소비자가 있다: 저장소 밖 실행 기록 수집과 오너 환경의 Herdr 판정 칩 브리지(비공개). v1 브리지는 v1과 함께 내려갔고, 다시 달 때 `ASSAY_HARNESS_POST_VERIFY_HOOK`을 읽는다. 처음엔 Phase 1 예산에 들어가지 않아 `--json`과 함께 Phase 4로 옮겼으나, 그러면 Phase 4가 분석할 2주 동안 verify 기록이 하나도 쌓이지 않는다. 그래서 훅만 앞당겼다. `--json` 플래그는 훅이 같은 문서를 받으므로 소비자가 생길 때까지 만들지 않는다 |
 | 리뷰어 격리 | `git worktree` | 패킷만 든 임시 폴더 | `git archive` 스냅샷 + `chmod a-w` | **HEAD tree 스냅샷 + 쓰기 권한 제거** (처음엔 `git archive`였으나 저장소 속성의 filter·export-ignore가 적용돼 저장된 바이트를 그대로 쓰는 방식으로 바꿨다, §7-5) | worktree의 `.git` 파일은 원본 저장소를 가리켜 리뷰어가 ref·config를 바꿀 길이 남는다. 스냅샷은 git이 저장소로 찾지 않는 일반 폴더다(§7-5) |
 | 리뷰 출력 | JSON 스키마 + 결정론 필터 | 평문 | 평문 | **평문 Markdown, 바이너리는 파싱하지 않음** | agy는 평문에서 품질이 좋고, 파싱이 없으면 CLI 출력 형식이 바뀌어도 깨질 것이 없다 |
 | 패킷 상한 | 900KB | 64KiB | 400KB / 900KB | **256KiB 고정** (처음엔 `--max-bytes` 최대 900,000까지 열었으나 Phase 2 구현에서 줄 예산으로 뺐다, §7-3) | 256KiB를 넘는 diff는 사람도 리뷰하지 않는다. 큰 변경은 나눈다 |
@@ -68,7 +68,7 @@
 cmd/assay-harness/main.go                 서브커맨드 분기, 플래그              ~70
 internal/gitx/                     git argv 래퍼, ref·tree·status·numstat·export   ~280
 internal/config/                   .assay-harness.json 읽기                      ~45
-internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조         ~340
+internal/verify/                   실행, 분류, 헤더, 브리프 갱신, 참조 대조, 훅      ~370
 internal/verify/brief.md           브리프 템플릿 (바이너리에 embed. 스킬은 복사본을 두지 않는다)
 internal/review/                   패킷, 스냅샷, 리뷰어 2종, 리포트               ~450
 plugin/.claude-plugin/plugin.json  Claude Code 매니페스트
@@ -104,7 +104,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 7. **브리프 갱신** (PASS·FAIL일 때만): 브리프는 비공개 폴더 `git rev-parse --git-path assay-harness`(상대 경로면 저장소 루트 기준)의 `brief.md`다. Git 디렉터리 안이라 작업 트리에 없고, 커밋되지 않으며, 체크아웃이 그 자리에 링크를 둘 수 없다. linked worktree마다 따로다(#15). 브리프가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
 8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지. 참조의 경로에는 공백이 없다(`` `ratio 3:2` `` 같은 글을 참조로 세지 않으려는 것; 공백이 든 경로의 줄 참조는 확인하지 않는다). 코드 구간은 본문을 백틱으로 나눴을 때 짝지어진 백틱 사이의 글이다(닫히지 않은 백틱 뒤는 아니다). 참조는 통째로 `path:line`·`path:a-b`인 코드 구간이고, 이름을 댄다는 것은 코드 구간이 경로 그대로이거나 `path:`로 시작한다는 뜻이다. 더 긴 경로의 일부나 코드 구간 밖 글은 치지 않는다.
 9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): 비공개 폴더의 `reviews/<HEAD tree 앞 12자>.md` 머리에 적힌 base가 verify의 base와 같고 상태 표에 `ok`인 리뷰어가 1명 이상이면 `fresh`(사실 줄에는 `리뷰 최신`), 그 밖에 리포트가 있으면 `stale`(`리뷰 낡음`), 없으면 `none`(`리뷰 없음`). 리뷰 폴더의 `.md`가 아닌 항목(`.DS_Store`, 중단된 쓰기의 `.tmp`)은 리포트로 치지 않는다. 리포트에는 서명이 없어 파일을 직접 쓰면 속일 수 있다. 신선도는 이 도구가 쓴 리포트를 가리키는 표시이지 증명이 아니다. 리뷰어의 답 본문은 읽지 않으므로, 답에 적힌 표 줄이나 base 줄이 상태를 속이지 못한다. base가 다르면 리뷰가 verify와 다른 범위를 본 것이므로(예: `review --base HEAD~1`은 마지막 커밋만 본다) `stale`이다(#12). 커밋 대신 tree와 base로 판정하므로 같은 base 위에서 내용이 같은 rebase·amend는 fresh가 유지된다.
-10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
+10. **훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`이 비어 있지 않으면, 브리프를 쓰고 사실 줄을 찍은 뒤(PASS·FAIL일 때만) 그 프로그램을 저장소 루트에서 인자 없이 실행하고 아래 훅 문서를 stdin으로 준다. 훅의 출력은 버린다. 절대경로가 아니면 실행하지 않는다: 상대경로는 실행한 폴더에 따라 다른 파일을 가리킨다. 5초 제한이고, 넘으면 훅 프로세스만 끝낸다(그 자식은 남을 수 있다). 결과는 판정·exit에 영향 없고, 상대경로·실패·시간 초과는 stderr 1줄이다. 저장소 안 경로나 일반 파일인지는 따로 거부하지 않는다: 변수는 오너가 정하고, 검증 명령이 이미 같은 권한으로 저장소 코드를 실행하며, 링크를 따라가지 않는 경로 검사는 아무것도 막지 못한다(§9-8). 실행하지 못하는 파일은 실패 1줄로 드러난다.
 
 **헤더** (브리프 맨 위, 사람이 읽는 한 줄 + 접은 근거):
 
@@ -123,7 +123,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 - 실패는 `검증 **실패**`.
 - 한 줄 끝은 리뷰 신선도(§5-9)다.
 
-**`--json`** (Phase 4, 훅의 stdin과 같은 문서): `{"head","base","tree","result","exit_code","duration_ms","other":{"files","added","deleted"},"tests":{"new","changed","deleted","added","removed"},"brief":{"refs","refs_ok","unmentioned"},"review"}`. 경로·명령 출력·본문은 넣지 않는다.
+**훅 문서** (§5-10의 stdin, JSON 한 줄, 키는 정렬): `{"base","brief":{"refs","refs_ok","unmentioned"},"duration_ms","exit_code","head","other":{"added","deleted","files"},"result","review","tests":{"added","changed","deleted","new","removed"},"tree"}`. `result`는 `pass`·`fail`, `exit_code`는 검증 명령의 exit(신호로 끝나면 -1), `review`는 §5-9의 `fresh`·`stale`·`none`, `tests.added`·`removed`는 테스트 파일 전체의 줄 수, 나머지 수는 사실 줄과 같다. 경로·명령·출력·브리프 본문·시각은 넣지 않는다. 시각은 받는 쪽이 붙이고(AGENTS.md 규칙 6: 바이너리는 걸린 시간을 잴 때만 시계를 읽는다), 저장소는 훅의 작업 폴더다. `--json` 플래그는 소비자가 생길 때 같은 문서로 만든다.
 
 **exit**: `0` PASS · `1` 검증 명령 실패 · `2` 사용법·브리프 오류, 명령을 시작할 수 없음 · `3` 저장소 상태 거부(dirty, ref 없음, Git 저장소 아님: git이 돌아서 그렇게 답했을 때) · `4` 실행이 저장소를 바꿈, git을 시작하지 못했거나 git이 신호로 끝남(어느 단계든. 브리프 참조 대조만 예외로, 그 참조를 없는 것으로 센다), 또는 HEAD와 기준을 읽은 뒤 git이 실패함.
 

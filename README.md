@@ -228,6 +228,21 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 - **Test files are recognised by name and folder only.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or a path containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/` or `src/test/` counts as a test. Everything else counts as `other`, without claiming it is product code.
 - **Brief update:** without a brief it creates one from the template; with one, it rewrites only the `<!-- assay-harness:facts -->` block. The same inputs give the same bytes.
+- **Post-verify hook:** when `ASSAY_HARNESS_POST_VERIFY_HOOK` holds an absolute path, `verify` runs that program after it writes the facts of a pass or a failure (exit 0 or 1 only). The program runs in the repository top with no arguments, gets the facts as one line of JSON on stdin, and its output is discarded. A relative path is not run, and after 5 seconds the program is killed. Nothing the hook does changes the exit code; a relative path, a failure or a timeout prints one line to stderr. assay-harness keeps no log of its own, so a hook that appends this line to a file is how runs are collected for later analysis.
+
+  ```json
+  {"base":"9f8e7d6…","brief":{"refs":6,"refs_ok":6,"unmentioned":1},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d…","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"none","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8…"}
+  ```
+
+  `result` is `pass` or `fail`; `exit_code` is the command's (-1 when a signal ended it); `review` is `fresh`, `stale` or `none`; `tests.added` and `tests.removed` are lines across all test files. There are no paths, commands, output, brief text or times: the hook adds the time, and its working directory is the repository. For example, with `jq`:
+
+  ```sh
+  #!/bin/sh
+  # Append each verify run, with the time and the repository, to a JSON Lines file.
+  out="$HOME/.local/share/assay-harness"
+  mkdir -p "$out" && jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg repo "$PWD" \
+    '{ts: $ts, repo: $repo, verify: .}' >> "$out/verify.jsonl"
+  ```
 
 | exit | Meaning |
 | --- | --- |
@@ -295,6 +310,7 @@ As of v0.1.1:
 - The referenced-lines count only checks that a line exists. A range that points at the wrong place still counts.
 - Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
 - The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
+- The post-verify hook's 5-second limit kills only the hook program. Programs it started keep running.
 - The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
 
 ## Relation to Jaekit v1

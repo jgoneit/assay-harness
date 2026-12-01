@@ -209,6 +209,21 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 - **테스트 파일은 이름과 폴더로만 가려냅니다.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`이거나, 경로에 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`가 있으면 테스트로 셉니다. 나머지는 `other`로 세고 "제품 코드"라고 주장하지 않습니다.
 - **브리프 갱신**: 브리프가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->` 블록만 바꿔 씁니다. 같은 입력이면 같은 바이트입니다.
+- **verify 뒤 훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`에 절대경로가 있으면, 통과나 실패의 사실을 쓴 뒤(exit 0·1일 때만) 그 프로그램을 실행합니다. 저장소 루트에서 인자 없이 돌고, 사실을 한 줄 JSON으로 stdin에 받으며, 출력은 버립니다. 상대경로는 실행하지 않고, 5초가 지나면 끝냅니다. 훅이 무엇을 하든 exit 코드는 바뀌지 않습니다. 상대경로·실패·시간 초과는 stderr에 한 줄을 남깁니다. assay-harness는 자체 기록을 남기지 않으므로, 이 줄을 파일에 덧붙이는 훅이 나중에 분석할 실행 기록을 모으는 방법입니다.
+
+  ```json
+  {"base":"9f8e7d6…","brief":{"refs":6,"refs_ok":6,"unmentioned":1},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d…","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"none","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8…"}
+  ```
+
+  `result`는 `pass`·`fail`, `exit_code`는 검증 명령의 exit(신호로 끝나면 -1), `review`는 `fresh`·`stale`·`none`, `tests.added`·`tests.removed`는 테스트 파일 전체의 줄 수입니다. 경로, 명령, 출력, 브리프 본문, 시각은 넣지 않습니다. 시각은 훅이 붙이고, 훅의 작업 폴더가 곧 저장소입니다. 예를 들어 `jq`로:
+
+  ```sh
+  #!/bin/sh
+  # Append each verify run, with the time and the repository, to a JSON Lines file.
+  out="$HOME/.local/share/assay-harness"
+  mkdir -p "$out" && jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg repo "$PWD" \
+    '{ts: $ts, repo: $repo, verify: .}' >> "$out/verify.jsonl"
+  ```
 
 | exit | 뜻 |
 | --- | --- |
@@ -276,6 +291,7 @@ v0.1.1 기준입니다.
 - "가리킨 줄"은 그 줄이 있는지만 봅니다. 범위가 엉뚱한 곳을 가리켜도 있으면 셉니다.
 - 테스트 분류는 이름과 폴더만 봅니다. Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 셉니다. 반대로 `spec/` 같은 폴더 안의 테스트가 아닌 파일은 테스트로 셉니다.
 - 리뷰 전후의 원본 확인은 Git이 무시하는 파일의 변경과, 이미 바뀌었거나 추적되지 않은 파일이 또 바뀐 것을 보지 않습니다. `setsid`로 새 세션에 빠져나간 리뷰어 자손은 종료되지 않습니다([설계 §7-6·§7-8](docs/design.md)).
+- verify 뒤 훅의 5초 제한은 훅 프로그램만 끝냅니다. 그 프로그램이 띄운 프로그램은 계속 돕니다.
 - 사실 줄과 브리프 템플릿의 다섯 제목은 한국어로 고정돼 있습니다. 에이전트는 답을 사용자의 언어로 씁니다.
 
 ## Jaekit v1과의 관계

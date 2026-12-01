@@ -25,7 +25,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 | **관문 A** | Day 6~7 | 실사용 2건(이 저장소 1 + 오너 Brownfield 저장소 A 1) | 헤더 사실 오류 0건. 오너가 브리프만 60초 읽고 4문항(무엇이 바뀌었나 · 가장 중요한 가정 · 실제로 돈 명령 · 직접 열 파일)에 답함. 못 하면 기능을 더하지 말고 템플릿을 줄여 한 번 더 |
 | **Phase 2** | Day 7~9 | `review` | 가짜 CLI 테스트(성공, 실행 파일 없음, 비0 종료, 시간 초과, 상한 초과, 원본 변경 → exit 4)와 헤더의 리뷰 fresh/stale/none 통과. 실제 CLI 3종으로 이 저장소 PR 1건 리뷰. 제품 Go ≤1,200줄 |
 | **Phase 3** | Day 10 | Brownfield 1건 더 + 삭제 PR + v0.1.0 | 쓰면서 불편했던 항목을 지우는 PR 1개(순 감소). 태그는 오너 지시가 있을 때만 |
-| **Phase 4** | 2주 실사용 뒤 | 저장소 밖 관측 | `--json`과 훅(시나리오: 상대경로 무시, 저장소 안 무시, 5초 초과, 실패해도 exit 불변)을 만들고, 그 출력과 호스트 전사본을 `clickhouse local`로. 초안 04의 3문항(시간·토큰이 새는 곳, 사람 개입이 잦은 곳, 반복 재작업)부터 |
+| **Phase 4** | 2주 실사용 뒤 | 저장소 밖 관측 | 훅(시나리오: 상대경로 무시, 5초 초과, 실패해도 exit 불변)은 그 2주 동안 기록을 쌓으려고 먼저 냈다(2026-12-02, [design §2](design.md#2-세-제안의-쟁점과-결정)). 저장소 밖에 쌓인 훅 기록과 호스트 전사본을 `clickhouse local`로. 초안 04의 3문항(시간·토큰이 새는 곳, 사람 개입이 잦은 곳, 반복 재작업)부터 |
 
 **Phase 1 시나리오 테스트** (실제 `git init` 저장소, mock 없음): 깨끗한 통과 · 명령 실패 · dirty 거부 · `--allow-dirty` 표시(Phase 3에서 옵션째 지움) · ref 없음 · 명령이 파일을 만들면 exit 4 · 새 테스트 / 기존 테스트 변경 / 기존 테스트 삭제가 이름으로 보임 · rename · 브리프 생성과 재실행 시 같은 바이트 · 참조 대조(존재, 줄 범위 밖, 없는 파일) · 미언급 파일 수.
 
@@ -69,7 +69,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 1. **Day 1** (Claude + Codex): 공개 저장소 `jgoneit/assay-harness`에 `go.mod`(`github.com/jgoneit/assay-harness`), `cmd/assay-harness`, AGENTS.md, CLAUDE.md, `scripts/check.sh`, CI. 3개 CLI 읽기 전용 argv 스모크, `agy plugin validate`로 Claude 형식 호환 확인.
 2. **Day 2** (agy): `internal/gitx` — HEAD, tree, merge-base, status(제외 경로 포함), `--name-status`·`--numstat -z -M`.
 3. **Day 3** (Claude): `verify` 실행·재확인·exit 코드, 테스트 경로 2분류.
-4. **Day 4** (Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조. `--json`·훅은 Phase 1 예산 때문에 Phase 4로 옮겼다. **이날부터 이 저장소 PR에 `assay-harness verify`.**
+4. **Day 4** (Claude): 헤더 렌더링, 브리프 생성·마커 교체, 참조 대조. `--json`·훅은 Phase 1 예산 때문에 Phase 4로 옮겼다(훅은 2026-12-02에 앞당겼다). **이날부터 이 저장소 PR에 `assay-harness verify`.**
 5. **Day 5** (Claude + Codex): `SKILL.md`, 매니페스트 3종, 3호스트 설치 확인. 브리프 템플릿은 Day 4에 바이너리(`internal/verify/brief.md`)로 들어갔다.
 6. **Day 6** (오너 + Claude): 관문 A 첫 실사용 — 오너 Brownfield 저장소 A Track 1 작업 1건.
 7. **Day 7** (agy): `review` 패킷, 상한, `git archive` 스냅샷, 원본 무변경 확인. 관문 A 결과로 템플릿 정리.
