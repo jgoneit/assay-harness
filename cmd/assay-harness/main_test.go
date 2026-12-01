@@ -126,8 +126,8 @@ func TestVerifyBrief(t *testing.T) {
 	}
 }
 
-// TestVerifyHook runs the post-verify hook after the facts (docs/design.md §5-10): it reads the
-// facts as JSON in the repository top, and nothing it does changes verify's exit code.
+// TestVerifyHook runs the post-verify hook after every run (docs/design.md §5-10): it reads verify's
+// result and facts as JSON in the repository top, and nothing it does changes verify's exit code.
 func TestVerifyHook(t *testing.T) {
 	repo, tmp := newRepo(t), t.TempDir()
 	hook, slow := filepath.Join(tmp, "hook"), filepath.Join(tmp, "slow")
@@ -146,12 +146,13 @@ func TestVerifyHook(t *testing.T) {
 		{hook, "3", "false", "exit status 3", 1},
 		{"hook", "0", "true", "not an absolute path", 0},
 		{slow, "0", "true", "signal: killed", 0},
+		{hook, "0", "touch new.txt", "changed the repository", 4}, // last: it leaves the tree dirty
 	} {
 		t.Setenv("ASSAY_HARNESS_POST_VERIFY_HOOK", tc.path)
 		t.Setenv("HOOK_EXIT", tc.exit)
 		var out, errOut bytes.Buffer
-		code := run([]string{"verify", "--", tc.cmd}, &out, &errOut)
-		if code != tc.code || !strings.Contains(out.String(), "-->") || !strings.Contains(errOut.String(), tc.stderr) || (tc.stderr == "") != (errOut.Len() == 0) {
+		code := run(append([]string{"verify", "--"}, strings.Fields(tc.cmd)...), &out, &errOut)
+		if code != tc.code || strings.Contains(out.String(), "-->") != (tc.code < 2) || !strings.Contains(errOut.String(), tc.stderr) || (tc.stderr == "") != (errOut.Len() == 0) {
 			t.Errorf("%s exit %s: code %d, stdout %q, stderr %q", tc.path, tc.exit, code, out.String(), errOut.String())
 		}
 		got, err := os.ReadFile(hook + ".out")
@@ -160,9 +161,9 @@ func TestVerifyHook(t *testing.T) {
 			Head, Result, Review string
 			Tests, Other         struct{ New, Files, Added int }
 		}
-		if want := map[bool]string{true: "pass", false: "fail"}[tc.code == 0]; tc.path == hook && (err != nil || dir != repo ||
+		if want := map[int]string{0: "pass", 1: "fail", 4: "changed"}[tc.code]; tc.path == hook && (err != nil || dir != repo ||
 			json.Unmarshal([]byte(doc), &facts) != nil || facts.Head != git(t, "-C", repo, "rev-parse", "HEAD") || facts.Result != want ||
-			facts.Review != "none" || facts.Tests.New != 1 || facts.Other.Files != 1 || facts.Other.Added != 2) {
+			facts.Review != map[bool]string{true: "none"}[tc.code < 2] || facts.Tests.New != 1 || facts.Other.Files != 1 || facts.Other.Added != 2) {
 			t.Errorf("hook read %q (%v)", got, err)
 		}
 	}

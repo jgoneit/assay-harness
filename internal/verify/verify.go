@@ -356,12 +356,13 @@ func ReviewState(private, tree, base string) string {
 	return "없음"
 }
 
-// JSON is the document the post-verify hook reads (§5-10): the facts as counts, with no path,
-// command, output or brief text. Keys are sorted, so the same run gives the same bytes.
-func JSON(r Result, refs Refs) []byte {
+// JSON is the post-verify hook's document (§5-10): verify's exit as a word and the counts it observed,
+// with no path, command, output or brief text. Keys are sorted: the same run gives the same bytes.
+func JSON(r Result, refs Refs, code int) []byte {
 	t := []Counts{r.NewTests, r.ChangedTests, r.DeletedTests}
+	result := map[int]string{ExitPass: "pass", ExitFail: "fail", ExitUsage: "usage", ExitRefused: "refused", ExitChanged: "changed"}[code]
 	b, _ := json.Marshal(map[string]any{"head": r.Head, "base": r.Base, "tree": r.Tree, "exit_code": r.ExitCode,
-		"result": map[bool]string{true: "pass", false: "fail"}[r.Pass], "duration_ms": r.Duration.Milliseconds(),
+		"result": result, "duration_ms": r.Duration.Milliseconds(),
 		"other": map[string]int{"files": len(r.Other.Paths), "added": r.Other.Added, "deleted": r.Other.Deleted},
 		"tests": map[string]int{"new": len(t[0].Paths), "changed": len(t[1].Paths), "deleted": len(t[2].Paths),
 			"added": t[0].Added + t[1].Added + t[2].Added, "removed": t[0].Deleted + t[1].Deleted + t[2].Deleted},
@@ -373,14 +374,14 @@ func JSON(r Result, refs Refs) []byte {
 // HookTimeout is how long the post-verify hook may run (§5-10). Tests lower it.
 var HookTimeout = 5 * time.Second
 
-// Hook runs the program at path, when one is given, in the repository top with JSON(r, refs) on
-// stdin and its output discarded. It cannot change the run's result: a relative path, a failure
-// or a timeout is one line on stderr. On a timeout only the program itself is killed.
-func Hook(path string, r Result, refs Refs, stderr io.Writer) {
+// Hook runs the program at path, when one is given, in the repository top (or the current folder
+// without one) with JSON(r, refs, code) on stdin and its output discarded. It cannot change the
+// result: a relative path, a failure or a timeout is one line on stderr; a timeout kills only it.
+func Hook(path string, r Result, refs Refs, code int, stderr io.Writer) {
 	ctx, cancel := context.WithTimeout(context.Background(), HookTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path)
-	cmd.Dir, cmd.Stdin = r.Root, bytes.NewReader(JSON(r, refs))
+	cmd.Dir, cmd.Stdin = r.Root, bytes.NewReader(JSON(r, refs, code))
 	err := errors.New("not an absolute path; not run")
 	if filepath.IsAbs(path) {
 		err = cmd.Run()

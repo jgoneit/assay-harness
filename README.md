@@ -228,13 +228,13 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 - **Test files are recognised by name and folder only.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or a path containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/` or `src/test/` counts as a test. Everything else counts as `other`, without claiming it is product code.
 - **Brief update:** without a brief it creates one from the template; with one, it rewrites only the `<!-- assay-harness:facts -->` block. The same inputs give the same bytes.
-- **Post-verify hook:** when `ASSAY_HARNESS_POST_VERIFY_HOOK` holds an absolute path, `verify` runs that program after it writes the facts of a pass or a failure (exit 0 or 1 only). The program runs in the repository top with no arguments, gets the facts as one line of JSON on stdin, and its output is discarded. A relative path is not run, and after 5 seconds the program is killed. Nothing the hook does changes the exit code; a relative path, a failure or a timeout prints one line to stderr. assay-harness keeps no log of its own, so a hook that appends this line to a file is how runs are collected for later analysis.
+- **Post-verify hook:** when `ASSAY_HARNESS_POST_VERIFY_HOOK` holds an absolute path, `verify` runs that program as it ends, whatever its exit code (only a usage error in its own flags skips it), after the facts when it writes them. The program runs in the repository top (outside a repository, in the folder `verify` was started in) with no arguments, gets the run as one line of JSON on stdin, and its output is discarded. A relative path is not run, and after 5 seconds the program is killed. Nothing the hook does changes the exit code; a relative path, a failure or a timeout prints one line to stderr. assay-harness keeps no log of its own, so a hook that appends this line to a file is how runs are collected for later analysis.
 
   ```json
   {"base":"9f8e7d6…","brief":{"refs":6,"refs_ok":6,"unmentioned":1},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d…","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"none","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8…"}
   ```
 
-  `result` is `pass` or `fail`; `exit_code` is the command's (-1 when a signal ended it); `review` is `fresh`, `stale` or `none`; `tests.added` and `tests.removed` are lines across all test files. There are no paths, commands, output, brief text or times: the hook adds the time, and its working directory is the repository. For example, with `jq`:
+  `result` is `verify`'s own exit as a word: `pass` (0), `fail` (1), `usage` (2), `refused` (3) or `changed` (4). `exit_code` is the command's (-1 when a signal ended it); `review` is `fresh`, `stale` or `none`; `tests.added` and `tests.removed` are lines across all test files. Every value but `result` is what `verify` saw before it stopped: a run that stopped early has an empty string (`review` too) or a zero for what it did not reach. There are no paths, commands, output, brief text or times: the hook adds the time, and its working directory is the repository. For example, with `jq`:
 
   ```sh
   #!/bin/sh

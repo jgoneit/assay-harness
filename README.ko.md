@@ -209,13 +209,13 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 - **테스트 파일은 이름과 폴더로만 가려냅니다.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`이거나, 경로에 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`가 있으면 테스트로 셉니다. 나머지는 `other`로 세고 "제품 코드"라고 주장하지 않습니다.
 - **브리프 갱신**: 브리프가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->` 블록만 바꿔 씁니다. 같은 입력이면 같은 바이트입니다.
-- **verify 뒤 훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`에 절대경로가 있으면, 통과나 실패의 사실을 쓴 뒤(exit 0·1일 때만) 그 프로그램을 실행합니다. 저장소 루트에서 인자 없이 돌고, 사실을 한 줄 JSON으로 stdin에 받으며, 출력은 버립니다. 상대경로는 실행하지 않고, 5초가 지나면 끝냅니다. 훅이 무엇을 하든 exit 코드는 바뀌지 않습니다. 상대경로·실패·시간 초과는 stderr에 한 줄을 남깁니다. assay-harness는 자체 기록을 남기지 않으므로, 이 줄을 파일에 덧붙이는 훅이 나중에 분석할 실행 기록을 모으는 방법입니다.
+- **verify 뒤 훅**: `ASSAY_HARNESS_POST_VERIFY_HOOK`에 절대경로가 있으면, verify가 끝날 때 exit 코드와 상관없이 그 프로그램을 실행합니다(자기 플래그의 사용법 오류만 빼고). 사실을 쓰는 실행이면 그 뒤에 실행합니다. 저장소 루트(저장소 밖이면 `verify`를 실행한 폴더)에서 인자 없이 돌고, 그 실행을 한 줄 JSON으로 stdin에 받으며, 출력은 버립니다. 상대경로는 실행하지 않고, 5초가 지나면 끝냅니다. 훅이 무엇을 하든 exit 코드는 바뀌지 않습니다. 상대경로·실패·시간 초과는 stderr에 한 줄을 남깁니다. assay-harness는 자체 기록을 남기지 않으므로, 이 줄을 파일에 덧붙이는 훅이 나중에 분석할 실행 기록을 모으는 방법입니다.
 
   ```json
   {"base":"9f8e7d6…","brief":{"refs":6,"refs_ok":6,"unmentioned":1},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d…","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"none","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8…"}
   ```
 
-  `result`는 `pass`·`fail`, `exit_code`는 검증 명령의 exit(신호로 끝나면 -1), `review`는 `fresh`·`stale`·`none`, `tests.added`·`tests.removed`는 테스트 파일 전체의 줄 수입니다. 경로, 명령, 출력, 브리프 본문, 시각은 넣지 않습니다. 시각은 훅이 붙이고, 훅의 작업 폴더가 곧 저장소입니다. 예를 들어 `jq`로:
+  `result`는 `verify` 자신의 exit를 말로 쓴 것입니다: `pass`(0), `fail`(1), `usage`(2), `refused`(3), `changed`(4). `exit_code`는 검증 명령의 exit(신호로 끝나면 -1), `review`는 `fresh`·`stale`·`none`, `tests.added`·`tests.removed`는 테스트 파일 전체의 줄 수입니다. `result` 말고는 모두 `verify`가 멈추기 전까지 본 것이라, 일찍 멈춘 실행은 닿지 못한 값을 빈 문자열(`review`도)이나 0으로 둡니다. 경로, 명령, 출력, 브리프 본문, 시각은 넣지 않습니다. 시각은 훅이 붙이고, 훅의 작업 폴더가 곧 저장소입니다. 예를 들어 `jq`로:
 
   ```sh
   #!/bin/sh
