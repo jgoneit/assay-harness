@@ -234,10 +234,10 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 | 0 | Passed |
 | 1 | The check command failed |
 | 2 | Usage or brief error, or the command could not start |
-| 3 | Refused: uncommitted changes, no base, not a Git repository |
-| 4 | The run changed the repository, or a git error |
+| 3 | Refused: uncommitted changes, HEAD or the base cannot be read, not a Git repository |
+| 4 | The run changed the repository, or a git error (below) |
 
-When git itself fails, whether that is 3 or 4 depends on the step it failed in; [design §5](docs/design.md) has the exact cases.
+Until HEAD and the base have been read (finding the repository included), a git failure is 3 when git ran and reported an error, and 4 when git could not start or was killed by a signal. Any later git failure is 4.
 
 ### `assay-harness review`
 
@@ -259,10 +259,10 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | --- | --- |
 | 0 | At least one reviewer answered |
 | 2 | Usage or configuration error, or the packet is over the limit |
-| 3 | No base, or not a Git repository |
-| 4 | Every reviewer failed, the original changed, the snapshot or the report could not be written, or a git error |
+| 3 | Not a Git repository, or HEAD or the base cannot be read |
+| 4 | Every reviewer failed, the original changed, the snapshot or the report could not be written, or a git error (below) |
 
-As with `verify`, a git failure is 3 or 4 depending on the step; [design §7](docs/design.md) has the exact cases.
+Git failures follow the same rule as in `verify`: until HEAD and the base have been read (finding the repository included), a git failure is 3 when git ran and reported an error, and 4 when git could not start or was killed by a signal. Any later git failure is 4.
 
 ### Configuration
 
