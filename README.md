@@ -69,7 +69,7 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
 
    This is Track 2, the highest of the three evidence levels in [First run](#first-run). The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If it got no review, or got reviews only from its own model family, the brief says so in bold.
 5. **The agent checks again and opens the pull request.** After each brief edit or new commit, it runs verify again. A rerun rewrites only the facts at the top and leaves the agent's answers alone, so the facts match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
-6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. If the facts line ends in `리뷰 낡음`, no review answered for the current code and base, for example because a fix came after the review. You can ask the agent for a new review. [Reading a brief](#reading-a-brief) suggests an order.
+6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. For a Track 2 change, the facts line should end in `리뷰 최신` (fresh review). If it does not, you can ask the agent for a new review. [Reading a brief](#reading-a-brief) suggests an order.
 
 ## Example brief
 
