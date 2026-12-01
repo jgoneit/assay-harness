@@ -1,6 +1,12 @@
 #!/bin/sh
 # Builds the release binaries and their SHA256SUMS into dist/ (design §3).
 set -eu
+unset CDPATH # every cd below goes where it says
+cd "$(dirname -- "$0")/.."
+if [ -e dist ]; then
+	echo "release-build: dist/ already exists; remove it to build again" >&2
+	exit 1
+fi
 mkdir dist
 for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
 	os=${target%/*} arch=${target#*/}
