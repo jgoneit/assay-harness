@@ -31,8 +31,16 @@ const (
 	ExitChanged = 4 // the command changed the repository, or git could not run
 )
 
-// Private is the top-level folder assay-harness writes to. Changes in it never make the tree dirty.
-const Private = ".assay-harness"
+// PrivateDir is the folder of the brief and review reports (§5): assay-harness in the Git
+// directory, so it is never in the work tree, never committed, and no checkout can put a link there.
+func PrivateDir(root string) (string, error) {
+	out, err := gitx.Run(root, "rev-parse", "--git-path", "assay-harness")
+	p := strings.TrimRight(string(out), "\r\n")
+	if err == nil && !filepath.IsAbs(p) {
+		p = filepath.Join(root, p) // relative to root, where git ran
+	}
+	return p, err
+}
 
 // Options are the inputs of one run.
 type Options struct {
@@ -51,6 +59,7 @@ type Counts struct {
 // Result is what one run observed.
 type Result struct {
 	Root, Head, Base, Tree string
+	Private                string   // PrivateDir(Root)
 	Command                []string // the argv that ran
 	Pass                   bool
 	ExitCode               int // the command's exit code; -1 when a signal ended it
@@ -80,10 +89,13 @@ func Run(o Options) (Result, int, error) {
 	if r.Base, err = ResolveBase(r.Root, r.Head, o.Base); err != nil {
 		return r, GitFailure(err), err
 	}
-	if r.Tree, err = gitx.Tree(r.Root, r.Head); err != nil {
+	if r.Tree, err = gitx.Tree(r.Root, r.Head); err == nil {
+		r.Private, err = PrivateDir(r.Root)
+	}
+	if err != nil {
 		return r, ExitChanged, err
 	}
-	before, err := gitx.Status(r.Root, Private)
+	before, err := gitx.Status(r.Root)
 	if err != nil {
 		return r, ExitChanged, err
 	}
@@ -116,14 +128,14 @@ func Run(o Options) (Result, int, error) {
 	if err != nil {
 		return r, ExitChanged, err
 	}
-	after, err := gitx.Status(r.Root, Private)
+	after, err := gitx.Status(r.Root)
 	if err != nil {
 		return r, ExitChanged, err
 	}
 	if head != r.Head || !slices.Equal(before, after) {
 		return r, ExitChanged, errors.New("the verification command changed the repository; its result is not evidence")
 	}
-	if r.Review = ReviewState(r.Root, r.Tree, r.Base); r.ExitCode != 0 { // after the command, which may write or remove a report
+	if r.Review = ReviewState(r.Private, r.Tree, r.Base); r.ExitCode != 0 { // after the command, which may write or remove a report
 		return r, ExitFail, nil
 	}
 	r.Pass = true
@@ -336,8 +348,8 @@ func Facts(r Result, refs Refs) string {
 
 // ReviewState is §5-9: 최신 when tree's report was made against base and its table has an ok row
 // (answers are not read), 낡음 when only other reports exist.
-func ReviewState(root, tree, base string) string {
-	dir := filepath.Join(root, Private, "reviews")
+func ReviewState(private, tree, base string) string {
+	dir := filepath.Join(private, "reviews")
 	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
 	table, _, _ := strings.Cut(string(b), "\n\n## ")
 	head, _, _ := strings.Cut(table, "\n\n") // the lines review writes first: HEAD, base, packet size

@@ -32,7 +32,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 ## 3. PR 흐름
 
 1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. production Go 순증 ≤300줄. 테스트는 test Go 예산(1,500줄)이 막는다.
-2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → `.assay-harness/brief.md` 작성(접기 위 다섯 답 + 접은 근거, [설계 §6](design.md#6-검수-브리프)).
+2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → 브리프(Git 디렉터리의 `assay-harness/brief.md`) 작성(접기 위 다섯 답 + 접은 근거, [설계 §6](design.md#6-검수-브리프)).
 3. PR 본문 = 브리프 + 한 줄 `prod Go before→after (net ±N / 1200) · test Go ±N · docs ±N`.
 4. 리뷰 (Track 1·2 모두): 라운드마다 claude 리뷰어를 쓴다(오너 결정 5). clean-review 스킬이나 `assay-harness review --reviewer claude`. 리뷰어가 결과를 못 내면 PR에 이유를 적는다. Track 2(`gitx`, 판정 로직, 리뷰 격리, exit 코드)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
    - 지적마다 fix / reject / defer 중 하나와 이유 1줄을 PR에 적는다. 같은 전제가 근거 없이 다시 오면 이전 처리를 인용해 duplicate로 닫는다.
@@ -92,5 +92,5 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 ## 7. 로컬 기록
 
 - `.local/`은 Git 무시. `.local/inputs/v2-draft/`는 오너 초안 사본, `.local/proposals/{claude,codex,agy}.md`는 이번 재설계의 독립 제안 원문.
-- 작업 중 기록은 `.assay-harness/brief.md` 1장이 전부다. 타임라인·세션 요약 문서를 만들지 않는다.
+- 작업 중 기록은 브리프 1장이 전부다. 타임라인·세션 요약 문서를 만들지 않는다.
 - 공개 문서와 커밋 메시지에 대화 인용, 로컬 설정 경로, 개인 계획 기록을 넣지 않는다.

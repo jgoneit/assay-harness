@@ -12,7 +12,7 @@
 | 바이너리 | `assay-harness verify`, `assay-harness review` 두 커맨드. `review`는 Phase 1 실사용 관문을 지난 뒤 만든다 |
 | 언어 | Go (`go.mod` `go 1.26`), 표준 라이브러리만, `require` 0개 |
 | 설정 | 선택 파일 `.assay-harness.json`, 키 1개 (`reviewers`) |
-| 산출물 | `.assay-harness/brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `.assay-harness/reviews/<tree>.md` |
+| 산출물 | 비공개 폴더(Git 디렉터리의 `assay-harness/`, §5-7)의 `brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `reviews/<tree>.md` |
 | 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 `--json`·훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
 | 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1 동안은 700), 테스트 Go 1,500줄. `scripts/check.sh`의 `go test`가 강제 |
@@ -59,7 +59,7 @@
   ```
 - **배포**: 개발 중 `go install ./cmd/assay-harness`. v0.1.0부터 GitHub Release에 darwin·linux × amd64·arm64 바이너리 4개와 `SHA256SUMS`. Homebrew tap은 요청이 생길 때.
 - **CI**: GitHub Actions 워크플로 2개. `CI`는 `ubuntu-latest`·`macos-latest`에서 `scripts/check.sh`. `Release`는 읽기 권한의 `build` 잡(`scripts/check.sh`, `scripts/release-build.sh`로 바이너리 4개와 `SHA256SUMS`)과, 태그 `v*` push에서만 도는 쓰기 권한의 `publish` 잡(테스트 없이 다시 빌드해 GitHub Release로 올림)으로 나뉜다. 그 두 파일을 바꾸는 PR에서는 `build`만 돈다(v0.1.0 때 추가).
-- **이름**: 제품·저장소·Go 모듈·실행 파일 모두 `assay-harness`(모듈 `github.com/jgoneit/assay-harness`). 설정 `.assay-harness.json`, 로컬 폴더 `.assay-harness/`, 훅 변수 `ASSAY_HARNESS_POST_VERIFY_HOOK`, 스킬 `assay-harness`.
+- **이름**: 제품·저장소·Go 모듈·실행 파일 모두 `assay-harness`(모듈 `github.com/jgoneit/assay-harness`). 설정 `.assay-harness.json`, 로컬 폴더 Git 디렉터리의 `assay-harness/`, 훅 변수 `ASSAY_HARNESS_POST_VERIFY_HOOK`, 스킬 `assay-harness`.
   - 실행 파일을 `assay`로 줄이지 않는다. AI 에이전트의 정책·증거 검증용 Rust CLI가 이미 `assay`라는 실행 파일로 배포되고 있어(`assay-cli`, `assay evidence verify`) PATH 충돌과 혼동이 생긴다. `assay-harness`라는 저장소는 2026-11-30 검색에서 찾지 못했다.
 
 ## 4. 구조
@@ -93,7 +93,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 1. **명령**: `--` 뒤 argv. 없으면 exit 2. (`.assay-harness.json`의 `verify`, `--brief`, `--allow-dirty`는 실사용에서 한 번도 쓰이지 않아 Phase 3에서 지웠다.)
 2. **기준**: `--base` → `origin/HEAD`와의 merge-base → `main`과의 merge-base. base와 HEAD는 전체 SHA로 고정. 후보를 읽는 git이 시작하지 못했거나 신호로 끝나면 다음 후보로 넘어가지 않고 exit 4다: 넘어가면 다른 기준으로 통과한다(#21).
-3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- . ':(exclude).assay-harness'`가 비어야 한다. 아니면 명령을 시작하지 않고 exit 3.
+3. **깨끗함**: `git status --porcelain=v1 -z --untracked-files=all -- ':(top)'`가 비어야 한다. 제외하는 경로는 없다: 이 도구가 쓰는 파일은 작업 트리 밖에 있다(§5-7). 아니면 명령을 시작하지 않고 exit 3.
 4. **실행**: 셸 없이 argv 그대로, stdout·stderr는 터미널로 통과. exit 0만 `PASS`, 0이 아니거나 신호 종료면 `FAIL`. 시간 제한 없음(중단은 사용자 몫).
 5. **실행 뒤 재확인**: HEAD와 위 status를 다시 본다. 달라졌으면 `PASS`를 내지 않고 exit 4 ("검증 명령이 저장소를 바꿨다"). 되돌리지 않는다.
 6. **diff 사실**: `git diff --name-status -z -M`와 `--numstat -z`를 base..HEAD로.
@@ -101,9 +101,9 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
    - 테스트 경계를 넘는 rename은 `-M` 없이 센다: 옛 파일 삭제와 새 파일 추가, 각각 줄 수 전부. 테스트 안에서의 rename은 base 때의 이름으로 "기존 테스트 변경"에 넣는다.
    - `other`: 나머지 전부. "제품"이라고 주장하지 않는다.
    - 경계(헤더에 숨기지 않고 README에 명시): Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안의 테스트는 `other`로 잡힌다.
-7. **브리프 갱신** (PASS·FAIL일 때만): `.assay-harness/brief.md`가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
+7. **브리프 갱신** (PASS·FAIL일 때만): 브리프는 비공개 폴더 `git rev-parse --git-path assay-harness`(상대 경로면 저장소 루트 기준)의 `brief.md`다. Git 디렉터리 안이라 작업 트리에 없고, 커밋되지 않으며, 체크아웃이 그 자리에 링크를 둘 수 없다. linked worktree마다 따로다(#15). 브리프가 없으면 템플릿으로 만들고, 있으면 `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` 사이만 바꿔 쓴다(임시 파일 후 rename). 블록은 첫 여는 마커부터 그 뒤 첫 닫는 마커까지다(한 줄이어도 된다). 블록에 쓰는 명령·경로는 줄바꿈과 닫는 마커를 담지 못하게 바꿔 쓰므로, 다음 실행에서도 같은 자리가 블록이다. 같은 입력이면 같은 바이트. 마커 쌍이 없는 기존 브리프는 고치지 않고 exit 2이며 헤더를 찍지 않는다. 성공하면 헤더를 stdout에도 찍는다.
 8. **브리프 참조 대조 (경고, 판정 불변)**: 브리프 본문의 `` `path:line` ``·`` `path:a-b` ``가 HEAD에 존재하는 파일·줄 범위인지, 바뀐 `other` 파일 중 브리프가 한 번도 이름을 대지 않은 것이 몇 개인지. 참조의 경로에는 공백이 없다(`` `ratio 3:2` `` 같은 글을 참조로 세지 않으려는 것; 공백이 든 경로의 줄 참조는 확인하지 않는다). 코드 구간은 본문을 백틱으로 나눴을 때 짝지어진 백틱 사이의 글이다(닫히지 않은 백틱 뒤는 아니다). 참조는 통째로 `path:line`·`path:a-b`인 코드 구간이고, 이름을 댄다는 것은 코드 구간이 경로 그대로이거나 `path:`로 시작한다는 뜻이다. 더 긴 경로의 일부나 코드 구간 밖 글은 치지 않는다.
-9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): `.assay-harness/reviews/<HEAD tree 앞 12자>.md`의 머리에 적힌 base가 verify의 base와 같고 상태 표에 `ok`인 리뷰어가 1명 이상이면 `fresh`(사실 줄에는 `리뷰 최신`), 그 밖에 리포트가 있으면 `stale`(`리뷰 낡음`), 없으면 `none`(`리뷰 없음`). 리뷰 폴더의 `.md`가 아닌 항목(`.DS_Store`, 중단된 쓰기의 `.tmp`)은 리포트로 치지 않는다. 리포트에는 서명이 없어 파일을 직접 쓰면 속일 수 있다. 신선도는 이 도구가 쓴 리포트를 가리키는 표시이지 증명이 아니다. 리뷰어의 답 본문은 읽지 않으므로, 답에 적힌 표 줄이나 base 줄이 상태를 속이지 못한다. base가 다르면 리뷰가 verify와 다른 범위를 본 것이므로(예: `review --base HEAD~1`은 마지막 커밋만 본다) `stale`이다(#12). 커밋 대신 tree와 base로 판정하므로 같은 base 위에서 내용이 같은 rebase·amend는 fresh가 유지된다.
+9. **리뷰 신선도** (Phase 2, 리포트를 쓰는 `review`와 함께. 그 전에는 헤더에 넣지 않는다): 비공개 폴더의 `reviews/<HEAD tree 앞 12자>.md` 머리에 적힌 base가 verify의 base와 같고 상태 표에 `ok`인 리뷰어가 1명 이상이면 `fresh`(사실 줄에는 `리뷰 최신`), 그 밖에 리포트가 있으면 `stale`(`리뷰 낡음`), 없으면 `none`(`리뷰 없음`). 리뷰 폴더의 `.md`가 아닌 항목(`.DS_Store`, 중단된 쓰기의 `.tmp`)은 리포트로 치지 않는다. 리포트에는 서명이 없어 파일을 직접 쓰면 속일 수 있다. 신선도는 이 도구가 쓴 리포트를 가리키는 표시이지 증명이 아니다. 리뷰어의 답 본문은 읽지 않으므로, 답에 적힌 표 줄이나 base 줄이 상태를 속이지 못한다. base가 다르면 리뷰가 verify와 다른 범위를 본 것이므로(예: `review --base HEAD~1`은 마지막 커밋만 본다) `stale`이다(#12). 커밋 대신 tree와 base로 판정하므로 같은 base 위에서 내용이 같은 rebase·amend는 fresh가 유지된다.
 10. **훅** (Phase 4): `ASSAY_HARNESS_POST_VERIFY_HOOK`이 절대경로이고 저장소 밖의 일반 파일이면 `--json`과 같은 JSON을 stdin으로 주고 실행. 5초 제한, 결과는 판정·exit에 영향 없음, 실패는 stderr 1줄.
 
 **헤더** (브리프 맨 위, 사람이 읽는 한 줄 + 접은 근거):
@@ -129,7 +129,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
 
 ## 6. 검수 브리프
 
-`.assay-harness/brief.md` 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file .assay-harness/brief.md`)이다. 커밋하지 않는다.
+브리프 하나가 작업 중에는 세션 재개 문서, PR 때는 본문(`gh pr create --body-file "$(git rev-parse --git-path assay-harness/brief.md)"`)이다. 커밋하지 않는다.
 
 접기 위는 관문 A의 4문항([workflow §2](workflow.md#2-단계와-관문))에 하나씩 답하는 네 제목과 "정해 주세요"다. 사람은 이 부분만 1분 안에 읽는다. 근거는 지우지 않고 `<details>` 안에 접는다. 템플릿은 `internal/verify/brief.md`.
 
@@ -162,24 +162,24 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 ```
 
 1. **리뷰어**: `--reviewer`(반복 가능) → `.assay-harness.json`의 `reviewers` → 없으면 exit 2. `claude`, `codex` 둘만, 같은 이름 두 번은 exit 2. `agy`는 실사용 6번 모두 10분 안에 답하지 못해 지웠다(#14). 스킬 설치 호스트로서의 agy(§8)는 그대로다. 이름이 곧 실행 파일이므로, 저장소에 커밋된 설정이 다른 프로그램(예: `sh`)에 패킷을 넘기지 못하게 하는 검사이기도 하다.
-2. **패킷** (모두에게 같은 바이트): 리뷰 지시(영어 ~25줄) → 저장소 `REVIEW.md`(있으면) → `.assay-harness/brief.md`(있으면) → `--context` 파일(호스트가 쓴 10~30줄: 결정표, diff 밖 소비자, 공격 관점, 이미 정리된 판단) → 바뀐 파일 목록 → 테스트 diff → 그 밖의 diff. 잠금 파일(`go.sum`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`)은 본문 대신 `+N/-M omitted` 1줄. diff는 `--no-ext-diff --no-textconv`로 만들어, 저장소 속성이 외부 프로그램을 실행하지 못하게 한다.
+2. **패킷** (모두에게 같은 바이트): 리뷰 지시(영어 ~25줄) → 저장소 `REVIEW.md`(있으면) → 브리프(있으면) → `--context` 파일(호스트가 쓴 10~30줄: 결정표, diff 밖 소비자, 공격 관점, 이미 정리된 판단) → 바뀐 파일 목록 → 테스트 diff → 그 밖의 diff. 잠금 파일(`go.sum`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, `poetry.lock`)은 본문 대신 `+N/-M omitted` 1줄. diff는 `--no-ext-diff --no-textconv`로 만들어, 저장소 속성이 외부 프로그램을 실행하지 못하게 한다.
 3. **상한**: 256KiB 고정. 넘으면 모델을 부르지 않고 exit 2와 큰 파일 상위 5개. 변경을 나눠 다시 리뷰한다. `--max-bytes`(최대 900,000)는 Phase 2 구현에서 줄 예산 때문에 뺐다: 256KiB를 넘는 diff는 사람도 리뷰하지 않는다는 근거와도 맞다.
 4. **리뷰 지시의 계약**: 지적마다 ① 깨지는 규칙·불변식 ② 재현 가능한 실패 시나리오 ③ `path:line`. 스타일·추측·테스트 헬퍼 과잉 방어 금지. 브리프가 diff와 어긋나면(숨은 `[AUTO]`, 빠진 Mock 경계) 지적한다. 없으면 `NO_FINDINGS`. 요구에서 빠지기 쉬운 빈틈(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증), diff 밖 소비자의 깨짐, `[ASK]`로 올리지 않은 되돌리기 어려운 결정도 시나리오가 있으면 지적한다. 에이전트가 선택 스킬을 쓰지 않았어도 리뷰에서 걸리게 하려는 것이다.
-5. **격리**: HEAD의 tree를 git에 저장된 바이트 그대로(`git ls-tree` + `git cat-file --batch`) 임시 폴더 `src/`에 쓰고 쓰기 권한을 모두 뺀다(심볼릭 링크는 따라가지 않는다. 링크가 스냅샷 밖 파일을 가리킬 수 있다. 경계: 커밋된 링크는 링크 그대로 남으므로, 리뷰어가 그 너머를 읽을 수 있는지는 각 리뷰어 CLI의 읽기 범위에 달려 있다. 이 도구가 막는 것은 원본에 쓰기다). HEAD가 `.assay-harness/` 아래 무엇이든 추적하면(커밋하지 않는 비공개 폴더, §5) 리뷰하지 않는다: 커밋된 `.assay-harness/reviews -> ../docs` 같은 링크가 원본 확인 뒤의 리포트 쓰기를 다른 곳으로 돌릴 수 있다. `git archive`는 쓰지 않는다: 저장소 속성의 `filter`가 외부 프로그램을 실행하고 `export-ignore`가 파일을 숨긴다. 심볼릭 링크는 맨 마지막에 만들고, 파일은 새로 만들기만 한다. 그래서 대소문자나 유니코드 정규화로 같은 이름이 되는 파일·링크가 있으면 스냅샷 밖에 쓰거나 덮어쓰지 않고 리뷰를 거부한다. 경계: 그렇게 같은 이름이 되는 폴더는 하나로 합쳐진다(스냅샷 안에서만). 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
+5. **격리**: HEAD의 tree를 git에 저장된 바이트 그대로(`git ls-tree` + `git cat-file --batch`) 임시 폴더 `src/`에 쓰고 쓰기 권한을 모두 뺀다(심볼릭 링크는 따라가지 않는다. 링크가 스냅샷 밖 파일을 가리킬 수 있다. 경계: 커밋된 링크는 링크 그대로 남으므로, 리뷰어가 그 너머를 읽을 수 있는지는 각 리뷰어 CLI의 읽기 범위에 달려 있다. 이 도구가 막는 것은 원본에 쓰기다). `git archive`는 쓰지 않는다: 저장소 속성의 `filter`가 외부 프로그램을 실행하고 `export-ignore`가 파일을 숨긴다. 심볼릭 링크는 맨 마지막에 만들고, 파일은 새로 만들기만 한다. 그래서 대소문자나 유니코드 정규화로 같은 이름이 되는 파일·링크가 있으면 스냅샷 밖에 쓰거나 덮어쓰지 않고 리뷰를 거부한다. 경계: 그렇게 같은 이름이 되는 폴더는 하나로 합쳐진다(스냅샷 안에서만). 리뷰어 cwd는 그 폴더. `.git`이 없으므로 원본 저장소로 가는 경로가 없다. 커밋된 HEAD만 보므로 dirty여도 진행하고 stderr에 경고.
 6. **원본 무변경 확인**: 실행 전후 원본의 HEAD와 §5-3 status를 비교. 리뷰할 HEAD를 읽은 뒤 실행 전 확인의 HEAD가 그것과 다르면 exit 4이므로, 준비 중에 브랜치를 바꿔도 변경으로 잡힌다. git status가 실패해도 exit 4(verify와 같다). 다르면 출력을 버리고 exit 4. 경계: Git이 무시하는 파일의 변경, 그리고 이미 바뀌었거나 추적되지 않은 파일의 내용이 또 바뀐 것은 보지 않는다(status 줄이 같으면 같다고 본다). 1차 방어는 리뷰어 CLI의 읽기 전용 모드이고, 이 확인은 그 뒤의 그물이다.
 7. **호출 argv** (2026-11-30 Day 1 스모크로 확인: claude 2.1.332, codex 0.172.0. 둘 다 입력 대기 없이 exit 0으로 끝났고, 심어 둔 결함을 `path:line`으로 짚었고, 스냅샷은 그대로였다):
    - claude: `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --disable-slash-commands [--model m]`, 패킷은 stdin. 세 플래그가 없으면 스냅샷에 커밋된 `.claude/settings.json`의 hook과 `.mcp.json`의 MCP 서버가 사용자 권한으로 실행된다(2026-11-30 확인: 표지 파일을 만드는 hook 둘과 MCP 서버가 모두 실행됐고, 세 플래그를 넣자 하나도 실행되지 않았다). `--restricted`는 사용자·프로젝트·로컬 설정 파일을, `--safe-mode`는 CLAUDE.md·hook·플러그인을, `--strict-mcp-config`는 MCP 서버를 끈다.
    - codex: `codex exec --ignore-user-config --ignore-rules -s read-only --ephemeral --skip-git-repo-check -C <src> -c web_search="disabled" [-m m] -`, 패킷은 stdin, `-o <file>`로 마지막 메시지. `--ignore-user-config` 때문에 사용자 설정 모델이 아니라 codex 기본 모델로 돈다(Day 1: `gpt-6.2-sol`)
    - codex는 같은 날 같은 방법으로, 작업 폴더의 `.codex/config.toml`(`notify`, MCP 서버)을 실행하지 않았다. codex는 저장된 신뢰 없이는 프로젝트 hook과 샌드박스 밖 MCP를 돌리지 않는다. 경계: 시험하지 않은 다른 설정 위치는 확인하지 않았다.
 8. **실패**: 실행 파일 없음, 0이 아닌 종료, 10분 초과 → 그 리뷰어만 `unavailable: <사유>`. 사유는 stderr 마지막 줄, 없으면 `exit N`, 실행 파일이 없으면 시작 오류, 시간 초과면 `timed out after 10m0s`. 답이 비어도 `unavailable`. 재시도·대체·429 분류 없음. 리뷰어마다 프로세스 그룹을 따로 두고, 시간 초과 때도 스스로 끝났을 때도 원본 확인 전에 그룹 전체를 종료한다(남은 자식이 확인 뒤에 쓰지 못하게). 리뷰어가 0으로 끝났는데 자식이 출력을 붙잡고 있으면, 1초 뒤 그 자식을 끊고 답은 받는다. 경계: 새 세션으로 빠져나간 자손(`setsid`)은 그룹 종료에 걸리지 않는다.
-9. **리포트** `.assay-harness/reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
+9. **리포트** 비공개 폴더의 `reviews/<tree12>.md`: 머리 3줄(HEAD, base, 패킷 크기) + 리뷰어별 상태 표 + 리뷰어별 원문. 판정·상태머신·waive 없음. 지적의 처리(fix/reject/defer)는 사람이 PR에 적는다.
 10. **exit**: `0` 1명 이상 성공 · `2` 사용법·설정·상한 초과 · `3` Git 저장소가 아님, ref 없음(git이 돌아서 그렇게 답했을 때) · `4` 전원 실패, 원본이 바뀜, 스냅샷이나 리포트를 쓸 수 없음(§7-5의 이름 충돌·예약 경로 포함), git을 시작하지 못했거나 git이 신호로 끝남(어느 단계든), 또는 HEAD와 기준을 읽은 뒤 git이 실패함.
 
 ## 8. 스킬과 호스트 배포
 
 - **핵심 스킬** `plugin/skills/assay-harness/SKILL.md` (영어, ≤70줄, 브리프는 사용자 언어로 쓰라고 지시): 끝난 변경이 보여야 할 것만 정한다. Track은 결과에 필요한 증거다(0 = 동작 불변·사소함, 도구 안 씀 / 1 = 기본, verify와 브리프 / 2 = 돈·권한·상태 전이·마이그레이션·암묵 계약 많은 Brownfield, 독립 리뷰 추가. 모호하면 올림). 마무리: `assay-harness verify` → 브리프(접기 위 다섯 답 + 접은 근거) → Track 2면 되도록 다른 모델 계열로 `assay-harness review --context` → 지적 처리 → PR 본문.
 - **선택 스킬** (영어, 각 ≤40줄): 에이전트가 설명을 보고 필요할 때 고른다. 핵심 스킬은 부르지도, 썼는지 검사하지도 않는다. 각 스킬은 순서가 아니라 좋은 결과의 모양을 적고, 결과는 브리프·이슈·테스트에 남아 효과를 결과로 잰다.
-  - `decision-table`: 결정표, 요구에서 빠지기 쉬운 5가지(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증), 추천 답과 함께 한 번에 묻는 질문. PR 하나짜리는 브리프의 접은 근거에, 여러 PR짜리는 원래 이슈의 댓글 하나에. 이슈는 공개라서 이슈를 만들거나, 댓글을 쓰거나, 나중에 고치기 전에 묻고, 그 전이나 이슈가 없으면 커밋하지 않는 `.assay-harness/spec-<name>.md`에 둔다. 남을 지식은 테스트로, 테스트가 될 수 없는 것만 `docs/domain/<area>.md`.
+  - `decision-table`: 결정표, 요구에서 빠지기 쉬운 5가지(개수·소속, 수명주기, 동시성, 허용값·유일성, 실패 후유증), 추천 답과 함께 한 번에 묻는 질문. PR 하나짜리는 브리프의 접은 근거에, 여러 PR짜리는 원래 이슈의 댓글 하나에. 이슈는 공개라서 이슈를 만들거나, 댓글을 쓰거나, 나중에 고치기 전에 묻고, 그 전이나 이슈가 없으면 커밋하지 않는 비공개 폴더의 `spec-<name>.md`에 둔다. 남을 지식은 테스트로, 테스트가 될 수 없는 것만 `docs/domain/<area>.md`.
   - `brownfield`: 결과는 브리프의 접은 근거에(Track 2면 소비자를 리뷰 컨텍스트에도). 텍스트 검색에 안 보이는 소비자까지, 바깥 경계에서 현재 동작 고정(유지·변경·불명), 불명한 동작은 그 커밋·PR부터 읽기, 실제 데이터 대조, 관측하지 못한 것과 그것을 대신 지키는 장치.
   - `evidence`: 접기 위에는 어떤 증거인지 한 문장, 명령과 실패 인용은 접은 근거에. 버그는 신고된 표면에서 고치기 전 커밋에서 실패하고 HEAD에서 통과하는 재현, 리팩터링은 두 커밋에서 같은 결과를 내는 동작 고정.
   - 크기 상한은 `budget_test.go`가 `plugin/skills/*/SKILL.md` 전부에 건다. 2주 실사용에서 한 번도 고르지 않은 스킬은 설명을 고치거나 지운다.

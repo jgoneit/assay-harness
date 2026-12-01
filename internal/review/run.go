@@ -67,13 +67,14 @@ func Run(o RunOptions) (r Report, code int, err error) {
 	}
 	before, err := Capture(root)
 	tree, terr := gitx.Tree(root, r.Head)
-	if err = cmp.Or(err, terr); err != nil || before.Head != r.Head { // a checkout while starting is a change
+	private, perr := verify.PrivateDir(root)
+	if err = cmp.Or(err, terr, perr); err != nil || before.Head != r.Head { // a checkout while starting is a change
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("HEAD moved while the review was starting"))
 	}
 	if len(before.Status) > 0 && o.Stderr != nil {
 		fmt.Fprintln(o.Stderr, "warning: uncommitted changes exist; only committed HEAD is reviewed")
 	}
-	packet, err := Packet(Options{Root: root, Base: r.Base, Head: r.Head, Context: o.Context})
+	packet, err := Packet(Options{Root: root, Base: r.Base, Head: r.Head, Context: o.Context, Brief: filepath.Join(private, "brief.md")})
 	if _, ok := errors.AsType[*gitx.Error](err); ok {
 		return r, verify.ExitChanged, err
 	}
@@ -96,7 +97,7 @@ func Run(o RunOptions) (r Report, code int, err error) {
 	if after, err := Capture(root); err != nil || !before.Same(after) {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("the review changed the original repository"))
 	}
-	path := filepath.Join(root, verify.Private, "reviews", tree[:min(len(tree), 12)]+".md")
+	path := filepath.Join(private, "reviews", tree[:min(len(tree), 12)]+".md")
 	if err = verify.WriteFile(path, formatReport(r)); err != nil {
 		return r, verify.ExitChanged, err
 	}

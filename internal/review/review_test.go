@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/jgoneit/assay-harness/internal/verify"
 )
 
 func must(t *testing.T, err error) {
@@ -83,10 +81,10 @@ func TestPacket(t *testing.T) {
 	git(t, dir, "mv", "old.go", "new.go")
 	head := commit(t, dir, "head", "a.go", "package a\nvar X = 1\n", "a_test.go", "package a\n// test\n",
 		"bin.dat", "\x00\x01\x02", "go.sum", "mod v1\nLOCK_BODY_SECRET\nmore\n", "REVIEW.md", "head review")
-	write(t, dir, "REVIEW.md", "worktree review", verify.Private+"/brief.md", "brief text")
-	write(t, ctxDir, "ctx.md", "context notes")
+	write(t, dir, "REVIEW.md", "worktree review")
+	write(t, ctxDir, "ctx.md", "context notes", "brief.md", "brief text")
 
-	opt := Options{Root: dir, Base: base, Head: head, Context: filepath.Join(ctxDir, "ctx.md")}
+	opt := Options{Root: dir, Base: base, Head: head, Context: filepath.Join(ctxDir, "ctx.md"), Brief: filepath.Join(ctxDir, "brief.md")}
 	p1, err := Packet(opt)
 	must(t, err)
 	if p2, err := Packet(opt); err != nil || !bytes.Equal(p1, p2) {
@@ -120,7 +118,6 @@ func TestPacket(t *testing.T) {
 	git(t, dir, "rm", "-qf", "REVIEW.md")
 	noRev := commit(t, dir, "drop review")
 	write(t, dir, "REVIEW.md", "untracked")
-	must(t, os.Remove(filepath.Join(dir, verify.Private, "brief.md")))
 	empty, err := Packet(Options{Root: dir, Base: noRev, Head: noRev})
 	must(t, err)
 	if es := string(empty); strings.Contains(es, "## REVIEW.md") || strings.Contains(es, "## Brief") || strings.Contains(es, "## Context") || strings.Count(es, "\n(none)\n") != 3 {
@@ -214,21 +211,8 @@ func TestSnapshot(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	private := verify.Private + "/x"
-	hidden := commit(t, dir, "tracked private file", private, "x", ".gitattributes", "/"+private+" export-ignore\n")
-	if _, _, err := Snapshot(dir, hidden); err == nil {
-		t.Fatal("Snapshot of a HEAD that tracks the private folder, hidden by export-ignore: expected error")
-	}
-	git(t, dir, "rm", "-q", "--cached", private)
-	git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+hidden+","+private)
-	git(t, dir, "commit", "-qm", "submodule in the private folder")
-	if _, _, err := Snapshot(dir, git(t, dir, "rev-parse", "HEAD")); err == nil {
-		t.Fatal("Snapshot with a submodule in the private folder: expected error")
-	}
-	linked := newRepo(t) // HEAD tracks a link in the private folder: the report would follow it into docs/
-	must(t, errors.Join(os.Mkdir(filepath.Join(linked, verify.Private), 0o755), os.Symlink("../docs", filepath.Join(linked, verify.Private, "reviews"))))
-	if _, _, err := Snapshot(linked, commit(t, linked, "committed private link", "a.go", "x\n")); err == nil {
-		t.Fatal("Snapshot of a HEAD that tracks .assay-harness/reviews: expected error")
+	if _, _, err := Snapshot(dir, strings.Repeat("0", 40)); err == nil {
+		t.Fatal("Snapshot of a missing commit: expected error")
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Fatalf("a failed Snapshot left %v (%v)", left, err)
@@ -246,7 +230,7 @@ func TestOrigin(t *testing.T) {
 		}
 	}
 	check("unchanged", true)
-	write(t, dir, verify.Private+"/brief.md", "b")
+	write(t, dir, ".git/assay-harness/brief.md", "b")
 	check("private", true)
 	write(t, dir, "u.txt", "u")
 	check("untracked", false)

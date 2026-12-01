@@ -116,7 +116,7 @@ func TestReview(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, out, bin := newRepo(t), t.TempDir(), t.TempDir()
 			head, base := git(t, "-C", repo, "rev-parse", "HEAD"), git(t, "-C", repo, "rev-parse", "main")
-			path := filepath.Join(repo, ".assay-harness", "reviews", git(t, "-C", repo, "rev-parse", "HEAD^{tree}")[:12]+".md")
+			path := filepath.Join(repo, ".git", "assay-harness", "reviews", git(t, "-C", repo, "rev-parse", "HEAD^{tree}")[:12]+".md")
 			for _, name := range []string{"git", "tar", "sh"} {
 				if err := os.Symlink(tools[name], filepath.Join(bin, name)); err != nil {
 					t.Fatal(err)
