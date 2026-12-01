@@ -241,7 +241,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 - **Reviewers** are `claude` and `codex`, chosen with `--reviewer` (repeatable) or in the configuration file. There is no default reviewer.
 - **Every reviewer gets the same packet:** the review instructions, the repository's `REVIEW.md` (if any), the brief, the `--context` file, the list of changed files, the test diff, then the rest of the diff. If the packet is over 256 KiB, no model is called and it exits 2; split the change.
 - **Reviewers work on a read-only snapshot.**
-  - Committed HEAD is written to a temporary folder byte for byte as Git stores it, and write permission is removed. A symbolic link becomes a file holding its target, so no link in the snapshot leads outside it, and reviewers run with `GIT_DIR=/dev/null`, so git never treats the snapshot, or a `.git` a commit put in it, as a repository.
+  - Committed HEAD is written to a temporary folder byte for byte as Git stores it, and write permission is removed. A symbolic link becomes a file holding its target, so no link in the snapshot leads outside it.
   - Each reviewer CLI runs in its own read-only mode. Claude Code, for example, is kept from loading the repository's settings files, hooks and MCP servers.
   - Each reviewer has a 10-minute limit.
 - **A changed original discards the result.** It compares the original repository's HEAD and work tree (tracked files and new files that are not ignored) before and after; if they differ it writes no report and exits 4. Do not commit, create or edit files while a review runs.
