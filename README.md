@@ -47,9 +47,9 @@ sequenceDiagram
     opt Risky changes only
         Agent->>AH: review, with a reviewer model it picks
         AH-->>Agent: Findings from that model
-        Note over Agent: Fixes, rejects or defers each finding.<br/>After a fix, commits and reviews again
+        Note over Agent: Fixes, rejects or defers each finding,<br/>and says which in the brief
     end
-    Agent->>AH: verify again, after the brief and any review
+    Agent->>AH: verify again, after each brief edit or new commit
     AH-->>Agent: The facts line, updated
     Agent->>You: A pull request, with the brief as its body
     Note over You: Read it in a minute,<br/>then decide
@@ -58,7 +58,7 @@ sequenceDiagram
 Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to do them when it finishes a change. A change that does not alter behaviour, such as a typo fix, does not use assay-harness at all (Track 0 in [First run](#first-run)).
 
 1. **You ask for a change.** Give it to your agent as usual.
-2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. If the check fails, the agent fixes the code, commits, and runs it again.
+2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. A finished change needs a passing check, so if it fails, the agent fixes the code, commits, and runs it again.
 3. **The agent writes the brief.** The first run of verify creates it. Below the facts line, the agent answers the five questions. It writes its questions for you as `[ASK]` items.
 4. **A risky change also gets a review.** A change is risky when a mistake in it would be costly or hard to undo. It touches one of these:
    - money: payments, prices, coupons
@@ -67,8 +67,8 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
    - migrations: changing stored data or its structure
    - existing code with many implicit contracts: behaviour other code relies on that nobody wrote down
 
-   This is Track 2, the highest of the three evidence levels in [First run](#first-run). The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If a fix adds a commit, the agent gets a new review of that commit.
-5. **The agent checks again and opens the pull request.** After each new commit, brief edit or review, it runs verify again. A rerun rewrites only the facts line, so the facts match the final commit, the finished brief and the latest review. Then the agent opens the pull request with the brief as its body.
+   This is Track 2, the highest of the three evidence levels in [First run](#first-run). The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If a fix adds a commit after the review, the facts line shows that review as stale (`리뷰 낡음`).
+5. **The agent checks again and opens the pull request.** After each brief edit or new commit, it runs verify again. A rerun rewrites only the facts line, so the facts match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
 6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. [Reading a brief](#reading-a-brief) suggests an order.
 
 ## Example brief
