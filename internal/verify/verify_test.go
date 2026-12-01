@@ -263,19 +263,20 @@ func TestIsTest(t *testing.T) {
 func TestReviewState(t *testing.T) {
 	root, tree := filepath.Join(t.TempDir(), "repo[1]"), strings.Repeat("c", 40) // [1] is not a pattern
 	dir := filepath.Join(root, Private, "reviews")
-	report := func(name, table, body string) {
-		head := "HEAD `h`\nbase `b`\npacket 1 bytes\n\n| reviewer | status |\n| --- | --- |\n"
+	report := func(name, base, table, body string) {
+		head := "HEAD `h`\nbase `" + base + "`\npacket 1 bytes\n\n| reviewer | status |\n| --- | --- |\n"
 		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, name), []byte(head+table+"\n## claude\n\n"+body), 0o644)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	steps := []func(){func() { report("x.md.1.tmp", "", ""); report(".DS_Store", "", "") }, // not reports
-		func() { report("dddddddddddd.md", "| codex | ok |\n", "x\n") },
-		func() { report("cccccccccccc.md", "| claude | unavailable: x |\n", "| claude | ok |\n") },
-		func() { report("cccccccccccc.md", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") }}
-	for i, want := range []string{"없음", "낡음", "낡음", "최신"} { // a reviewer's answer cannot claim a status
-		if steps[i](); ReviewState(root, tree) != want {
-			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree), want)
+	steps := []func(){func() { report("x.md.1.tmp", "b", "", ""); report(".DS_Store", "b", "", "") }, // not reports
+		func() { report("dddddddddddd.md", "b", "| codex | ok |\n", "x\n") },
+		func() { report("cccccccccccc.md", "b", "| claude | unavailable: x |\n", "| claude | ok |\nbase `b`\n") },
+		func() { report("cccccccccccc.md", "a", "| codex | ok |\n", "x\n") }, // reviewed a narrower range than verify checks
+		func() { report("cccccccccccc.md", "b", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") }}
+	for i, want := range []string{"없음", "낡음", "낡음", "낡음", "최신"} { // a reviewer's answer cannot claim a status
+		if steps[i](); ReviewState(root, tree, "b") != want {
+			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(root, tree, "b"), want)
 		}
 	}
 }
@@ -283,7 +284,8 @@ func TestReviewState(t *testing.T) {
 func TestRunReadsReviewAfterCommand(t *testing.T) {
 	dir := newRepo(t)
 	report := filepath.Join(Private, "reviews", git(t, dir, "rev-parse", "HEAD^{tree}")[:12]+".md")
-	cmd := "mkdir -p " + filepath.Dir(report) + " && printf '| claude | ok |\\n' > " + report
+	head := "HEAD `h`\\nbase `" + git(t, dir, "rev-parse", "main") + "`\\n\\n" // verify's default base
+	cmd := "mkdir -p " + filepath.Dir(report) + " && printf '" + head + "| claude | ok |\\n' > " + report
 	if r, code, err := Run(Options{Dir: dir, Command: []string{"sh", "-c", cmd}}); err != nil || code != ExitPass || r.Review != "최신" {
 		t.Fatalf("Run = %q, %d, %v; want 최신 from the report the command wrote", r.Review, code, err)
 	}

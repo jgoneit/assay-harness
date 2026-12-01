@@ -123,7 +123,7 @@ func Run(o Options) (Result, int, error) {
 	if head != r.Head || !slices.Equal(before, after) {
 		return r, ExitChanged, errors.New("the verification command changed the repository; its result is not evidence")
 	}
-	if r.Review = ReviewState(r.Root, r.Tree); r.ExitCode != 0 { // after the command, which may write or remove a report
+	if r.Review = ReviewState(r.Root, r.Tree, r.Base); r.ExitCode != 0 { // after the command, which may write or remove a report
 		return r, ExitFail, nil
 	}
 	r.Pass = true
@@ -334,11 +334,14 @@ func Facts(r Result, refs Refs) string {
 		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), r.Review, inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
 }
 
-// ReviewState is §5-9: 최신 when tree's report table has an ok row (answers are not read), 낡음 when only others exist.
-func ReviewState(root, tree string) string {
+// ReviewState is §5-9: 최신 when tree's report was made against base and its table has an ok row
+// (answers are not read), 낡음 when only other reports exist.
+func ReviewState(root, tree, base string) string {
 	dir := filepath.Join(root, Private, "reviews")
 	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
-	if table, _, _ := strings.Cut(string(b), "\n\n## "); err == nil && strings.Contains(table, " | ok |") {
+	table, _, _ := strings.Cut(string(b), "\n\n## ")
+	head, _, _ := strings.Cut(table, "\n\n") // the lines review writes first: HEAD, base, packet size
+	if err == nil && strings.Contains(head+"\n", "\nbase `"+base+"`\n") && strings.Contains(table, " | ok |") {
 		return "최신"
 	} else if es, _ := os.ReadDir(dir); slices.ContainsFunc(es, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".md") }) {
 		return "낡음"
