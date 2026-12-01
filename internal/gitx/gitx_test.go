@@ -304,7 +304,7 @@ func TestNewRepoIgnoresGitEnv(t *testing.T) {
 
 // TestExportCollisions builds a tree with a link A to an outside folder, a file a/evil.txt, and
 // files B and b. On a case-insensitive file system a/ is A and b is B: Export must neither write
-// through A nor let b overwrite B. On a case-sensitive one it exports all of them.
+// outside dest nor let b overwrite B. On a case-sensitive one it exports all of them.
 func TestExportCollisions(t *testing.T) {
 	dir, outside, tmp, out := newRepo(t), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "out")
 	writeFiles(t, tmp, "target", outside, "evil", "pwned\n", "one", "one\n", "two", "two\n")
@@ -338,8 +338,9 @@ func TestExport(t *testing.T) {
 		}
 	}
 	fi, err := os.Stat(filepath.Join(dest, "sub/run.sh"))
-	if target, _ := os.Readlink(filepath.Join(dest, "link")); err != nil || fi.Mode()&0o111 == 0 || target != "a.txt" {
-		t.Errorf("mode or symlink lost: %v %v %q", fi, err, target)
+	link, lerr := os.Lstat(filepath.Join(dest, "link"))
+	if target, _ := os.ReadFile(filepath.Join(dest, "link")); err != nil || fi.Mode()&0o111 == 0 || lerr != nil || !link.Mode().IsRegular() || string(target) != "a.txt" {
+		t.Errorf("mode lost, or the link is not a file holding its target: %v %v %v %q", fi, err, link, target)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "untracked.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("an uncommitted file was exported")

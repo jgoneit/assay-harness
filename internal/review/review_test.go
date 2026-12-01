@@ -202,8 +202,8 @@ func TestSnapshot(t *testing.T) {
 			t.Errorf("writing %s under snapshot succeeded", p)
 		}
 	}
-	if fi, err := os.Stat(outside); err != nil || fi.Mode()&0o200 == 0 || os.WriteFile(outside, []byte("w"), 0o644) != nil {
-		t.Fatalf("symlink target lost write permission (err=%v)", err)
+	if b, err := os.ReadFile(filepath.Join(src, "ext")); err != nil || string(b) != outside { // nothing in the snapshot leads outside it
+		t.Fatalf("ext = %q (%v), want a file holding the link's target %s", b, err, outside)
 	}
 	must(t, cleanup())
 	if _, err := os.Stat(filepath.Dir(src)); !errors.Is(err, fs.ErrNotExist) {

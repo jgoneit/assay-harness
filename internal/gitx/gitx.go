@@ -65,16 +65,16 @@ func MergeBase(dir, a, b string) (string, error) {
 
 // Export writes rev's files under dest as git stores them. Unlike git archive, no filter,
 // text conversion or export attribute of the tree applies, so the tree cannot start a
-// program or hide a file. A submodule becomes an empty folder, as in git archive.
-// Symbolic links are made last, so no write goes through a link that the tree put
-// under dest, even when names collide on a case-insensitive file system.
+// program or hide a file. A submodule becomes an empty folder, as in git archive. A symbolic
+// link becomes a file holding its target, as git stores it, so nothing under dest leads outside
+// it and no write goes through a link, even when names collide on a case-insensitive file system.
 func Export(dir, rev, dest string) error {
 	toks, err := runZ(dir, "ls-tree", "-r", "-z", "--full-tree", "--end-of-options", rev)
 	if err != nil {
 		return err
 	}
 	var ids strings.Builder
-	var files, links [][2]string // mode and path; target and path
+	var files [][2]string // mode and path
 	for _, tok := range toks {
 		meta, path, _ := strings.Cut(tok, "\t")
 		f := strings.Fields(meta)
@@ -106,21 +106,13 @@ func Export(dir, rev, dest string) error {
 		if out = rest[size+1:]; f[0] == "100755" {
 			mode = 0o755
 		}
-		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil && f[0] == "120000" {
-			links = append(links, [2]string{string(body), p})
-		} else if e == nil { // O_EXCL: a name taken twice on a case-insensitive file system is an error
+		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil { // O_EXCL: a name taken twice on a case-insensitive file system is an error
 			var fh *os.File
 			if fh, e = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); e == nil {
 				_, e = fh.Write(body)
 				e = errors.Join(e, fh.Close())
 			}
 		}
-	}
-	for _, l := range links {
-		if err = errors.Join(err, e); err != nil {
-			return err
-		}
-		e = os.Symlink(l[0], l[1]) // fails when the name is already taken
 	}
 	return errors.Join(err, e)
 }
