@@ -60,7 +60,14 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
 1. **You ask for a change.** Give it to your agent as usual.
 2. **The agent commits and runs the check.** It runs your project's check command through assay-harness, for example `assay-harness verify -- pytest -q`. assay-harness refuses to run while there are uncommitted changes, so the result always belongs to one commit. If the check fails, the agent fixes the code, commits, and runs it again.
 3. **The agent writes the brief.** The first run of verify creates it. Below the facts line, the agent answers the five questions. It writes its questions for you as `[ASK]` items.
-4. **A risky change also gets a review.** Risky means it touches money, permissions, state transitions, migrations, or existing code with many implicit contracts. [First run](#first-run) calls this Track 2. The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If a fix adds a commit, the agent gets a new review of that commit.
+4. **A risky change also gets a review.** A change is risky when a mistake in it would be costly or hard to undo. It touches one of these:
+   - money: payments, prices, coupons
+   - permissions: who may see or do what
+   - state transitions: an order going from paid to cancelled
+   - migrations: changing stored data or its structure
+   - existing code with many implicit contracts: behaviour other code relies on that nobody wrote down
+
+   This is Track 2, the highest of the three evidence levels in [First run](#first-run). The agent picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If a fix adds a commit, the agent gets a new review of that commit.
 5. **The agent checks again and opens the pull request.** After each new commit, brief edit or review, it runs verify again. A rerun rewrites only the facts line, so the facts match the final commit, the finished brief and the latest review. Then the agent opens the pull request with the brief as its body.
 6. **You read and decide.** Read the brief for about a minute. Answer any `[ASK]` items, then merge or look closer where the brief points. [Reading a brief](#reading-a-brief) suggests an order.
 
