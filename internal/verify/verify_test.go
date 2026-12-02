@@ -203,7 +203,7 @@ func TestTally(t *testing.T) {
 	// Contents share no lines, so git pairs only the explicit git mv commands as renames.
 	write(t, dir, "old_test.go", "old-1\nold-2\nold-3\n")
 	write(t, dir, "keep_test.go", "keep-1\nkeep-2\n")
-	write(t, dir, "move_test.go", "move-1\n")
+	write(t, dir, "move_test.go", "move-1\nmove-2\nmove-3\n")
 	write(t, dir, "helper.go", "help-1\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "more tests")
@@ -215,6 +215,7 @@ func TestTally(t *testing.T) {
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
 	git(t, dir, "mv", "helper.go", "helper_test.go")
 	git(t, dir, "mv", "move_test.go", "moved_test.go")
+	write(t, dir, "moved_test.go", "move-1\nmove-2\n") // renamed and shrunk: named as it was at base
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -230,7 +231,7 @@ func TestTally(t *testing.T) {
 		{"Other", r.Other, Counts{Paths: []string{"a.go", "helper.go", "keep.txt"}, Added: 4, Deleted: 1}},
 		{"NewTests", r.NewTests, Counts{Paths: []string{"b_test.go", "helper_test.go"}, Added: 3}},
 		// A test renamed within the tests is named as it was at base.
-		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Shrunk: []string{"a_test.go"}, Deleted: 1}},
+		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Shrunk: []string{"a_test.go", "move_test.go"}, Deleted: 2}},
 		{"DeletedTests", r.DeletedTests, Counts{Paths: []string{"keep_test.go", "old_test.go"}, Deleted: 5}},
 	}
 	for _, c := range checks {
