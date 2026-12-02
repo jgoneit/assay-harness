@@ -311,7 +311,7 @@ As of v0.1.1:
 - Test classification uses names and folders only. A test inside a product file, such as Rust's inline `#[cfg(test)]`, counts as `other`; a non-test file under a folder such as `spec/` counts as a test.
 - The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
 - The post-verify hook's 5-second limit kills only the hook program. Programs it started keep running.
-- The reviewer works in a snapshot of HEAD, so a `REVIEW.md` or `AGENTS.md` the change edited is still there to read. The review instructions tell the reviewer to treat such files as material under review. Whether a reviewer CLI loads instruction files from its working folder on its own has not been checked.
+- The reviewer works in a snapshot of HEAD, so a `REVIEW.md` or `AGENTS.md` the change edited is still there to read. The review instructions tell the reviewer to treat such files as material under review. `claude` runs with `--safe-mode`, which turns off `CLAUDE.md` ([design §7-7](docs/design.md)); whether `codex` loads `AGENTS.md` from its working folder has not been checked.
 - The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
 
 ## Relation to Jaekit v1
