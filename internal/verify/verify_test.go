@@ -230,12 +230,12 @@ func TestTally(t *testing.T) {
 		{"Other", r.Other, Counts{Paths: []string{"a.go", "helper.go", "keep.txt"}, Added: 4, Deleted: 1}},
 		{"NewTests", r.NewTests, Counts{Paths: []string{"b_test.go", "helper_test.go"}, Added: 3}},
 		// A test renamed within the tests is named as it was at base.
-		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Deleted: 1}},
+		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Shrunk: []string{"a_test.go"}, Deleted: 1}},
 		{"DeletedTests", r.DeletedTests, Counts{Paths: []string{"keep_test.go", "old_test.go"}, Deleted: 5}},
 	}
 	for _, c := range checks {
 		slices.Sort(c.got.Paths)
-		if !slices.Equal(c.got.Paths, c.want.Paths) || c.got.Added != c.want.Added || c.got.Deleted != c.want.Deleted {
+		if !slices.Equal(c.got.Paths, c.want.Paths) || !slices.Equal(c.got.Shrunk, c.want.Shrunk) || c.got.Added != c.want.Added || c.got.Deleted != c.want.Deleted {
 			t.Errorf("%s = %+v, want %+v", c.name, c.got, c.want)
 		}
 	}
@@ -300,13 +300,13 @@ func TestRunReadsReviewAfterCommand(t *testing.T) {
 func TestFacts(t *testing.T) {
 	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond,
 		Command: []string{"go", "test", "./..."}, Other: Counts{Paths: []string{"a.go", "b.go"}, Added: 85, Deleted: 12},
-		ChangedTests: Counts{Paths: []string{"order_test.go"}, Added: 2, Deleted: 7}, Review: "없음"}
+		ChangedTests: Counts{Paths: []string{"order_test.go", "pay_test.go"}, Shrunk: []string{"order_test.go"}, Added: 2, Deleted: 7}, Review: "없음"}
 	refs := Refs{Total: 6, OK: 5, Unmentioned: []string{"b.go"}}
 	want := "<!-- assay-harness:facts -->\n" +
 		"**자동 확인** `aaaaaaa` (변경 전 `bbbbbbb`) · 검증 **통과** 1.8초 · 테스트 외 2파일 +85/-12 · " +
-		"테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`) · 리뷰 없음\n" +
+		"테스트 추가 0 · 수정 2 (줄어듦 `order_test.go`) · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`) · 리뷰 없음\n" +
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n" +
-		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 1 +2/-7 (`order_test.go`) · 삭제 0 +0/-0\n" +
+		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 2 +2/-7 (`order_test.go`, `pay_test.go`) · 삭제 0 +0/-0\n" +
 		"</details>\n" +
 		"<!-- /assay-harness:facts -->"
 	if got := Facts(r, refs); got != want {
