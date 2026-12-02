@@ -66,7 +66,7 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
    - state transitions: an order going from paid to cancelled
    - migrations: changing stored data or its structure
    - existing code with many implicit contracts: behaviour other code relies on that nobody wrote down
-   - a path or component the repository's `AGENTS.md` or `REVIEW.md` names as risky
+   - a path or component the repository's `AGENTS.md` or `REVIEW.md` named as risky before the change (a general warning about the whole codebase does not count)
 
    This is Track 2, the highest of the three evidence levels in [First run](#first-run). When unsure, the agent takes the higher level. It picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If it got no review, or got reviews only from its own model family, the brief says so in bold.
 5. **The agent checks again and opens the pull request.** After each brief edit or new commit, it runs verify again. A rerun rewrites only the facts at the top and leaves the agent's answers alone, so the facts match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
