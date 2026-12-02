@@ -42,7 +42,7 @@ Below the fold, inside `<details>`: your Track and one reason; each decision you
 
 `[AUTO]` and `[ASK]` are fixed tokens. Keep them as written.
 
-The brief becomes a public pull request body. Above the fold, describe the change as it stands at HEAD, not the attempts that led there; review rounds and how you handled each finding belong in the fold. Write paths relative to the repository root, never an absolute path, a home directory or a user name. Do not copy the facts line's numbers into your text: verify rewrites that line, and a copy goes stale.
+The brief becomes a public pull request body. Above the fold, describe the change as it stands at HEAD, not the attempts that led there; how you handled each review finding belongs in the fold. Write paths relative to the repository root, never an absolute path, a home directory or a user name, and trim the paths in commands and output you quote the same way. Do not copy the facts line's numbers into your text: verify rewrites that line, and a copy goes stale.
 
 ## Setup
 
