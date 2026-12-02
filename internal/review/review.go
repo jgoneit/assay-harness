@@ -49,7 +49,7 @@ func (e *TooLarge) Error() string {
 
 var lockFiles = map[string]bool{"go.sum": true, "package-lock.json": true, "pnpm-lock.yaml": true, "yarn.lock": true, "Cargo.lock": true, "poetry.lock": true}
 
-// Packet builds the review packet of docs/design.md §7-2.
+// Packet builds the review packet of docs/design.md §7-2. REVIEW.md comes from Base: an edit to it inside the reviewed diff does not apply to that review.
 func Packet(o Options) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString(instructions)
@@ -59,7 +59,7 @@ func Packet(o Options) ([]byte, error) {
 			buf.WriteByte('\n')
 		}
 	}
-	if out, err := gitx.Run(o.Root, "ls-tree", "-z", "--full-tree", "--end-of-options", o.Head, "--", "REVIEW.md"); err != nil {
+	if out, err := gitx.Run(o.Root, "ls-tree", "-z", "--full-tree", "--end-of-options", o.Base, "--", "REVIEW.md"); err != nil {
 		return nil, err
 	} else if meta, _, ok := strings.Cut(string(out), "\t"); ok {
 		if f := strings.Fields(meta); len(f) == 3 && f[1] == "blob" && (f[0] == "100644" || f[0] == "100755") {
