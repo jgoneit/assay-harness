@@ -11,7 +11,7 @@
 
 assay-harness lets you decide whether to trust a change that a coding agent such as Claude Code, Codex or agy has finished, **without reading all of the code**. It is one Go binary and a set of skills.
 
-- **Facts are checked and written by assay-harness itself.** It writes one line at the top of the brief: whether the check passed, how many tests were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
+- **Facts are checked and written by assay-harness itself.** It writes one line at the top of the brief: whether the check passed, how many test files were added, changed or deleted, whether the lines the brief points at exist, and whether the review is for the current code.
 - **Judgment is written by the agent, in fixed places.** It answers five questions: what changed, the assumption that must not be wrong and how it is known, what actually ran, where you should look, and what you need to decide.
 - **How the agent works is not prescribed.** Only what a finished change must show is. Methods such as a decision table or exploring unfamiliar code are optional skills the agent picks when it needs them, so a better model's strengths carry straight through.
 
@@ -76,7 +76,7 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
 
 This is what a made-up shop repository might get for "restore the coupon when an order is fully cancelled". It is a synthetic example that shows the format. On a pull request the `<details>` parts are folded.
 
-The facts line and the five headings come from the binary and its template, and they are in Korean today (see [Known limits](#known-limits)). The agent writes its answers in your language. The table after the example translates the fixed parts.
+The facts block and the template's headings, including the folded summaries, come from the binary and its template, and they are in Korean today (see [Known limits](#known-limits)). The agent writes its answers in your language. The table after the example translates the fixed parts.
 
 ````markdown
 <!-- assay-harness:facts -->
@@ -94,7 +94,7 @@ Fully cancelling an order now makes the coupon used on it usable again. Until no
 A partial cancellation does not restore the coupon. User confirmed: they answered "full cancellations only" on the issue.
 
 ### 실제로 돌린 것
-All of `pytest -q` passed, and the new tests checked the cancellation and the coupon state in one transaction on a local PostgreSQL. **Restoring an expired coupon was not tested: the seed data has no expired coupon.**
+All of `pytest -q` passed, and the new tests checked the cancellation and the coupon state in one transaction on a local PostgreSQL. **No test reached the expired-coupon branch (traced in code): the seed data has no expired coupon.**
 
 ### 직접 볼 곳
 1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring are one transaction. If only one happens, the coupon can be used twice.
@@ -121,7 +121,7 @@ All of `pytest -q` passed, and the new tests checked the cancellation and the co
 | 테스트 외 N파일 +x/-y | N changed files that are not tests, lines added/removed |
 | 테스트 추가 · 수정 · 삭제 | Test files added · existing test files changed · existing test files deleted |
 | 줄어듦 | A changed test file that lost more lines than it gained |
-| 가리킨 줄 n/m 있음 | n of the m `path:line` references in the brief exist at HEAD |
+| 가리킨 줄 n/m 있음 | n of the m `path:line` and `path:a-b` references in the brief exist at HEAD |
 | 브리프에 없는 변경 파일 | Changed non-test files the brief never names |
 | 리뷰 최신 · 낡음 · 없음 | Review fresh · stale · none |
 | 무엇이 바뀌었나 | What changed |
@@ -141,7 +141,7 @@ It takes a minute. We suggest this order.
 | 1 | The facts line at the top | Did the check **pass**? If test **changes or deletions** are not 0, find the reason; a test named after `줄어듦` lost more lines than it gained. Do all referenced lines exist, and are 0 changed files left out of the brief? Does it end in `리뷰 최신` (fresh review) for Track 2? |
 | 2 | Decisions needed | The `[ASK]` items you must answer. Hard-to-undo decisions belong here |
 | 3 | The key assumption | How it is known: the user confirmed it, the agent ran it, compared it with real data, traced it in the code, or guessed. Look closer when it is a guess |
-| 4 | What actually ran | **Bold** text marks tests deleted, excluded or skipped, weakened expectations, checks that failed and then passed with no fix in between, changed code no check reached, and reviews not received or received only from the author's model family |
+| 4 | What actually ran | **Bold** text marks tests deleted, excluded or skipped, changed or weakened expectations, checks that failed and then passed with no fix in between, changed code no check reached, and reviews not received or received only from the author's model family |
 | 5 | Where to look | Three places at most. If you have time, open only these |
 
 The binary writes the facts line, and nobody edits it by hand. The rest is the agent's judgment: anything it decided alone is marked `[AUTO]`, with what breaks if it is wrong.
@@ -228,7 +228,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
   | 브리프에 없는 변경 파일 | Changed non-test files the brief never names, by name |
   | 리뷰 최신·낡음·없음 | Fresh: a `review` report for HEAD's code (tree), made against the same base as this `verify`, in which at least one reviewer answered. Stale: reports exist, but none answered for the current code and base. None: no report |
 
-- **Test files are recognised by name and folder only.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or a path containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/` or `src/test/` counts as a test. Everything else counts as `other`, without claiming it is product code.
+- **Test files are recognised by name and folder only.** `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or a file under a folder named `test`, `tests`, `__tests__`, `spec` or `testdata` (such as `src/test/`) counts as a test. Everything else counts as `other`, without claiming it is product code.
 - **Brief update:** without a brief it creates one from the template; with one, it rewrites only the `<!-- assay-harness:facts -->` block. The same inputs give the same bytes.
 - **Post-verify hook:** when `ASSAY_HARNESS_POST_VERIFY_HOOK` holds an absolute path, `verify` runs that program as it ends, whatever its exit code (only a usage error in its own flags skips it), after the facts when it writes them. The program runs in the repository top (outside a repository, in the folder `verify` was started in) with no arguments, gets the run as one line of JSON on stdin, and its output is discarded. A relative path is not run, and after 5 seconds the program is killed. Nothing the hook does changes the exit code; a relative path, a failure or a timeout prints one line to stderr. assay-harness keeps no log of its own, so a hook that appends this line to a file is how runs are collected for later analysis.
 
@@ -297,16 +297,16 @@ One core skill and three optional skills. The core skill neither calls the optio
 
 | Skill | When it applies | What it fixes |
 | --- | --- | --- |
-| `assay-harness` (core) | When a change is finished or a pull request is opened | What a finished change must show: the Track, a passing `verify`, the brief's five answers with how each assumption is known, `[ASK]` for hard-to-undo decisions, and the Track 2 review |
+| `assay-harness` (core) | When a change is finished or a pull request is opened | What a finished change must show: the Track, a passing `verify`, the brief's five answers with how the key assumption is known, `[ASK]` for hard-to-undo decisions, and the Track 2 review |
 | `decision-table` | When the rules a change touches have several conditions, or the request leaves behaviour unstated | A decision table, the five things a request rarely states (counts and ownership, lifecycle, concurrency, allowed and unique values, what a failure leaves behind), and questions asked once, each with a recommended answer |
-| `brownfield` | When changing existing code whose behaviour or callers you do not fully know | Consumers a text search misses, current behaviour pinned at the outer boundary, a comparison with real data, and what could not be observed with what protects it instead |
+| `brownfield` | When changing existing code whose behaviour or callers you do not fully know | Consumers, including ones a text search misses, current behaviour pinned at the outer boundary, a comparison with real data, and what could not be observed with what protects it instead |
 | `evidence` | When fixing a bug or refactoring | Bug: a reproduction that fails at the commit before the fix and passes now. Refactor: kept behaviour pinned with the same results on both commits |
 
 For work that spans several pull requests, the decision table lives in one comment on the issue the work came from. Issues are public, so the agent asks before creating an issue, posting the comment or changing it.
 
 ## Known limits
 
-As of v0.1.1:
+As of `main`, including changes made after v0.1.1 and not yet tagged:
 
 - `리뷰 최신` (fresh review) on the facts line is an unsigned marker. A hand-written report file can fake it.
 - The referenced-lines count only checks that a line exists. A range that points at the wrong place still counts.
@@ -314,7 +314,7 @@ As of v0.1.1:
 - The before-and-after check of the original does not see changes to ignored files, or a further change to a file that was already changed or untracked. Reviewer descendants that start a new session with `setsid` are not stopped ([design §7-6 and §7-8](docs/design.md)).
 - The post-verify hook's 5-second limit kills only the hook program. Programs it started keep running.
 - The reviewer works in a snapshot of HEAD, so a `REVIEW.md` or `AGENTS.md` the change edited is still there to read. The review instructions tell the reviewer to treat such files as material under review. `claude` runs with `--safe-mode`, which turns off `CLAUDE.md` ([design §7-7](docs/design.md)); whether `codex` loads `AGENTS.md` from its working folder has not been checked.
-- The facts line and the five headings of the brief template are in Korean. The agent writes the answers in the user's language.
+- The facts block and the brief template's headings, including the folded summaries, are in Korean. The agent writes the answers in the user's language.
 
 ## Relation to Jaekit v1
 
@@ -353,6 +353,6 @@ It runs `go vet` and `go test -race`; a test inside also checks the size budgets
 | Core skill | 70 lines |
 | Each optional skill | 40 lines |
 
-No external modules (Go standard library only). CI runs the same check on Ubuntu and macOS, and pushing a tag builds the release binaries. To add a feature, first choose something to delete.
+No external modules (Go standard library only). CI runs the same check on Ubuntu and macOS, and pushing a `v*` tag builds the release binaries. To add a feature, first choose something to delete.
 
 License: [MIT](LICENSE)
