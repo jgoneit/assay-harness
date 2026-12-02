@@ -137,7 +137,6 @@ func TestVerifyHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { verify.HookTimeout = 5 * time.Second })
-	verify.HookTimeout = 300 * time.Millisecond
 	for _, tc := range []struct {
 		path, exit, cmd, stderr string
 		code                    int
@@ -149,6 +148,7 @@ func TestVerifyHook(t *testing.T) {
 		{hook, "0", "touch new.txt", "changed the repository", 4}, // it leaves the tree dirty for the next one
 		{hook, "0", "true", "uncommitted changes", 3},
 	} {
+		verify.HookTimeout = map[bool]time.Duration{true: 300 * time.Millisecond, false: 5 * time.Second}[tc.path == slow] // short only where it must expire: a loaded machine can take longer to start a hook
 		t.Setenv("ASSAY_HARNESS_POST_VERIFY_HOOK", tc.path)
 		t.Setenv("HOOK_EXIT", tc.exit)
 		var out, errOut bytes.Buffer
