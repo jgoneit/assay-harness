@@ -41,7 +41,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → 브리프(Git 디렉터리의 `assay-harness/brief.md`) 작성(접기 위 다섯 답 + 접은 근거, [설계 §6](design.md#6-검수-브리프)).
 3. PR 본문 = 브리프 + 한 줄 `prod Go before→after (net ±N / 1200) · test Go ±N · docs ±N`.
 4. 리뷰 (Track 1·2 모두): 라운드마다 claude 리뷰어를 쓴다(오너 결정 5). clean-review 스킬이나 `assay-harness review --reviewer claude`. 리뷰어가 결과를 못 내면 PR에 이유를 적는다. Track 2(정의는 핵심 스킬, 이 저장소의 위험 영역은 `AGENTS.md`)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
-   - 지적마다 fix / reject / defer 중 하나와 이유 1줄을 PR에 적는다. 같은 전제가 근거 없이 다시 오면 이전 처리를 인용해 duplicate로 닫는다.
+   - 지적마다 한 줄을 PR 본문의 접은 근거에 적는다(댓글이 아니다): `R<회차> <리뷰어>@<커밋 7자> 구현=<claude|codex|agy> [<high|medium|low>] <fix|narrow|reject|defer|dup:R<k>> — <지적> (<이유 또는 고친 커밋>)`. `구현`은 그 회차가 본 커밋을 쓴 쪽이다. 한 줄에 리뷰어 하나, 처리 하나다: 패널에서 여럿이 같은 것을 짚으면 리뷰어마다, 한 지적을 나눠 처리하면 처리마다 한 줄을 쓴다. 지적이 없는 회차도 처리 자리에 `none`을 쓴 한 줄을 남긴다. `narrow`는 경우를 더하지 않고 계약을 좁혀 닫은 것(`AGENTS.md` 규칙 1), `dup:R<k>`는 k회차에 처리한 전제가 근거 없이 다시 온 것이고, 틀린 지적은 `reject`다. 심각도는 리뷰어가 쓴 것을 셋 중 가장 가까운 것으로 옮기고, 없으면 대괄호째 뺀다. PR에 달린 자동 리뷰 봇의 지적은 회차 자리에 `bot`을 쓴다. 구현한 세션이 스스로 찾은 것은 리뷰가 아니라서 적지 않는다.
 5. 머지는 오너. 오너가 상시 허락을 주면 CI 통과 + 지적 처리 완료 시 Claude가 머지한다.
 
 ## 4. 검증 명령과 예산

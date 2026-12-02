@@ -31,7 +31,7 @@ It runs `go vet` and `go test -race`; `budget_test.go` inside `go test` checks g
 
 - One slice, one branch (`feat/<slug>`, `fix/<slug>`), one PR, net ≤300 lines of production Go. Tests are bounded by the test Go budget.
 - The PR body is the brief, `git rev-parse --git-path assay-harness/brief.md`: the facts line written by `assay-harness verify`, then the five answers above the fold and the folded evidence (`docs/design.md` §6). Mark self-made decisions `[AUTO]` and open questions `[ASK]`.
-- The session that implemented a PR does not count as its review. Every review round in this repository runs a fresh read-only claude session (owner decision 5 in `docs/workflow.md`); if it returns no result, the PR says why. Record each finding as fix, reject or defer with one line of reason.
+- The session that implemented a PR does not count as its review. Every review round in this repository runs a fresh read-only claude session (owner decision 5 in `docs/workflow.md`); if it returns no result, the PR says why. Record each finding on one line in the form `docs/workflow.md` §3 gives.
 - Risky areas in this repository (a change to any of them is Track 2): `internal/gitx/`, the pass or fail verdict in `internal/verify/verify.go`, review isolation in `internal/review/`, and exit codes in `cmd/assay-harness/main.go`.
 - Targets: macOS and Linux only. No native Windows code paths.
 - `.local/` is ignored and holds private inputs; Go tooling skips it. Never quote conversations, local config paths or private plans in commits, PRs or docs.
