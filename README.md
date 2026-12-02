@@ -139,7 +139,7 @@ It takes a minute. We suggest this order.
 | 1 | The facts line at the top | Did the check **pass**? If test **changes or deletions** are not 0, find the reason. Do all referenced lines exist, and are 0 changed files left out of the brief? Does it end in `리뷰 최신` (fresh review) for Track 2? |
 | 2 | Decisions needed | The `[ASK]` items you must answer. Hard-to-undo decisions belong here |
 | 3 | The key assumption | How it is known: the user confirmed it, the agent ran it, compared it with real data, traced it in the code, or guessed. Look closer when it is a guess |
-| 4 | What actually ran | **Bold** text marks tests deleted or excluded, weakened expectations, checks that passed only on a rerun, changed code no check reached, and reviews not received |
+| 4 | What actually ran | **Bold** text marks tests deleted, excluded or skipped, weakened expectations, checks that passed only when rerun with nothing changed, changed code no check reached, and reviews not received or received only from the author's model family |
 | 5 | Where to look | Three places at most. If you have time, open only these |
 
 The binary writes the facts line, and nobody edits it by hand. The rest is the agent's judgment: anything it decided alone is marked `[AUTO]`, with what breaks if it is wrong.
