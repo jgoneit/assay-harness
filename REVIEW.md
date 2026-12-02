@@ -14,7 +14,8 @@ Rules for reviewing a change to this repository, taken from `AGENTS.md`, `docs/d
 - **A guard for a state that should not exist.** Flag a check added where the fix is to remove what produces the state.
 - **A new dependency.** Flag a `require`, a `go.work`, or anything outside the Go standard library.
 - **Tests that fake Git or pin wording.** Flag a mock or fake of `git`, and a test that asserts the wording of a document.
-- **English where English is required.** Code, comments, `AGENTS.md` and `SKILL.md` are in English. Flag Korean prose there, and an English and a Korean README that say different things. The Korean words of the facts line, in `internal/verify` and its tests or quoted in a comment, are not prose.
+- **English where English is required.** Code, comments, `AGENTS.md` and `SKILL.md` are in English. Flag Korean prose there, and an English and a Korean README that say different things. The facts line's own Korean words, in the strings that write it and in tests or comments that quote them, are data, not prose.
+- **Private material.** Flag a commit message, pull request body or document that quotes a conversation, a local configuration path, a private plan, or anything under `.local/`.
 
 ## Safe paths
 
@@ -27,4 +28,4 @@ Rules for reviewing a change to this repository, taken from `AGENTS.md`, `docs/d
 - **Windows.** The targets are macOS and Linux only. Do not ask for native Windows code paths.
 - **Korean where it belongs.** `docs/`, `README.ko.md`, the facts line and the brief template (`internal/verify/brief.md`) are in Korean on purpose.
 - **Code kept short for the line budget.** Production Go has a hard cap of 1,200 lines and test Go 1,500. Do not ask to split code into helpers or spell it out longer unless the short form hides a defect.
-- **More options.** Do not propose a new configuration key, flag, retry, fallback or format version: the design keeps one configuration key (`docs/design.md` §0), no retries or fallbacks (§7-8) and no rule versions (§9-2). Report the defect itself instead.
+- **More options as a fix.** Do not propose a new configuration key, flag, retry, fallback or format version as the fix: the design keeps one configuration key (`docs/design.md` §0), no retries or fallbacks (§7-8) and no rule versions (§9-2). A missing error path is still a defect; report it as one.
