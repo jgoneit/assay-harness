@@ -42,6 +42,8 @@ Below the fold, inside `<details>`: your Track and one reason; each decision you
 
 `[AUTO]` and `[ASK]` are fixed tokens. Keep them as written.
 
+The brief becomes a public pull request body. Above the fold, describe the change as it stands at HEAD, not the attempts that led there; how you handled each review finding belongs in the fold. No absolute path, home directory or user name may appear anywhere in it, including commands and output you quote and the command you give verify, which the facts line prints: cut each path to its part below the repository root. Do not copy the facts line's numbers, such as its duration and counts, into your text: verify rewrites that line, and a copy goes stale.
+
 ## Setup
 
 - Install the binary: `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest`.
