@@ -237,7 +237,7 @@ func TestTally(t *testing.T) {
 	for _, c := range checks {
 		slices.Sort(c.got.Paths)
 		if !slices.Equal(c.got.Paths, c.want.Paths) || !slices.Equal(c.got.Shrunk, c.want.Shrunk) || c.got.Added != c.want.Added || c.got.Deleted != c.want.Deleted {
-			t.Errorf("%s = %+v, want %+v", c.name, c.got, c.want)
+			t.Errorf("%s = %v %v %v, want %v %v %v", c.name, c.got, c.got.Paths, c.got.Shrunk, c.want, c.want.Paths, c.want.Shrunk)
 		}
 	}
 }
