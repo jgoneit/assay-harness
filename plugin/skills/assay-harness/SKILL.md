@@ -13,7 +13,7 @@ This skill fixes what a finished change must show, not how you work: plan, explo
 
 - **0**: behaviour does not change and the change is trivial (typo, comment, formatting). This skill is not needed.
 - **1**: the default: a passing verify and the brief.
-- **2**: money, permissions, state transitions, migrations, or a brownfield area with many implicit contracts: also an independent review (Finish, step 5). When unsure, take the higher Track.
+- **2**: money, permissions, state transitions, migrations, or a brownfield area with many implicit contracts: also an independent review (Finish, step 5). So is a change to a path or component that the repository's `AGENTS.md` or `REVIEW.md` names as risky: read them as of the base commit before you pick, so a change cannot drop its own area. A general warning about the whole codebase names no area. When unsure, take the higher Track.
 
 ## Finish
 

@@ -34,7 +34,7 @@ assay-harness를 **만드는 동안** Claude·Codex·agy가 일하는 방식. �
 1. 조각 1개 = 브랜치 1개(`feat/<slug>`, `fix/<slug>`) = PR 1개. production Go 순증 ≤300줄. 테스트는 test Go 예산(1,500줄)이 막는다.
 2. 구현 → `scripts/check.sh` → (Phase 1 이후) `assay-harness verify -- scripts/check.sh` → 브리프(Git 디렉터리의 `assay-harness/brief.md`) 작성(접기 위 다섯 답 + 접은 근거, [설계 §6](design.md#6-검수-브리프)).
 3. PR 본문 = 브리프 + 한 줄 `prod Go before→after (net ±N / 1200) · test Go ±N · docs ±N`.
-4. 리뷰 (Track 1·2 모두): 라운드마다 claude 리뷰어를 쓴다(오너 결정 5). clean-review 스킬이나 `assay-harness review --reviewer claude`. 리뷰어가 결과를 못 내면 PR에 이유를 적는다. Track 2(`gitx`, 판정 로직, 리뷰 격리, exit 코드)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
+4. 리뷰 (Track 1·2 모두): 라운드마다 claude 리뷰어를 쓴다(오너 결정 5). clean-review 스킬이나 `assay-harness review --reviewer claude`. 리뷰어가 결과를 못 내면 PR에 이유를 적는다. Track 2(정의는 핵심 스킬, 이 저장소의 위험 영역은 `AGENTS.md`)는 지적이 0건이 될 때까지가 아니라 fix한 지적이 다시 확인될 때까지 라운드를 반복한다.
    - 지적마다 fix / reject / defer 중 하나와 이유 1줄을 PR에 적는다. 같은 전제가 근거 없이 다시 오면 이전 처리를 인용해 duplicate로 닫는다.
 5. 머지는 오너. 오너가 상시 허락을 주면 CI 통과 + 지적 처리 완료 시 Claude가 머지한다.
 
