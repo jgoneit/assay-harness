@@ -164,7 +164,7 @@ func Snapshot(root, head string) (src string, cleanup func() error, err error) {
 			src, cleanup = "", nil
 		}
 	}()
-	if err = gitx.Export(root, head, dir); err != nil {
+	if err = errors.Join(os.Mkdir(dir, 0o755), gitx.Export(root, head, dir)); err != nil { // an empty tree writes no file that would make dir
 		return
 	}
 	return dir, clean, chmodTree(dir, false)

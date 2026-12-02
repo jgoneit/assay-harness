@@ -204,6 +204,9 @@ func TestSnapshot(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(src)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("snapshot folder still exists: %v", err)
 	}
+	src, cleanup, err = Snapshot(dir, git(t, dir, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "empty")) // an empty tree still gets src/
+	must(t, err)
+	must(t, errors.Join(os.Remove(src), cleanup())) // Remove succeeds only on a folder that exists and is empty
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	if _, _, err := Snapshot(dir, strings.Repeat("0", 40)); err == nil {
