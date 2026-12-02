@@ -34,7 +34,7 @@ The person reads only the part above the fold, in about a minute. Under each of 
 
 1. **무엇이 바뀌었나**: what a user or caller now sees differently, with one concrete effect.
 2. **가장 중요한 가정**: the one assumption that makes the change wrong if it is wrong, and how you know it: the user confirmed it, you ran it, you compared it with real data, you traced it in the code, or it is your guess.
-3. **실제로 돌린 것**: the checks that ran and their result. Put in bold every test you deleted, excluded or skipped, every test whose expectation you changed or weakened, and any independent review you did not get or got only from your own model family, each with its reason.
+3. **실제로 돌린 것**: the checks that ran and their result. Put in bold every test you deleted, excluded or skipped, every test whose expectation you changed or weakened, every check that failed and then passed with no fix in between, changed code that no check you ran reaches (say whether you measured that or traced it), and any independent review you did not get or got only from your own model family, each with its reason.
 4. **직접 볼 곳**: at most three `path:a-b` items, each with its risk.
 5. **정해 주세요**: `[ASK]` for each decision that is hard to undo (stored data, permissions, migrations, public interfaces) and that the person has not confirmed, for existing behaviour you cannot tell is intended or a bug, and for choices only the person can make. Write that there are none when there are none.
 
