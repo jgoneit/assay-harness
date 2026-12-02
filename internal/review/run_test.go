@@ -60,11 +60,7 @@ func TestFormatReport(t *testing.T) {
 		"| claude | unavailable: err / a b c |\n\n" +
 		"## codex\n\nfinding 1\n\n" +
 		"## claude\n\n(unavailable)\n"
-	got := string(formatReport(rep))
-	if got != want {
-		t.Fatalf("formatReport:\n%q\nwant:\n%q", got, want)
-	}
-	if again := string(formatReport(rep)); again != got {
-		t.Fatalf("formatReport not deterministic")
+	if got, again := string(formatReport(rep)), string(formatReport(rep)); got != want || again != got {
+		t.Fatalf("formatReport (called twice):\n%q\n%q\nwant:\n%q", got, again, want)
 	}
 }
