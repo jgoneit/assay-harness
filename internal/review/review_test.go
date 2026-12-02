@@ -117,12 +117,13 @@ func TestPacket(t *testing.T) {
 	noRev := commit(t, dir, "drop review")
 	readd := commit(t, dir, "re-add review", "REVIEW.md", "self review")
 	empty, err := Packet(Options{Root: dir, Base: noRev, Head: noRev})
-	must(t, err)
-	if es := string(empty); strings.Contains(es, "## REVIEW.md") || strings.Contains(es, "## Brief") || strings.Contains(es, "## Context") || strings.Count(es, "\n(none)\n") != 3 {
-		t.Errorf("unexpected empty packet:\n%s", es)
+	if es := string(empty); err != nil || strings.Contains(es, "## REVIEW.md") || strings.Contains(es, "## Brief") || strings.Contains(es, "## Context") || strings.Count(es, "\n(none)\n") != 3 {
+		t.Errorf("unexpected empty packet (err=%v):\n%s", err, es)
 	}
-	if added, err := Packet(Options{Root: dir, Base: noRev, Head: readd}); err != nil || strings.Contains(string(added), "## REVIEW.md") {
-		t.Errorf("a REVIEW.md the change adds reached the packet (err=%v):\n%s", err, added)
+	for _, c := range [][3]string{{noRev, readd, ""}, {head, noRev, "\n## REVIEW.md\n\nhead review\n\n## Changed files\n\n"}} {
+		if p, err := Packet(Options{Root: dir, Base: c[0], Head: c[1]}); err != nil || strings.Contains(string(p), "## REVIEW.md") != (c[2] != "") || !strings.Contains(string(p), c[2]) {
+			t.Errorf("rules must be base %.7s's REVIEW.md, whatever head %.7s adds or deletes (err=%v):\n%s", c[0], c[1], err, p)
+		}
 	}
 	for _, bad := range []Options{
 		{Root: dir, Base: base, Head: "no-such-head"}, {Root: dir, Base: base, Head: head, Context: filepath.Join(t.TempDir(), "missing")},
