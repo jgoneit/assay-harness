@@ -66,6 +66,7 @@ Steps 2 to 5 need nothing from you. The assay-harness skill tells your agent to 
    - state transitions: an order going from paid to cancelled
    - migrations: changing stored data or its structure
    - existing code with many implicit contracts: behaviour other code relies on that nobody wrote down
+   - an area the repository's `AGENTS.md` or `REVIEW.md` names as risky
 
    This is Track 2, the highest of the three evidence levels in [First run](#first-run). When unsure, the agent takes the higher level. It picks a reviewer, `claude` or `codex`, and runs `assay-harness review` with it. It picks a model family other than its own when that one can answer. It fixes, rejects or defers each finding and says which in the brief. If it got no review, or got reviews only from its own model family, the brief says so in bold.
 5. **The agent checks again and opens the pull request.** After each brief edit or new commit, it runs verify again. A rerun rewrites only the facts at the top and leaves the agent's answers alone, so the facts match the final commit and the finished brief. Then the agent opens the pull request with the brief as its body.
@@ -200,7 +201,7 @@ How much evidence a change needs depends on its risk (Track). The agent picks th
 | --- | --- | --- |
 | 0 | Trivial changes that do not change behaviour (typos, comments, formatting) | Nothing. The tool is not used |
 | 1 | The default | A passing `verify` and the brief |
-| 2 | Money, permissions, state transitions, migrations, existing code with many implicit contracts | Also an independent review from `assay-harness review`, from another model family where possible; a same-family review is disclosed in bold in the brief |
+| 2 | Money, permissions, state transitions, migrations, existing code with many implicit contracts, areas the repository names as risky | Also an independent review from `assay-harness review`, from another model family where possible; a same-family review is disclosed in bold in the brief |
 
 ## Commands
 

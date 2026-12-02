@@ -13,7 +13,7 @@ This skill fixes what a finished change must show, not how you work: plan, explo
 
 - **0**: behaviour does not change and the change is trivial (typo, comment, formatting). This skill is not needed.
 - **1**: the default: a passing verify and the brief.
-- **2**: money, permissions, state transitions, migrations, or a brownfield area with many implicit contracts: also an independent review (Finish, step 5). When unsure, take the higher Track.
+- **2**: money, permissions, state transitions, migrations, or a brownfield area with many implicit contracts: also an independent review (Finish, step 5). So is a change to an area that the repository's `AGENTS.md` or `REVIEW.md` names as risky. When unsure, take the higher Track.
 
 ## Finish
 
