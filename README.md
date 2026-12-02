@@ -120,6 +120,7 @@ All of `pytest -q` passed, and the new tests checked the cancellation and the co
 | 검증 **통과** / **실패** 12.4초 | The check passed / failed, 12.4 seconds |
 | 테스트 외 N파일 +x/-y | N changed files that are not tests, lines added/removed |
 | 테스트 추가 · 수정 · 삭제 | Test files added · existing test files changed · existing test files deleted |
+| 줄어듦 | A changed test file that lost more lines than it gained |
 | 가리킨 줄 n/m 있음 | n of the m `path:line` references in the brief exist at HEAD |
 | 브리프에 없는 변경 파일 | Changed non-test files the brief never names |
 | 리뷰 최신 · 낡음 · 없음 | Review fresh · stale · none |
@@ -137,7 +138,7 @@ It takes a minute. We suggest this order.
 
 | Order | Where | What to check |
 | --- | --- | --- |
-| 1 | The facts line at the top | Did the check **pass**? If test **changes or deletions** are not 0, find the reason. Do all referenced lines exist, and are 0 changed files left out of the brief? Does it end in `리뷰 최신` (fresh review) for Track 2? |
+| 1 | The facts line at the top | Did the check **pass**? If test **changes or deletions** are not 0, find the reason; a test named after `줄어듦` lost more lines than it gained. Do all referenced lines exist, and are 0 changed files left out of the brief? Does it end in `리뷰 최신` (fresh review) for Track 2? |
 | 2 | Decisions needed | The `[ASK]` items you must answer. Hard-to-undo decisions belong here |
 | 3 | The key assumption | How it is known: the user confirmed it, the agent ran it, compared it with real data, traced it in the code, or guessed. Look closer when it is a guess |
 | 4 | What actually ran | **Bold** text marks tests deleted, excluded or skipped, weakened expectations, checks that failed and then passed with no fix in between, changed code no check reached, and reviews not received or received only from the author's model family |
@@ -222,7 +223,7 @@ assay-harness verify [--base <ref>] -- <cmd> [args...]
   | 자동 확인 | The HEAD that was checked and the base |
   | 검증 통과·실패 | The command's result and how long it took |
   | 테스트 외 N파일 | Number of changed files that are not tests, with line counts |
-  | 테스트 추가·수정·삭제 | New test files, changes to existing test files, deleted existing test files. Deleted tests are named |
+  | 테스트 추가·수정·삭제 | New test files, changes to existing test files, deleted existing test files. Deleted tests, and changed tests that lost more lines than they gained (`줄어듦`), are named |
   | 가리킨 줄 n/m 있음 | How many of the brief's `` `path:line` `` and `` `path:a-b` `` references exist at HEAD |
   | 브리프에 없는 변경 파일 | Changed non-test files the brief never names, by name |
   | 리뷰 최신·낡음·없음 | Fresh: a `review` report for HEAD's code (tree), made against the same base as this `verify`, in which at least one reviewer answered. Stale: reports exist, but none answered for the current code and base. None: no report |

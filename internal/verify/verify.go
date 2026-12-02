@@ -55,7 +55,7 @@ type Options struct {
 
 // Counts are the paths and lines of one group of changes.
 type Counts struct {
-	Paths          []string
+	Paths, Shrunk  []string // Shrunk, for changed tests only: the files that lost more lines than they gained
 	Added, Deleted int
 }
 
@@ -208,6 +208,7 @@ func (r *Result) tally(changes []gitx.Change) error {
 		case was && is:
 			group = &r.ChangedTests
 			name = cmp.Or(c.OldPath, c.Path) // the test as it was at base
+			group.Shrunk = append(group.Shrunk, map[bool][]string{true: {name}}[c.Deleted > c.Added]...)
 		case was:
 			group = &r.DeletedTests
 		case is:
@@ -334,10 +335,10 @@ func Facts(r Result, refs Refs) string {
 		verdict = "**통과**"
 	}
 	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`) · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
-		"테스트 추가 %d · 수정 %d · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s · 리뷰 %s\n"+
+		"테스트 추가 %d · 수정 %d%s · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s · 리뷰 %s\n"+
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n`%s` · 테스트 추가 %s · 수정 %s%s · 삭제 %s\n</details>\n%s",
 		openMark, r.Head, r.Base, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
-		len(r.NewTests.Paths), len(r.ChangedTests.Paths), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
+		len(r.NewTests.Paths), len(r.ChangedTests.Paths), strings.Replace(quote(r.ChangedTests.Shrunk), " (", " (줄어듦 ", 1), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
 		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), r.Review, inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
 }
 

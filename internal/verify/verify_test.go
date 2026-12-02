@@ -16,11 +16,8 @@ import (
 // main (a.go, a_test.go) and a branch feat checked out on top of it.
 func newRepo(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	empty := filepath.Join(t.TempDir(), "gitconfig")
-	if err := os.WriteFile(empty, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	dir, home := t.TempDir(), t.TempDir()
+	write(t, home, "gitconfig", "")
 	for _, kv := range os.Environ() { // a Git hook exports GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS, ...
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
 			t.Setenv(k, "")
@@ -28,8 +25,8 @@ func newRepo(t *testing.T) string {
 		}
 	}
 	for k, v := range map[string]string{ // no user, global or system Git files reach the repository
-		"HOME": filepath.Dir(empty), "XDG_CONFIG_HOME": filepath.Dir(empty),
-		"GIT_CONFIG_GLOBAL": empty, "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
+		"HOME": home, "XDG_CONFIG_HOME": home,
+		"GIT_CONFIG_GLOBAL": filepath.Join(home, "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
 		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
 	} {
@@ -203,7 +200,7 @@ func TestTally(t *testing.T) {
 	// Contents share no lines, so git pairs only the explicit git mv commands as renames.
 	write(t, dir, "old_test.go", "old-1\nold-2\nold-3\n")
 	write(t, dir, "keep_test.go", "keep-1\nkeep-2\n")
-	write(t, dir, "move_test.go", "move-1\n")
+	write(t, dir, "move_test.go", "move-1\nmove-2\nmove-3\n")
 	write(t, dir, "helper.go", "help-1\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "more tests")
@@ -215,6 +212,7 @@ func TestTally(t *testing.T) {
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
 	git(t, dir, "mv", "helper.go", "helper_test.go")
 	git(t, dir, "mv", "move_test.go", "moved_test.go")
+	write(t, dir, "moved_test.go", "move-1\nmove-2\n") // renamed and shrunk: named as it was at base
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -230,13 +228,13 @@ func TestTally(t *testing.T) {
 		{"Other", r.Other, Counts{Paths: []string{"a.go", "helper.go", "keep.txt"}, Added: 4, Deleted: 1}},
 		{"NewTests", r.NewTests, Counts{Paths: []string{"b_test.go", "helper_test.go"}, Added: 3}},
 		// A test renamed within the tests is named as it was at base.
-		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Deleted: 1}},
+		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Shrunk: []string{"a_test.go", "move_test.go"}, Deleted: 2}},
 		{"DeletedTests", r.DeletedTests, Counts{Paths: []string{"keep_test.go", "old_test.go"}, Deleted: 5}},
 	}
 	for _, c := range checks {
 		slices.Sort(c.got.Paths)
-		if !slices.Equal(c.got.Paths, c.want.Paths) || c.got.Added != c.want.Added || c.got.Deleted != c.want.Deleted {
-			t.Errorf("%s = %+v, want %+v", c.name, c.got, c.want)
+		if !slices.Equal(c.got.Paths, c.want.Paths) || !slices.Equal(c.got.Shrunk, c.want.Shrunk) || c.got.Added != c.want.Added || c.got.Deleted != c.want.Deleted {
+			t.Errorf("%s = %v %v %v, want %v %v %v", c.name, c.got, c.got.Paths, c.got.Shrunk, c.want, c.want.Paths, c.want.Shrunk)
 		}
 	}
 }
@@ -300,13 +298,13 @@ func TestRunReadsReviewAfterCommand(t *testing.T) {
 func TestFacts(t *testing.T) {
 	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond,
 		Command: []string{"go", "test", "./..."}, Other: Counts{Paths: []string{"a.go", "b.go"}, Added: 85, Deleted: 12},
-		ChangedTests: Counts{Paths: []string{"order_test.go"}, Added: 2, Deleted: 7}, Review: "없음"}
+		ChangedTests: Counts{Paths: []string{"order_test.go", "pay_test.go"}, Shrunk: []string{"order_test.go"}, Added: 2, Deleted: 7}, Review: "없음"}
 	refs := Refs{Total: 6, OK: 5, Unmentioned: []string{"b.go"}}
 	want := "<!-- assay-harness:facts -->\n" +
 		"**자동 확인** `aaaaaaa` (변경 전 `bbbbbbb`) · 검증 **통과** 1.8초 · 테스트 외 2파일 +85/-12 · " +
-		"테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`) · 리뷰 없음\n" +
+		"테스트 추가 0 · 수정 2 (줄어듦 `order_test.go`) · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`) · 리뷰 없음\n" +
 		"<details><summary>검증 명령과 테스트 파일</summary>\n\n" +
-		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 1 +2/-7 (`order_test.go`) · 삭제 0 +0/-0\n" +
+		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 2 +2/-7 (`order_test.go`, `pay_test.go`) · 삭제 0 +0/-0\n" +
 		"</details>\n" +
 		"<!-- /assay-harness:facts -->"
 	if got := Facts(r, refs); got != want {
