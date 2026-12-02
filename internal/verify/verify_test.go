@@ -16,11 +16,8 @@ import (
 // main (a.go, a_test.go) and a branch feat checked out on top of it.
 func newRepo(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	empty := filepath.Join(t.TempDir(), "gitconfig")
-	if err := os.WriteFile(empty, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	dir, home := t.TempDir(), t.TempDir()
+	write(t, home, "gitconfig", "")
 	for _, kv := range os.Environ() { // a Git hook exports GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS, ...
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
 			t.Setenv(k, "")
@@ -28,8 +25,8 @@ func newRepo(t *testing.T) string {
 		}
 	}
 	for k, v := range map[string]string{ // no user, global or system Git files reach the repository
-		"HOME": filepath.Dir(empty), "XDG_CONFIG_HOME": filepath.Dir(empty),
-		"GIT_CONFIG_GLOBAL": empty, "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
+		"HOME": home, "XDG_CONFIG_HOME": home,
+		"GIT_CONFIG_GLOBAL": filepath.Join(home, "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
 		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
 	} {
