@@ -49,7 +49,7 @@ func (e *TooLarge) Error() string {
 
 var lockFiles = map[string]bool{"go.sum": true, "package-lock.json": true, "pnpm-lock.yaml": true, "yarn.lock": true, "Cargo.lock": true, "poetry.lock": true}
 
-// Packet builds the review packet of docs/design.md §7-2. REVIEW.md comes from Base, so its rules section is never one the change wrote.
+// Packet builds the review packet of docs/design.md §7-2. REVIEW.md comes from Base: an edit to it inside the reviewed diff does not apply to that review.
 func Packet(o Options) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString(instructions)
