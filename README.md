@@ -267,7 +267,7 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
   - Each reviewer CLI runs in its own read-only mode. Claude Code, for example, is kept from loading the repository's settings files, hooks and MCP servers.
   - Each reviewer has a 10-minute limit.
 - **A changed original discards the result.** It compares the original repository's HEAD and work tree (tracked files and new files that are not ignored) before and after; if they differ it writes no report and exits 4. Do not commit, create or edit files while a review runs.
-- **The form of a finding:** each one needs the rule that breaks, a failure scenario someone can reproduce, and `path:line`. Style findings are not wanted. Mismatches between the brief and the diff (an unmarked `[AUTO]`, a mocked boundary left unnamed, a hidden test weakening) are reported too.
+- **The form of a finding:** each one needs the rule that breaks, a failure scenario someone can reproduce, and `path:line`. Style findings are not wanted. Mismatches between the brief and the diff (an unmarked `[AUTO]`, a mocked boundary left unnamed, a hidden test weakening) are reported too. The reviewer forms its findings from the diff before it weighs the brief, and every answer, with findings or without, ends with at most three risks it checked and ruled out, each with the `path:line` that rules it out.
 - **The report** goes to `reviews/<first 12 characters of the tree>.md` in the brief's folder. It holds each reviewer's status and full answer, with no verdict or state machine. Whether each finding is fixed, rejected or deferred is written in the brief.
 
 | exit | Meaning |

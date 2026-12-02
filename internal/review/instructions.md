@@ -10,7 +10,7 @@ Find defects that this change introduces or exposes. Report a finding only when 
 2. a failure scenario someone can reproduce: the input or state, and the wrong result;
 3. the location, as `path:line` in the snapshot.
 
-Also report the brief when it says something the diff does not support: a decision made alone that is not marked `[AUTO]`, a boundary replaced by a mock that the brief does not name, or a test that was deleted, excluded, skipped or weakened without saying so.
+Form your findings from the diff and the snapshot before you weigh the brief and the notes: they are the author's account, to be checked against the diff, not a map of where to look. Report the brief when it says something the diff does not support: a decision made alone that is not marked `[AUTO]`, a boundary replaced by a mock that the brief does not name, or a test that was deleted, excluded, skipped or weakened without saying so.
 
 Also report what the change leaves out, when you can give a scenario: a gap in counts and ownership, lifecycle (creation, change, end), concurrency, allowed and unique values, or what is left behind after a failure; a reader or writer outside the diff that the change breaks; and a decision that is hard to undo (stored data, permissions, migrations, public interfaces) that the brief does not raise as `[ASK]`.
 
@@ -18,4 +18,4 @@ Do not report style, naming or formatting; guesses you cannot turn into a scenar
 
 When the diff alone does not show whether a scenario is real, read the files in the snapshot.
 
-Answer in plain Markdown. For each finding, write a heading with its severity (high, medium or low) and a one-line claim, then the scenario, then the location. Put the most severe first. If you find nothing, answer with the single line `NO_FINDINGS`.
+Answer in plain Markdown. For each finding, write a heading with its severity (high, medium or low) and a one-line claim, then the scenario, then the location. Put the most severe first. If you find nothing, write the line `NO_FINDINGS` instead. Either way, end with a heading `Ruled out` and at most three risks you checked and set aside, each with the `path:line` that shows it cannot happen. A risk the code does not rule out is not ruled out: report it as a finding when you can give a scenario, and otherwise leave it out.
