@@ -102,7 +102,7 @@ func TestPacket(t *testing.T) {
 	_, rest, _ := strings.Cut(s, "\n## Changed files\n\n")
 	changed, rest, _ := strings.Cut(rest, "\n## Test diff\n\n")
 	testDiff, otherDiff, _ := strings.Cut(rest, "\n## Other diff\n\n")
-	if !strings.Contains(s, "head review\n") || strings.Contains(s, "worktree review") || !strings.Contains(s, "brief text\n") || !strings.Contains(s, "context notes\n") {
+	if !strings.Contains(s, "\n## REVIEW.md\n\nbase review\n\n## Brief\n\n") || strings.Contains(s, "worktree review") || !strings.Contains(s, "brief text\n") || !strings.Contains(s, "context notes\n") {
 		t.Errorf("unexpected REVIEW.md/Brief/Context:\n%s", s)
 	}
 	if want := "- REVIEW.md +1/-1\n- a.go +1/-0\n- a_test.go +1/-0 [test]\n- bin.dat +0/-0\n- go.sum +2/-0\n- new.go +1/-0\n- old.go +0/-1\n"; changed != want {
@@ -115,11 +115,14 @@ func TestPacket(t *testing.T) {
 	}
 	git(t, dir, "rm", "-qf", "REVIEW.md")
 	noRev := commit(t, dir, "drop review")
-	write(t, dir, "REVIEW.md", "untracked")
+	readd := commit(t, dir, "re-add review", "REVIEW.md", "self review")
 	empty, err := Packet(Options{Root: dir, Base: noRev, Head: noRev})
 	must(t, err)
 	if es := string(empty); strings.Contains(es, "## REVIEW.md") || strings.Contains(es, "## Brief") || strings.Contains(es, "## Context") || strings.Count(es, "\n(none)\n") != 3 {
 		t.Errorf("unexpected empty packet:\n%s", es)
+	}
+	if added, err := Packet(Options{Root: dir, Base: noRev, Head: readd}); err != nil || strings.Contains(string(added), "## REVIEW.md") {
+		t.Errorf("a REVIEW.md the change adds reached the packet (err=%v):\n%s", err, added)
 	}
 	for _, bad := range []Options{
 		{Root: dir, Base: base, Head: "no-such-head"}, {Root: dir, Base: base, Head: head, Context: filepath.Join(t.TempDir(), "missing")},
