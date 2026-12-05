@@ -36,7 +36,7 @@ Fully cancelling an order now makes the coupon used on it usable again. Until no
 A partial cancellation does not restore the coupon. User confirmed: they answered "full cancellations only" on the issue.
 
 ### 실제로 돌린 것
-All of `pytest -q` passed, and the new tests checked the cancellation and coupon state in one transaction on a local PostgreSQL. **Restoring an expired coupon was not tested: the seed data has no expired coupon.**
+All of `pytest -q` passed, and the new tests checked the cancellation and coupon state in one transaction on a local PostgreSQL. **No test reached the expired-coupon branch (traced in code): the seed data has no expired coupon.**
 
 ### 직접 볼 곳
 1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring are one transaction. If only one happens, the coupon can be used twice.
@@ -111,7 +111,7 @@ Kept collapsed on PRs so the 60-second read stays uncluttered:
 
 ## Three layers protecting trust
 
-1. **Deterministic facts line**: Exit status, deleted test names, line-reference existence, unmentioned files, and review freshness are computed directly by `assay-harness`.
+1. **Deterministic facts line**: Exit status, deleted or shrunk test names, line-reference existence, unmentioned files, and review freshness are computed directly by `assay-harness`.
 2. **Independent reviewer (Track 2)**: The reviewer reads both the diff and the brief, flagging unmarked `[AUTO]` calls or quietly weakened tests.
 3. **Your 60-second review**: Scan facts → `[ASK]` → assumption grade → bold warnings → pointed lines. ([Quickstart — 60-second reading order](/assay-harness/docs/getting-started/quickstart/#the-60-second-reading-order))
 

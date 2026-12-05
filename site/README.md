@@ -45,7 +45,7 @@ npm run preview
 
 ## Deployment
 
-Pushes to `main` (or manual `workflow_dispatch`) trigger [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds the static site with `withastro/action` and publishes it to GitHub Pages via `actions/deploy-pages`.
+Pushes touching `site/**` on `main` (or manual `workflow_dispatch`) trigger [`.github/workflows/pages.yml`](../.github/workflows/pages.yml), which builds the static site with `withastro/action` (`path: site`) and publishes it to GitHub Pages via `actions/deploy-pages`.
 
 In GitHub repository settings (**Settings → Pages**), set **Source** to **GitHub Actions**.
 

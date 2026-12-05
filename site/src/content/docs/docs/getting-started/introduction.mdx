@@ -31,7 +31,7 @@ Fully cancelling an order now makes the coupon usable again instead of leaving i
 Partial cancellations do not restore the coupon. (User confirmed on issue)
 
 ### 실제로 돌린 것  (What actually ran)
-`pytest -q` passed on local PostgreSQL. **Restoring an expired coupon was not tested: no expired coupon in seed data.**
+`pytest -q` passed on local PostgreSQL. **No test reached the expired-coupon branch (traced in code): no expired coupon in seed data.**
 
 ### 직접 볼 곳  (Where to look)
 1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring happen in one transaction.
@@ -62,7 +62,7 @@ assay-harness does not force the same paperwork onto every edit. Your agent pick
 
 - **Track 0 (Trivial)**: Typos, comments, or formatting changes that don't alter behaviour skip `assay-harness` completely.
 - **Track 1 (Default)**: Regular features, bug fixes, and refactors get a passing verification run and a one-page brief.
-- **Track 2 (Risky)**: Changes touching money, permissions, state transitions, migrations, or fragile existing code also get an independent cross-model review.
+- **Track 2 (Risky)**: Changes touching money, permissions, state transitions, migrations, fragile existing code, or areas the repository names as risky also get an independent cross-model review.
 
 ## Why separate facts from judgment?
 

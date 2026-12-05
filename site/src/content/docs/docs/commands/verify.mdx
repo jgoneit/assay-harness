@@ -106,7 +106,7 @@ Test vs. non-test counts use **filename and folder rules only**:
 `assay-harness` keeps no internal event log. To collect telemetry outside your repository, point `ASSAY_HARNESS_POST_VERIFY_HOOK` at the **absolute path** of an executable:
 
 - **When it runs**: As `verify` ends, whatever its exit code (only a usage error in `verify`'s own flags skips it), after the facts block when `verify` writes one.
-- **Input**: Runs in the repo root with no arguments and receives a single sorted-key **JSON line on stdin**.
+- **Input**: Runs in the repo root (or the folder `verify` was started in when outside a repository) with no arguments, receives a single sorted-key **JSON line on stdin**, and discards its output.
 - **Isolation**: Enforces a **5-second timeout**, ignores relative paths, and never changes `verify`'s exit code.
 
 ```json title="JSON line passed on stdin"
@@ -119,7 +119,7 @@ Test vs. non-test counts use **filename and folder rules only**:
 | `exit_code` | Check command exit code (`-1` if killed by signal, `null` if command never started) |
 | `duration_ms` | Elapsed milliseconds (`0` if stopped before execution) |
 | `head`, `base`, `tree` | Full Git hashes (empty string if stopped before reading them) |
-| `other`, `tests`, `brief`, `review` | Diff counts, brief reference counts, and review freshness (`none` / `stale` / `fresh`) |
+| `other`, `tests`, `brief`, `review` | Diff counts, brief reference counts, and review freshness (`none` / `stale` / `fresh`; unreached fields on early stop are empty strings or `0`) |
 
 ```sh title="Example JSONL collector (~/.local/bin/assay-log-verify)"
 #!/bin/sh
