@@ -28,7 +28,7 @@ Select what your change touches to see the required evidence level:
 
 ---
 
-## The five Track 2 risk domains
+## The six Track 2 risk domains
 
 If a change touches **any one** of these domains, the whole change escalates to Track 2:
 
@@ -37,6 +37,7 @@ If a change touches **any one** of these domains, the whole change escalates to 
 - **State transitions**: lifecycle changes (such as an order moving from `paid` to `cancelled`) where double-execution or partial updates cause bugs
 - **Migrations**: changing stored database schemas or existing stored data
 - **Existing code with many implicit contracts**: legacy behaviour other callers depend on that nobody documented or tested
+- **Areas your repository names as risky**: a path or component that the repository's `AGENTS.md` or `REVIEW.md` named as risky before the change (a general warning about the whole codebase does not count)
 
 ### What your agent does on Track 2
 

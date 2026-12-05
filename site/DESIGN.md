@@ -1,7 +1,7 @@
 ---
 schema: design.md/v1
 project: assay-harness site
-product_version: v0.1.1
+product_version: v0.1.2
 theme: ghostty-vercel-semantic-terminal
 color_space: oklch
 modes: [dark, light]
@@ -104,8 +104,8 @@ All fonts are self-hosted via npm (`src/styles/fonts.css`): `@fontsource-variabl
 
 ## 7. Do's and Don'ts (Anti-AI-Slop Guardrails)
 
-- **DO**: Lead with verifiable numbers from `assay-harness` v0.1.1 (`≤1,200 LOC Go`, `0 external deps`, `exit 0`, `2 commands`) and disclose all six Known Limits openly.
-- **DO**: Show the real Korean facts line and five Korean headings emitted by v0.1.1, with an English translation overlay where helpful — never pretend v0.1.1 emits English headings.
+- **DO**: Lead with verifiable numbers from `assay-harness` v0.1.2 (`≤1,200 LOC Go`, `0 external deps`, `exit 0`, `2 commands`) and disclose all seven Known Limits openly.
+- **DO**: Show the real Korean facts line and five Korean headings emitted by v0.1.2, with an English translation overlay where helpful — never pretend v0.1.2 emits English headings.
 - **DO**: Keep binary facts and agent judgment visually distinct wherever a brief appears.
 - **DO**: Expose `/llms.txt`, `/llms-full.txt`, and `/llms-small.txt` (canonical EN docs only; do not mix EN and KO in one corpus) plus Pagefind search across both locales.
 - **DO NOT**: Add decorative 3D objects, display serifs, warm beige paper washes, purple/indigo gradients, glow blobs, rainbow borders, or frosted glassmorphism cards.

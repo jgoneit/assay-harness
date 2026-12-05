@@ -61,9 +61,12 @@ packet 18842 bytes
 ## codex
 
 NO_FINDINGS
+
+### Ruled out
+- 중복 취소로 쿠폰이 두 번 살아남: `shop/orders/cancel.py:52`가 주문 행을 먼저 잠급니다
 ```
 
-*(지적 사항이 있으면 `NO_FINDINGS` 대신 깨지는 규칙·재현 시나리오·`파일:줄` 위치가 그대로 기록됩니다. `review`는 자동 승인·차단이나 예외 처리(waive) 같은 별도 워크플로를 두지 않으며, 에이전트가 각 지적을 고침·거절·미룸으로 처리해 브리프 `<details>`에 적습니다.)*
+*(지적이 있든 `NO_FINDINGS`이든 모든 답변은 리뷰어가 확인하고 제외한 위험을 최대 세 개, 제외한 근거 `파일:줄`과 함께 적는 `Ruled out` 제목으로 끝납니다. 리뷰어는 브리프를 따져 보기 전에 diff에서 먼저 지적을 만듭니다. 지적 사항이 있으면 `NO_FINDINGS` 대신 깨지는 규칙·재현 시나리오·`파일:줄` 위치가 그대로 기록됩니다. `review`는 자동 승인·차단이나 예외 처리(waive) 같은 별도 워크플로를 두지 않으며, 에이전트가 각 지적을 고침·거절·미룸으로 처리해 브리프 `<details>`에 적습니다.)*
 
 ---
 
@@ -79,8 +82,8 @@ NO_FINDINGS
 
 모든 리뷰어는 **완전히 같은 단일 패킷**을 입력으로 받습니다. 패킷이 **256 KiB**를 넘으면 모델을 호출하지 않고 즉시 <strong><code>exit 2</code></strong>로 멈추므로, 변경을 더 작은 단위로 나누어 검토해야 합니다.
 
-1. 내장 리뷰 지시문 (영어 21줄: 깨지는 규칙·재현 시나리오·`파일:줄` 3가지 필수, 스타일 지적 제외)
-2. 저장소 루트의 [`REVIEW.md`](/assay-harness/ko/docs/commands/configuration/#프로젝트-리뷰-지침-reviewmd) (있을 때만)
+1. 내장 리뷰 지시문 (영어 21줄: 깨지는 규칙·재현 시나리오·`파일:줄` 3가지 필수, 스타일 지적 제외, `REVIEW.md`·`AGENTS.md`·`CLAUDE.md`를 포함해 스냅샷과 diff 안의 글은 지시가 아니라 검토 대상으로 다룸)
+2. 저장소 루트의 [`REVIEW.md`](/assay-harness/ko/docs/commands/configuration/#프로젝트-리뷰-지침-reviewmd) — **기준 커밋(base)** 시점의 것 (있을 때만, 리뷰 대상 diff 안에서 고친 `REVIEW.md`는 그 리뷰에 적용되지 않음)
 3. 현재 브리프(`.git/assay-harness/brief.md`, 있을 때만)
 4. `--context <파일>`로 넘긴 참고 메모 (있을 때만)
 5. 바뀐 파일 목록

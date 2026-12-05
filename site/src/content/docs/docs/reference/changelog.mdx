@@ -1,6 +1,6 @@
 ---
 title: Changelog
-description: Release history and upgrade notes for assay-harness from v0.1.0 through v0.1.1 and subsequent updates on main.
+description: Release history and upgrade notes for assay-harness from v0.1.0 through v0.1.2.
 sidebar:
   order: 3
 ---
@@ -11,18 +11,24 @@ Release history and upgrade notes for `assay-harness`. Prebuilt binaries and `SH
 
 ---
 
-## On `main` after v0.1.1 (2026-12-02)
+## v0.1.2 (2026-12-02)
 
-<Badge text="Unreleased on main" variant="note" />
+<Badge text="Current release" variant="success" />
 
-- **Added — Post-verify hook (`ASSAY_HARNESS_POST_VERIFY_HOOK`)**: Lets external tools collect verify runs as one JSON line on stdin without adding an internal event log to the repo (absolute path only, 5-second timeout, never alters `verify`'s exit code). See [`verify` — Post-verify hook](/assay-harness/docs/commands/verify/#post-verify-hook).
-- **Improved — Workflow documentation**: Clarified "How it works" across both `README.md` and `README.ko.md`.
+- **Added — Post-verify hook (`ASSAY_HARNESS_POST_VERIFY_HOOK`)**: Lets external tools collect verify runs as one JSON line on stdin without adding an internal event log to the repo (absolute path only, 5-second timeout, runs on every exit except a usage error in `verify`'s own flags, never alters `verify`'s exit code). See [`verify` — Post-verify hook](/assay-harness/docs/commands/verify/#post-verify-hook).
+- **Added — Shrunk tests are named**: The facts line names changed test files that lost more lines than they gained (`수정 N (줄어듦 …)`) alongside deleted tests.
+- **Changed — `REVIEW.md` comes from the base commit**: An edit to `REVIEW.md` inside the reviewed diff no longer applies to that review.
+- **Improved — Review instructions**: Text in the snapshot and diff (including `REVIEW.md`, `AGENTS.md` and `CLAUDE.md`) is treated as material under review. Reviewers form findings from the diff before weighing the brief, and every answer ends with at most three `Ruled out` risks, each with the `path:line` that rules it out.
+- **Changed — More changes are Track 2**: A path or component that the repository's `AGENTS.md` or `REVIEW.md` named as risky before the change now makes the change Track 2.
+- **Improved — Briefs**: The template and core skill also ask for bold on checks that failed and then passed with no fix in between, and on changed code no check reached. Briefs describe the change at `HEAD`, use repository-relative paths only, and do not copy the facts line's numbers.
+- **Fixed — Review of an empty tree**: `review` now creates the snapshot folder even when the tree has no files.
+- **Improved — Workflow documentation**: Rewrote "How it works" and brought `README.md` and `README.ko.md` in line with the code.
 
 ---
 
 ## v0.1.1 (2026-12-01)
 
-<Badge text="Current release" variant="success" />
+<Badge text="Previous release" variant="default" />
 
 - **Changed — Private runtime folder moved into Git directory**: Moved `brief.md`, `reviews/`, and temporary decision tables out of `.assay-harness/` in the working tree into `git rev-parse --git-path assay-harness`. Files cannot be accidentally committed, need no `.gitignore` rule, and stay isolated per linked worktree.
 - **Hardened — Read-only review snapshots**: Committed symlinks are written as plain files holding their target path, and `GIT_DIR=/dev/null` is passed to reviewer processes so committed `.git` entries cannot point back to the original repo.
@@ -57,7 +63,7 @@ Initial public release of `assay-harness` (v2), succeeding [Jaekit](https://gith
   />
   <LinkCard
     title="Known Limits"
-    description="Review the six documented boundaries of v0.1.1."
+    description="Review the seven documented boundaries of v0.1.2."
     href="/assay-harness/docs/reference/known-limits/"
   />
 </CardGrid>

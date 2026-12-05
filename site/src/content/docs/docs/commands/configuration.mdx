@@ -17,7 +17,7 @@ Use the optional files below only when you want default reviewers for a reposito
 | --- | --- | --- |
 | `.assay-harness.json` | `review` | Default reviewer list when `--reviewer` is omitted |
 | `REVIEW.md` | `review` | Project domain rules automatically included in every review packet |
-| `ASSAY_HARNESS_POST_VERIFY_HOOK` | `verify` *(main)* | Absolute path to an executable receiving one JSON line per verify run |
+| `ASSAY_HARNESS_POST_VERIFY_HOOK` | `verify` | Absolute path to an executable receiving one JSON line per verify run |
 
 ---
 
@@ -40,7 +40,7 @@ Place `.assay-harness.json` at the repository root so you don't have to pass `--
 
 ## Project review guidelines (`REVIEW.md`)
 
-If a `REVIEW.md` file exists at your repository root, `assay-harness review` automatically embeds it in the review packet. Keep it short and focused on domain invariants:
+If a `REVIEW.md` file exists at your repository root, `assay-harness review` reads it from the **base commit** and embeds it in the review packet. An edit to `REVIEW.md` inside the diff under review does not apply to that review, only to reviews whose base includes it. Keep it short and focused on domain invariants:
 
 ```markdown title="Example REVIEW.md"
 # Project review rules
@@ -56,9 +56,7 @@ If a `REVIEW.md` file exists at your repository root, `assay-harness review` aut
 
 ## Post-verify hook (`ASSAY_HARNESS_POST_VERIFY_HOOK`)
 
-<Aside type="note" title="Available on main after v0.1.1">
-This environment variable was added on `main` after v0.1.1. See [`verify` — Post-verify hook](/assay-harness/docs/commands/verify/#post-verify-hook) for the JSON schema and collector script.
-</Aside>
+See [`verify` — Post-verify hook](/assay-harness/docs/commands/verify/#post-verify-hook) for the JSON schema and collector script.
 
 ```sh
 export ASSAY_HARNESS_POST_VERIFY_HOOK="$HOME/.local/bin/assay-log-verify"

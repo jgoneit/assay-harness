@@ -65,16 +65,16 @@ const TOKENS: FactsToken[] = [
     glossEn: 'Tests: 1 added · 0 changed · 0 deleted',
     label: { en: 'Test file additions, changes & deletions', ko: '테스트 추가 · 수정 · 삭제' },
     how: {
-      en: 'Classifies paths matching `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`. Deleted test paths are named directly on this line; changed test names are listed inside the fold.',
-      ko: '`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`이거나 경로에 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`가 있으면 테스트로 셉니다. 삭제한 테스트는 사실 줄에, 수정한 테스트는 접힌 줄에 이름을 적습니다.',
+      en: 'Classifies paths matching `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, or containing `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`. Deleted test paths, and changed test files that lost more lines than they gained (`줄어듦`), are named directly on this line; all changed test names are listed inside the fold.',
+      ko: '`*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`이거나 경로에 `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`가 있으면 테스트로 셉니다. 삭제한 테스트와, 수정했지만 늘어난 줄보다 줄어든 줄이 더 많은 테스트(`줄어듦`)는 사실 줄에, 수정한 테스트 전체는 접힌 줄에 이름을 적습니다.',
     },
     watch: {
       en: 'Whenever test changes or deletions are non-zero, check `실제로 돌린 것` for the bold explanation.',
       ko: '테스트 수정이나 삭제가 0이 아니면 `실제로 돌린 것`의 굵은 설명에서 이유를 반드시 확인합니다.',
     },
     limit: {
-      en: 'v0.1.1 limit: name and folder rules only. Inline tests inside product files (such as Rust `#[cfg(test)]`) count as `other`, and non-test files under `spec/` count as tests.',
-      ko: 'v0.1.1 한계: 이름과 폴더만 봅니다. Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안 테스트는 `other`로, `spec/` 아래 비테스트 파일은 테스트로 셉니다.',
+      en: 'v0.1.2 limit: name and folder rules only. Inline tests inside product files (such as Rust `#[cfg(test)]`) count as `other`, and non-test files under `spec/` count as tests.',
+      ko: 'v0.1.2 한계: 이름과 폴더만 봅니다. Rust 인라인 `#[cfg(test)]`처럼 제품 파일 안 테스트는 `other`로, `spec/` 아래 비테스트 파일은 테스트로 셉니다.',
     },
   },
   {
@@ -91,8 +91,8 @@ const TOKENS: FactsToken[] = [
       ko: '`n < m`이면 브리프가 가리키는 위치 중 낡았거나 없는 줄이 있습니다.',
     },
     limit: {
-      en: 'v0.1.1 limit: checks only that the line exists at HEAD; a range pointing at the wrong logic still counts.',
-      ko: 'v0.1.1 한계: 그 줄이 존재하는지만 봅니다. 엉뚱한 범위를 가리켜도 있으면 셉니다.',
+      en: 'v0.1.2 limit: checks only that the line exists at HEAD; a range pointing at the wrong logic still counts.',
+      ko: 'v0.1.2 한계: 그 줄이 존재하는지만 봅니다. 엉뚱한 범위를 가리켜도 있으면 셉니다.',
     },
   },
   {
@@ -123,8 +123,8 @@ const TOKENS: FactsToken[] = [
       ko: 'Track 2 변경에서 끝이 `리뷰 최신`이 아니면 마지막 변경에 대한 리뷰가 없는 것이니 재리뷰를 요청할 수 있습니다.',
     },
     limit: {
-      en: 'v0.1.1 limit: unsigned marker. A hand-written report file in `reviews/` can fake `리뷰 최신`.',
-      ko: 'v0.1.1 한계: 서명 없는 표시입니다. 리포트 파일을 손으로 쓰면 속일 수 있습니다.',
+      en: 'v0.1.2 limit: unsigned marker. A hand-written report file in `reviews/` can fake `리뷰 최신`.',
+      ko: 'v0.1.2 한계: 서명 없는 표시입니다. 리포트 파일을 손으로 쓰면 속일 수 있습니다.',
     },
   },
 ];
@@ -132,26 +132,26 @@ const TOKENS: FactsToken[] = [
 const COPY = {
   en: {
     eyebrow: 'Interactive · Facts Line Decoder',
-    barTitle: '<!-- assay-harness:facts --> (v0.1.1 binary output)',
+    barTitle: '<!-- assay-harness:facts --> (v0.1.2 binary output)',
     glossOn: 'Hide EN gloss',
     glossOff: 'Show EN gloss',
     hint: 'Click any token on the dark facts bar to see how verify computes it.',
     howLabel: 'How assay-harness computes it',
     watchLabel: 'What to check in 60 seconds',
-    limitLabel: 'Known limit (v0.1.1)',
+    limitLabel: 'Known limit (v0.1.2)',
     foldSummary: '검증 명령과 테스트 파일 (Check command and test files)',
     foldBody: 'pytest -q · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0',
     sourceTag: 'Binary · Deterministic',
   },
   ko: {
     eyebrow: '인터랙티브 · 사실 줄 해부기',
-    barTitle: '<!-- assay-harness:facts --> (v0.1.1 바이너리 출력)',
+    barTitle: '<!-- assay-harness:facts --> (v0.1.2 바이너리 출력)',
     glossOn: '영문 뜻 숨기기',
     glossOff: '영문 뜻 함께 보기',
     hint: '어두운 사실 줄의 각 항목을 눌러 verify가 어떻게 계산하는지 확인하세요.',
     howLabel: 'assay-harness가 확인하는 방법',
     watchLabel: '60초 검수에서 볼 점',
-    limitLabel: '알려진 한계 (v0.1.1)',
+    limitLabel: '알려진 한계 (v0.1.2)',
     foldSummary: '검증 명령과 테스트 파일',
     foldBody: 'pytest -q · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0',
     sourceTag: '바이너리 · 결정론적 사실',

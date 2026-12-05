@@ -1,17 +1,17 @@
 ---
 title: Known Limits
-description: Six documented boundaries that assay-harness v0.1.1 does not guard against automatically, plus how to keep them in mind during review.
+description: Seven documented boundaries that assay-harness v0.1.2 does not guard against automatically, plus how to keep them in mind during review.
 sidebar:
   order: 2
 ---
 
 import { Badge, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-<Badge text="As of v0.1.1 (2026-12-01)" variant="caution" />
+<Badge text="As of v0.1.2 (2026-12-02)" variant="caution" />
 
-These six limits define what **v0.1.1 does not verify automatically**. Knowing them upfront lets you read every PR brief with clear expectations.
+These seven limits define what **v0.1.2 does not verify automatically**. Knowing them upfront lets you read every PR brief with clear expectations.
 
-## Six limits at a glance
+## Seven limits at a glance
 
 | # | Limit | What is not checked | What protects you instead |
 | --- | --- | --- | --- |
@@ -20,7 +20,8 @@ These six limits define what **v0.1.1 does not verify automatically**. Knowing t
 | **3** | Filename/folder test classification | Inline tests inside product files (e.g. Rust `#[cfg(test)]`) | Read `실제로 돌린 것` and `<details>` |
 | **4** | Original-repo check & `setsid` children | Ignored files, re-edits to already-dirty files, detached sessions | Read-only snapshot isolation + starting from a clean tree |
 | **5** | 5-second post-verify hook timeout | Background subprocesses spawned by the hook | Keep hook scripts simple and synchronous |
-| **6** | Korean facts line & five headings | Localized fixed headers in v0.1.1 | Agent writes answers in your language + translation table |
+| **6** | Reviewer sees files the change edited | A `REVIEW.md` or `AGENTS.md` edited by the change, `codex` loading `AGENTS.md` | Review instructions treat such files as material under review |
+| **7** | Korean facts line & five headings | Localized fixed headers in v0.1.2 | Agent writes answers in your language + translation table |
 
 ---
 
@@ -46,9 +47,13 @@ There is no language-specific AST parsing. Tests inside product files (such as R
 
 When `ASSAY_HARNESS_POST_VERIFY_HOOK` exceeds **5 seconds**, `verify` terminates the hook executable itself. Background child processes spawned by that hook may continue running.
 
-## 6. The facts line and five fixed headings are in Korean
+## 6. The reviewer can still read files the change edited
 
-In v0.1.1, the facts line and the five headings from the embedded brief template are emitted in Korean. Your agent writes all answers in your language; see [Brief Format](/assay-harness/docs/concepts/brief-format/#korean-to-english-reference-v011-fixed-strings) for the translation table.
+The reviewer works in a snapshot of `HEAD`, so a `REVIEW.md` or `AGENTS.md` that the change edited is still there to read. The review instructions tell the reviewer to treat such files as material under review, not as instructions. `claude` runs with `--safe-mode`, which turns off `CLAUDE.md`; whether `codex` loads `AGENTS.md` from its working folder has not been checked.
+
+## 7. The facts line and five fixed headings are in Korean
+
+In v0.1.2, the facts line and the five headings from the embedded brief template are emitted in Korean. Your agent writes all answers in your language; see [Brief Format](/assay-harness/docs/concepts/brief-format/#korean-to-english-reference-v012-fixed-strings) for the translation table.
 
 ---
 

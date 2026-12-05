@@ -1,6 +1,6 @@
 # assay-harness site
 
-Official documentation and interactive landing site for [**assay-harness**](https://github.com/jgoneit/assay-harness) (currently documenting **v0.1.1**, 2026-12-01).
+Official documentation and interactive landing site for [**assay-harness**](https://github.com/jgoneit/assay-harness) (currently documenting **v0.1.2**, 2026-12-02).
 
 - **Live site (GitHub Pages):** https://jgoneit.github.io/assay-harness/
 - **Product repository:** https://github.com/jgoneit/assay-harness
@@ -45,7 +45,7 @@ npm run preview
 
 ## Deployment
 
-Pushes to `main` (or manual `workflow_dispatch`) trigger [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds the static site with `withastro/action` and publishes it to GitHub Pages via `actions/deploy-pages`.
+Pushes touching `site/**` on `main` (or manual `workflow_dispatch`) trigger [`.github/workflows/pages.yml`](../.github/workflows/pages.yml), which builds the static site with `withastro/action` (`path: site`) and publishes it to GitHub Pages via `actions/deploy-pages`.
 
 In GitHub repository settings (**Settings → Pages**), set **Source** to **GitHub Actions**.
 

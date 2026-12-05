@@ -7,7 +7,7 @@ sidebar:
 
 import { Badge, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
 
-<Badge text="v0.1.1" variant="note" /> <Badge text="macOS · Linux" variant="default" /> <Badge text="MIT" variant="default" />
+<Badge text="v0.1.2" variant="note" /> <Badge text="macOS · Linux" variant="default" /> <Badge text="MIT" variant="default" />
 
 **assay-harness** lets you review work finished by an AI coding agent—such as Claude Code, Codex, or agy—and **decide in about a minute whether to trust it, without reading every line of code**.
 
@@ -31,7 +31,7 @@ Fully cancelling an order now makes the coupon usable again instead of leaving i
 Partial cancellations do not restore the coupon. (User confirmed on issue)
 
 ### 실제로 돌린 것  (What actually ran)
-`pytest -q` passed on local PostgreSQL. **Restoring an expired coupon was not tested: no expired coupon in seed data.**
+`pytest -q` passed on local PostgreSQL. **No test reached the expired-coupon branch (traced in code): no expired coupon in seed data.**
 
 ### 직접 볼 곳  (Where to look)
 1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring happen in one transaction.
@@ -41,8 +41,8 @@ Partial cancellations do not restore the coupon. (User confirmed on issue)
 - [ASK] Should an expired coupon be restored too? Right now it is skipped and noted on the cancel record.
 ```
 
-<Aside type="note" title="Output language in v0.1.1">
-The facts line and five fixed headings emitted by the v0.1.1 binary are currently in Korean, while your agent writes all answers in your language. See [Brief Format](/assay-harness/docs/concepts/brief-format/) for the full translation table.
+<Aside type="note" title="Output language in v0.1.2">
+The facts line and five fixed headings emitted by the v0.1.2 binary are currently in Korean, while your agent writes all answers in your language. See [Brief Format](/assay-harness/docs/concepts/brief-format/) for the full translation table.
 </Aside>
 
 ## What you do vs. what your agent does
@@ -62,7 +62,7 @@ assay-harness does not force the same paperwork onto every edit. Your agent pick
 
 - **Track 0 (Trivial)**: Typos, comments, or formatting changes that don't alter behaviour skip `assay-harness` completely.
 - **Track 1 (Default)**: Regular features, bug fixes, and refactors get a passing verification run and a one-page brief.
-- **Track 2 (Risky)**: Changes touching money, permissions, state transitions, migrations, or fragile existing code also get an independent cross-model review.
+- **Track 2 (Risky)**: Changes touching money, permissions, state transitions, migrations, fragile existing code, or areas the repository names as risky also get an independent cross-model review.
 
 ## Why separate facts from judgment?
 

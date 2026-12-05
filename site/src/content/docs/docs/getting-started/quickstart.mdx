@@ -39,10 +39,10 @@ Read every brief in this five-stop order:
 
 | Stop | Where to look | What to check |
 | --- | --- | --- |
-| **1** | **Top facts line** | Confirm the check passed (`통과`), test edits/deletions are `0`, all cited lines exist, unmentioned files are `0`, and Track 2 ends in **`리뷰 최신`** (fresh review). |
+| **1** | **Top facts line** | Confirm the check passed (`통과`), test edits/deletions are `0` (a test named after `줄어듦` lost more lines than it gained), all cited lines exist, unmentioned files are `0`, and Track 2 ends in **`리뷰 최신`** (fresh review). |
 | **2** | **`정해 주세요` (Decisions needed)** | Answer every **`[ASK]`** item. Hard-to-undo choices belong here. |
 | **3** | **`가장 중요한 가정` (Key assumption)** | Check how it is known (`User confirmed`, `Ran it`, `Compared with real data`, `Traced in code`, or `Guess`). Look closer whenever it is a **Guess**. |
-| **4** | **`실제로 돌린 것` (What actually ran)** | Scan **bold** text first: deleted or skipped tests, weakened assertions, and missing or same-family reviews must be bolded here. |
+| **4** | **`실제로 돌린 것` (What actually ran)** | Scan **bold** text first: deleted or skipped tests, weakened assertions, checks that failed and then passed with no fix in between, changed code no check reached, and missing or same-family reviews are bolded here. |
 | **5** | **`직접 볼 곳` (Where to look)** | At most three `path:a-b` spots. If you have time, open only these instead of the whole diff. |
 
 ---

@@ -6,10 +6,10 @@ Read [`DESIGN.md`](DESIGN.md) before changing UI, tokens, or copy.
 
 ## 1. Source of truth for product facts
 
-- Every command, flag, exit code, file path, line budget, skill contract, config key, hook JSON field, and Known Limit on this site MUST match the **assay-harness** product repository at its documented release (**v0.1.1**, 2026-12-01): specifically `README.md`, `README.ko.md`, `docs/design.md`, `internal/verify/brief.md`, and `plugin/skills/*/SKILL.md`.
+- Every command, flag, exit code, file path, line budget, skill contract, config key, hook JSON field, and Known Limit on this site MUST match the **assay-harness** product repository at its documented release (**v0.1.2**, 2026-12-02): specifically `README.md`, `README.ko.md`, `docs/design.md`, `internal/verify/brief.md`, and `plugin/skills/*/SKILL.md`.
 - Never invent features, benchmarks, testimonials, logos, or flags.
 - When updating the site for a new `assay-harness` release, update the version string consistently across `README.md`, `DESIGN.md`, `AGENTS.md`, `src/components/starlight/SiteTitle.astro`, `astro.config.mjs`, landing copy, and the changelog.
-- Be honest about output language: v0.1.1 writes the facts line and the five brief headings in Korean. Show the real output and provide an English overlay or translation table rather than fabricating English binary output.
+- Be honest about output language: v0.1.2 writes the facts line and the five brief headings in Korean. Show the real output and provide an English overlay or translation table rather than fabricating English binary output.
 
 ## 2. Visual & anti-slop rules
 

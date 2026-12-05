@@ -97,7 +97,7 @@ export const landingCopy: Record<Lang, LandingCopy> = {
       ],
     },
     footer: {
-      releaseMeta: 'v0.1.1 · headers in KO, answers in your language',
+      releaseMeta: 'v0.1.2 · headers in KO, answers in your language',
       license: 'MIT License',
       links: {
         docs: 'Docs',
@@ -157,7 +157,7 @@ export const landingCopy: Record<Lang, LandingCopy> = {
       ],
     },
     footer: {
-      releaseMeta: 'v0.1.1 · 2026-12-01',
+      releaseMeta: 'v0.1.2 · 2026-12-02',
       license: 'MIT 라이선스',
       links: {
         docs: '문서',
