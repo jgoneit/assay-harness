@@ -23,14 +23,15 @@ These steps are performed automatically by **your agent**, not typed manually by
 2. **Commits the work**: Commits all changes cleanly so the verification result belongs to one exact commit.
 3. **Runs initial `verify`**: Invokes `assay-harness verify -- <check>` to confirm an `exit 0` pass and initialize `brief.md`.
 4. **Writes the five answers & folded evidence**: Fills in the five fixed headings and `<details>` in your language—flagging hard-to-undo calls as `[ASK]` and solo choices as `[AUTO]` with failure impact.
-5. **Runs independent review *(Track 2 only)***: For money, permissions, state transitions, migrations, or legacy implicit-contract code, the agent runs `assay-harness review` using **another model family** (`claude` ↔ `codex`) when available, and records `fix`, `reject`, or `defer` for each finding. Any missing or same-family review is disclosed in **bold**.
+5. **Runs independent review *(Track 2 only)***: For money, permissions, state transitions, migrations, or legacy implicit-contract code, the agent runs `assay-harness review` using **another model family** (`claude` ↔ `codex`) when available, and records `fix`, `reject`, or `defer` for each finding. Any missing or same-family review is disclosed in **bold**. Each review answer ends with a `Ruled out` list: its entries are not findings, but the agent treats one as a finding when its cited line does not rule the risk out.
 6. **Reruns `verify` & opens the PR**: Reruns `verify` after editing the brief or making follow-up commits so the top facts line matches the final state, then submits the brief as the PR body.
 
 ## Brief-writing rules the agent follows
 
 - **Keep it readable in 60 seconds**: At most three short plain sentences per heading above the fold.
 - **Grade the key assumption**: Tags the main assumption with `User confirmed`, `Ran it`, `Compared with real data`, `Traced in code`, or `Guess`.
-- **Bold every risk**: Deleted/skipped tests, weakened expectations, and missing or same-family reviews must appear in **bold** under `실제로 돌린 것` (What actually ran).
+- **Bold every risk**: Deleted/skipped tests, weakened expectations, checks that failed and then passed with no fix in between, changed code that no check reached (and whether that was measured or traced), and missing or same-family reviews must appear in **bold** under `실제로 돌린 것` (What actually ran).
+- **Write for a public PR**: The brief becomes a public pull request body. It describes the change as it stands at `HEAD` (how each review finding was handled goes in the fold), uses paths relative to the repository root with no absolute path, home directory or user name, and does not copy the facts line's numbers into its text because `verify` rewrites them.
 - **At most three spots**: `직접 볼 곳` (Where to look) points to at most three `path:a-b` ranges with their concrete risk.
 
 ## What you check

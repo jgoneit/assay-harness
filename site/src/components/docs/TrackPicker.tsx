@@ -14,6 +14,7 @@ type FactorId =
   | 'state'
   | 'migrations'
   | 'brownfield'
+  | 'named'
   | 'unsure';
 
 interface Factor {
@@ -65,6 +66,15 @@ const FACTORS: Factor[] = [
     tier: 2,
     title: { en: 'Existing code with implicit contracts', ko: '암묵 계약이 많은 기존 코드' },
     desc: { en: 'Unwritten behaviour other code relies on', ko: '다른 코드가 기대고 있지만 적어 두지 않은 동작' },
+  },
+  {
+    id: 'named',
+    tier: 2,
+    title: { en: 'Area the repository names as risky', ko: '저장소가 위험하다고 적어 둔 영역' },
+    desc: {
+      en: "A path or component that the repository's AGENTS.md or REVIEW.md named as risky before the change",
+      ko: '변경 전부터 저장소의 AGENTS.md나 REVIEW.md가 위험하다고 지목한 경로·구성요소',
+    },
   },
   {
     id: 'unsure',

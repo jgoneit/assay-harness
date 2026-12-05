@@ -17,7 +17,7 @@ import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 | --- | --- | --- |
 | `.assay-harness.json` | `review` | `--reviewer` 플래그를 생략했을 때 사용할 기본 리뷰어 목록 |
 | `REVIEW.md` | `review` | 프로젝트 고유 도메인 규칙·주의사항을 리뷰 패킷에 자동 포함 |
-| `ASSAY_HARNESS_POST_VERIFY_HOOK` | `verify` *(main)* | 검증 종료 시 실행 결과 JSON 한 줄을 받을 외부 프로그램 절대경로 |
+| `ASSAY_HARNESS_POST_VERIFY_HOOK` | `verify` | 검증 종료 시 실행 결과 JSON 한 줄을 받을 외부 프로그램 절대경로 |
 
 ---
 
@@ -40,7 +40,7 @@ import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ## 프로젝트 리뷰 지침 (`REVIEW.md`)
 
-저장소 루트에 `REVIEW.md`를 만들어 두면 `assay-harness review`가 리뷰 패킷에 자동으로 포함합니다. 리뷰어가 우리 서비스의 핵심 불변 조건을 놓치지 않게 짧은 규칙 위주로 적어 두면 효과적입니다.
+저장소 루트에 `REVIEW.md`를 만들어 두면 `assay-harness review`가 **기준 커밋(base)** 시점의 이 파일을 읽어 리뷰 패킷에 자동으로 포함합니다. 리뷰 대상 diff 안에서 고친 `REVIEW.md`는 그 리뷰에는 적용되지 않고, 그 커밋을 기준으로 삼는 이후 리뷰부터 적용됩니다. 리뷰어가 우리 서비스의 핵심 불변 조건을 놓치지 않게 짧은 규칙 위주로 적어 두면 효과적입니다.
 
 ```markdown title="REVIEW.md 예시"
 # 프로젝트 리뷰 주의사항
@@ -56,9 +56,7 @@ import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ## 검증 뒤 훅 환경 변수 (`ASSAY_HARNESS_POST_VERIFY_HOOK`)
 
-<Aside type="note" title="v0.1.1 이후 main 브랜치 반영">
-이 환경 변수는 v0.1.1 이후 `main`에 추가된 기능입니다. 자세한 JSON 형식과 수집 스크립트 예시는 [`verify` — 검증 뒤 훅](/assay-harness/ko/docs/commands/verify/#검증-뒤-훅)을 참고하세요.
-</Aside>
+자세한 JSON 형식과 수집 스크립트 예시는 [`verify` — 검증 뒤 훅](/assay-harness/ko/docs/commands/verify/#검증-뒤-훅)을 참고하세요.
 
 ```sh
 export ASSAY_HARNESS_POST_VERIFY_HOOK="$HOME/.local/bin/assay-log-verify"

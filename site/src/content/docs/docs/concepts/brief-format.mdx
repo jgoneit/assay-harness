@@ -64,16 +64,17 @@ Click any segment below to see how `assay-harness` checks it and where its hones
 
 <FactsLineDecoder lang="en" client:visible />
 
-### Korean-to-English reference (v0.1.1 fixed strings)
+### Korean-to-English reference (v0.1.2 fixed strings)
 
-In v0.1.1, the facts line and five fixed headings are emitted in Korean while your agent writes its answers in your language:
+In v0.1.2, the facts line and five fixed headings are emitted in Korean while your agent writes its answers in your language:
 
-| Korean string in v0.1.1 | English meaning |
+| Korean string in v0.1.2 | English meaning |
 | --- | --- |
 | `자동 확인 a (변경 전 b)` | Checked by assay-harness: HEAD `a`, base `b` |
 | `검증 통과 / 실패 12.4초` | Check passed / failed, elapsed time |
 | `테스트 외 N파일 +x/-y` | Non-test changed files and added/deleted lines |
 | `테스트 추가 a · 수정 b · 삭제 c` | Added, changed, and deleted test files (deleted files are named inline) |
+| `줄어듦` | A changed test file that lost more lines than it gained (named inline after `수정`) |
 | `가리킨 줄 m/n 있음` | `m` of `n` backtick `path:line` / `path:a-b` references exist at HEAD |
 | `브리프에 없는 변경 파일 N` | Non-test changed files never mentioned in backticks in the brief |
 | `리뷰 최신 / 낡음 / 없음` | Independent review status for current tree & base: fresh / stale / none |
@@ -93,7 +94,7 @@ Your agent fills each heading in at most three short plain sentences:
 1. **`### 무엇이 바뀌었나` (What changed)** — The visible effect for users or callers (no raw file-path lists).
 2. **`### 가장 중요한 가정` (Key assumption)** — The single assumption that breaks the change if wrong, tagged with how it is known:
    - `User confirmed` · `Ran it` · `Compared with real data` · `Traced in code` · `Guess` *(inspect closer on a Guess)*
-3. **`### 실제로 돌린 것` (What actually ran)** — What checks ran and what real dependencies were exercised. **Deleted or skipped tests, weakened expectations, and missing or same-family reviews must be bolded.**
+3. **`### 실제로 돌린 것` (What actually ran)** — What checks ran and what real dependencies were exercised. **Deleted or skipped tests, weakened expectations, checks that failed and then passed with no fix in between, changed code that no check reached, and missing or same-family reviews must be bolded.**
 4. **`### 직접 볼 곳` (Where to look)** — At most three `path:a-b` ranges, each with what could go wrong there.
 5. **`### 정해 주세요` (Decisions needed)** — Hard-to-undo choices (stored data, permissions, migrations, public interfaces) marked **`[ASK]`**.
 
@@ -124,7 +125,7 @@ Kept collapsed on PRs so the 60-second read stays uncluttered:
   />
   <LinkCard
     title="Known Limits"
-    description="Review the six boundaries v0.1.1 does not check automatically."
+    description="Review the seven boundaries v0.1.2 does not check automatically."
     href="/assay-harness/docs/reference/known-limits/"
   />
 </CardGrid>

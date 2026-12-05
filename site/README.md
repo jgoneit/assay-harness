@@ -1,6 +1,6 @@
 # assay-harness site
 
-Official documentation and interactive landing site for [**assay-harness**](https://github.com/jgoneit/assay-harness) (currently documenting **v0.1.1**, 2026-12-01).
+Official documentation and interactive landing site for [**assay-harness**](https://github.com/jgoneit/assay-harness) (currently documenting **v0.1.2**, 2026-12-02).
 
 - **Live site (GitHub Pages):** https://jgoneit.github.io/assay-harness/
 - **Product repository:** https://github.com/jgoneit/assay-harness
