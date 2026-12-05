@@ -1,0 +1,53 @@
+---
+title: assay-harness (Core Skill)
+description: The six handoff steps your AI agent runs automatically when finishing a change or opening a PR.
+sidebar:
+  order: 2
+---
+
+import { Badge, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="Core skill" variant="success" />
+
+The **`assay-harness` core skill** loads automatically when your agent finishes a change or opens a pull request. It never restricts *how* the agent plans or codes—it fixes only **what the finished handoff must show**.
+
+<Aside type="tip" title="Asking for it in chat">
+Usually your agent activates it automatically at handoff. You can also ask explicitly: *"finish up, run verify, and write the PR brief."*
+</Aside>
+
+## The six handoff steps your agent performs
+
+These steps are performed automatically by **your agent**, not typed manually by you:
+
+1. **Selects a Track**: The agent evaluates the change against [Tracks 0, 1, and 2](/assay-harness/docs/concepts/tracks/) (taking the higher Track when unsure). Trivial Track 0 edits stop here.
+2. **Commits the work**: Commits all changes cleanly so the verification result belongs to one exact commit.
+3. **Runs initial `verify`**: Invokes `assay-harness verify -- <check>` to confirm an `exit 0` pass and initialize `brief.md`.
+4. **Writes the five answers & folded evidence**: Fills in the five fixed headings and `<details>` in your language—flagging hard-to-undo calls as `[ASK]` and solo choices as `[AUTO]` with failure impact.
+5. **Runs independent review *(Track 2 only)***: For money, permissions, state transitions, migrations, or legacy implicit-contract code, the agent runs `assay-harness review` using **another model family** (`claude` ↔ `codex`) when available, and records `fix`, `reject`, or `defer` for each finding. Any missing or same-family review is disclosed in **bold**.
+6. **Reruns `verify` & opens the PR**: Reruns `verify` after editing the brief or making follow-up commits so the top facts line matches the final state, then submits the brief as the PR body.
+
+## Brief-writing rules the agent follows
+
+- **Keep it readable in 60 seconds**: At most three short plain sentences per heading above the fold.
+- **Grade the key assumption**: Tags the main assumption with `User confirmed`, `Ran it`, `Compared with real data`, `Traced in code`, or `Guess`.
+- **Bold every risk**: Deleted/skipped tests, weakened expectations, and missing or same-family reviews must appear in **bold** under `실제로 돌린 것` (What actually ran).
+- **At most three spots**: `직접 볼 곳` (Where to look) points to at most three `path:a-b` ranges with their concrete risk.
+
+## What you check
+
+When the PR arrives, follow the [60-second reading order](/assay-harness/docs/getting-started/quickstart/#the-60-second-reading-order): facts line → `[ASK]` → assumption grade → bold warnings → pointed lines.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Brief Format"
+    description="See a full annotated brief and explore every facts-line token."
+    href="/assay-harness/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="decision-table Skill"
+    description="Pin down multi-condition rules and missing edge cases before coding."
+    href="/assay-harness/docs/skills/decision-table/"
+  />
+</CardGrid>

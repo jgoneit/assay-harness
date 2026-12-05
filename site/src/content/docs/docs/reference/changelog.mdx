@@ -1,0 +1,63 @@
+---
+title: Changelog
+description: Release history and upgrade notes for assay-harness from v0.1.0 through v0.1.1 and subsequent updates on main.
+sidebar:
+  order: 3
+---
+
+import { Aside, Badge, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+Release history and upgrade notes for `assay-harness`. Prebuilt binaries and `SHA256SUMS` are published on [GitHub Releases](https://github.com/jgoneit/assay-harness/releases).
+
+---
+
+## On `main` after v0.1.1 (2026-12-02)
+
+<Badge text="Unreleased on main" variant="note" />
+
+- **Added — Post-verify hook (`ASSAY_HARNESS_POST_VERIFY_HOOK`)**: Lets external tools collect verify runs as one JSON line on stdin without adding an internal event log to the repo (absolute path only, 5-second timeout, never alters `verify`'s exit code). See [`verify` — Post-verify hook](/assay-harness/docs/commands/verify/#post-verify-hook).
+- **Improved — Workflow documentation**: Clarified "How it works" across both `README.md` and `README.ko.md`.
+
+---
+
+## v0.1.1 (2026-12-01)
+
+<Badge text="Current release" variant="success" />
+
+- **Changed — Private runtime folder moved into Git directory**: Moved `brief.md`, `reviews/`, and temporary decision tables out of `.assay-harness/` in the working tree into `git rev-parse --git-path assay-harness`. Files cannot be accidentally committed, need no `.gitignore` rule, and stay isolated per linked worktree.
+- **Hardened — Read-only review snapshots**: Committed symlinks are written as plain files holding their target path, and `GIT_DIR=/dev/null` is passed to reviewer processes so committed `.git` entries cannot point back to the original repo.
+- **Changed — Removed `agy` reviewer adapter**: Kept `claude` and `codex` for `assay-harness review` after `agy` timed out across six real runs (`agy` remains supported as a skill host).
+- **Improved — Base-aware review freshness**: Marks `리뷰 최신` (fresh) only when the report matches both `HEAD`'s tree and `verify`'s `base` with at least one `ok` reviewer.
+- **Improved — Fail-fast base resolution**: Stops with `exit 4` immediately if `git` fails to start or is killed by a signal while resolving a base candidate.
+- **Restructured — Result-oriented skills**: Organized plugin skills into one core skill (`assay-harness`, ≤70 lines) and three optional skills (`decision-table`, `brownfield`, `evidence`, each ≤40 lines).
+
+<Aside type="tip" title="Upgrading from v0.1.0 to v0.1.1">
+Delete the legacy `.assay-harness/` folder from your working tree and remove its line from `.git/info/exclude`.
+</Aside>
+
+---
+
+## v0.1.0 (2026-12-01)
+
+<Badge text="Initial release" variant="default" />
+
+Initial public release of `assay-harness` (v2), succeeding [Jaekit](https://github.com/jgoneit/jaekit) v1:
+
+- **`assay-harness verify`**: Clean-commit verification (`exit 3`), direct no-shell execution, post-run repo immutability guard (`exit 4`), filename/folder test classification, atomic facts-block updates, and brief line-reference checks.
+- **`assay-harness review`**: 256 KiB fixed packet cap, isolated read-only HEAD snapshot, 10-minute per-reviewer timeout, original-repo immutability guard, and plain-Markdown reports.
+- **Config & distribution**: `.assay-harness.json` (`reviewers` single key), plugin manifests for Claude Code, Codex, and agy, and macOS/Linux (`arm64`/`amd64`) release binaries with `SHA256SUMS`.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Installation & Updating"
+    description="Install or update the binary and agent plugins."
+    href="/assay-harness/docs/getting-started/installation/"
+  />
+  <LinkCard
+    title="Known Limits"
+    description="Review the six documented boundaries of v0.1.1."
+    href="/assay-harness/docs/reference/known-limits/"
+  />
+</CardGrid>

@@ -1,0 +1,93 @@
+---
+title: Configuration
+description: Optional configuration via .assay-harness.json, REVIEW.md, ASSAY_HARNESS_POST_VERIFY_HOOK, and the private Git runtime directory.
+sidebar:
+  order: 3
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+**Zero configuration is required to start.**
+
+Use the optional files below only when you want default reviewers for a repository, project-specific review guidelines, or external telemetry collection.
+
+## Optional settings at a glance
+
+| Setting | Used by | Purpose |
+| --- | --- | --- |
+| `.assay-harness.json` | `review` | Default reviewer list when `--reviewer` is omitted |
+| `REVIEW.md` | `review` | Project domain rules automatically included in every review packet |
+| `ASSAY_HARNESS_POST_VERIFY_HOOK` | `verify` *(main)* | Absolute path to an executable receiving one JSON line per verify run |
+
+---
+
+## Default reviewers (`.assay-harness.json`)
+
+Place `.assay-harness.json` at the repository root so you don't have to pass `--reviewer` on every `assay-harness review` run:
+
+```json title=".assay-harness.json"
+{
+  "reviewers": ["codex"]
+}
+```
+
+- **`reviewers`** is the only supported key.
+- Allowed values are `"claude"` and `"codex"`. Unknown keys or invalid JSON exit **`2`**.
+- Explicit `--reviewer` flags on the CLI override the config file.
+- `verify` never reads `.assay-harness.json`.
+
+---
+
+## Project review guidelines (`REVIEW.md`)
+
+If a `REVIEW.md` file exists at your repository root, `assay-harness review` automatically embeds it in the review packet. Keep it short and focused on domain invariants:
+
+```markdown title="Example REVIEW.md"
+# Project review rules
+
+- Every database query must stay scoped to the caller's `tenant_id`.
+- Payment and coupon state transitions must be safe under duplicate retries.
+- Do not change field names or types on public REST responses without backward compatibility.
+```
+
+*(Because the full review packet is capped at 256 KiB, keep `REVIEW.md` concise.)*
+
+---
+
+## Post-verify hook (`ASSAY_HARNESS_POST_VERIFY_HOOK`)
+
+<Aside type="note" title="Available on main after v0.1.1">
+This environment variable was added on `main` after v0.1.1. See [`verify` — Post-verify hook](/assay-harness/docs/commands/verify/#post-verify-hook) for the JSON schema and collector script.
+</Aside>
+
+```sh
+export ASSAY_HARNESS_POST_VERIFY_HOOK="$HOME/.local/bin/assay-log-verify"
+```
+
+---
+
+## Private runtime directory
+
+Briefs (`brief.md`), review reports (`reviews/<12-char tree>.md`), and temporary decision tables (`spec-<name>.md`) live inside your **Git directory** (typically `.git/assay-harness/`):
+
+```sh title="Inspect your runtime folder path"
+git rev-parse --git-path assay-harness
+```
+
+- Never appears in your working tree—cannot be accidentally committed and needs no `.gitignore` rule.
+- Linked Git worktrees each get their own isolated folder automatically.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="assay-harness verify"
+    description="Review execution rules, exit codes, and the post-verify hook JSON schema."
+    href="/assay-harness/docs/commands/verify/"
+  />
+  <LinkCard
+    title="assay-harness review"
+    description="Review the 256 KiB packet layout and read-only snapshot isolation."
+    href="/assay-harness/docs/commands/review/"
+  />
+</CardGrid>

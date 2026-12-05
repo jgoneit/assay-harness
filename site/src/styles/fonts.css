@@ -1,0 +1,17 @@
+/* Self-hosted fonts from npm — zero CDN or external runtime calls.
+ * Geist Variable sits ahead of Pretendard Variable in --ah-font-sans so English
+ * pages render Latin glyphs from Geist without fetching Hangul subset chunks. */
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+
+/* Metric-matched fallback for Geist Variable to minimize cold-cache swap CLS */
+@font-face {
+  font-family: 'Geist Fallback';
+  src: local('Helvetica Neue'), local('Arial');
+  size-adjust: 103.5%;
+  ascent-override: 93%;
+  descent-override: 23%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}

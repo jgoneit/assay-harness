@@ -1,0 +1,53 @@
+---
+title: brownfield
+description: 문서나 테스트가 부족한 기존 운영 코드(brownfield)를 고칠 때 에이전트가 영향 범위와 기존 동작을 먼저 확인하게 하는 선택 스킬입니다.
+sidebar:
+  order: 4
+---
+
+import { Badge, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="선택 스킬" variant="note" />
+
+<strong><code>brownfield</code></strong>는 문서나 테스트가 부족해 현재 동작과 호출처를 완전히 알기 어려운 <strong>기존 운영 코드(레거시 모듈, 공용 DB 테이블 등)</strong>를 고칠 때 에이전트가 선택하는 스킬입니다.
+
+<Aside type="tip" title="채팅으로 직접 요청할 때">
+“이 코드는 다른 곳에서 어떻게 쓰는지 잘 모르니, 먼저 영향받는 곳을 조사하고 현재 동작을 테스트로 고정한 뒤 고쳐 줘.”
+</Aside>
+
+## 에이전트가 해 주는 일
+
+1. **텍스트 검색이 놓치는 영향 범위 파악**: 직접 호출뿐 아니라 배치 작업, 웹훅, SQL 뷰, 공용 테이블 컬럼, 설정 파일까지 찾아 <strong>이 코드를 불러 쓰는 모든 곳(호출자·연동 시스템)</strong>을 정리합니다.
+2. **외부에서 보이는 현재 동작을 테스트로 고정**: 코드를 고치기 전에 의도가 불분명한 동작은 처음 도입된 커밋과 PR을 먼저 확인하고, 기존 동작을 `유지` / `변경` / `불분명`으로 나눈 뒤 테스트로 고정합니다.
+3. **실제 데이터와 대조**: 가능한 범위에서 실제 스키마·샘플 데이터·운영 로그와 비교해, 코드만 보고 추측한 내용과 실제 데이터가 어긋나지 않는지 확인합니다.
+4. **확인하지 못한 부분과 보호 장치 기록**: 접근 권한이나 환경 제약으로 끝내 확인하지 못한 부분은 숨기지 않고, 대신 무엇으로 보호하는지(기능 플래그, 단계적 배포, 모니터링 알림 등)를 브리프에 남깁니다.
+
+## 브리프 `<details>`에 남는 결과 예시
+
+```markdown title="brownfield 적용 시 브리프 접힌 근거 예시"
+- 영향받는 호출자: `billing-worker`(야간 정산 배치), `admin-api/export.py` (CSV 내보내기)
+- 기존 동작 정리:
+  - 유지: `status == "archived"` 주문은 정산 합계에서 제외 (`test_archived_excluded`로 고정)
+  - 변경: `discount_amount`가 null일 때 0 대신 기본값 처리
+- 실제 데이터 대조: 최근 30일 샘플 1,200건 중 `discount_amount IS NULL` 14건 확인
+- 확인하지 못한 범위: 외부 정산 파트너 API의 필드 길이 제한 — 기능 플래그(`COUPON_V2`)로 10%부터 단계 배포 예정
+```
+
+<Aside type="note" title="Track 2 독립 리뷰와 함께 쓰입니다">
+기존 운영 코드 수정은 [Track 2](/assay-harness/ko/docs/concepts/tracks/)에 해당합니다. 에이전트는 파악한 호출자 목록을 `assay-harness review --context`에도 함께 넘겨, 독립 리뷰어가 누락된 영향을 함께 점검하게 합니다.
+</Aside>
+
+## 다음 단계
+
+<CardGrid>
+  <LinkCard
+    title="evidence"
+    description="버그 수정과 리팩터링이 실제로 동작하는지 전후 증거를 남기는 선택 스킬입니다."
+    href="/assay-harness/ko/docs/skills/evidence/"
+  />
+  <LinkCard
+    title="위험도와 Track"
+    description="기존 코드 수정이 Track 2로 분류되는 이유와 절차를 확인합니다."
+    href="/assay-harness/ko/docs/concepts/tracks/"
+  />
+</CardGrid>

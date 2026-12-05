@@ -1,0 +1,122 @@
+---
+title: 빠른 시작
+description: 설치 후 AI 에이전트와 함께 쓰는 일상 흐름과 1분 브리프 읽기 순서를 안내합니다.
+sidebar:
+  order: 3
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+아직 바이너리와 플러그인을 설치하지 않았다면 먼저 [설치 안내](/assay-harness/ko/docs/getting-started/installation/)를 마쳐 주세요.
+
+---
+
+## 방법 1. 평소처럼 AI 에이전트와 쓰기 (권장)
+
+플러그인을 설치해 두면 **사람이 터미널 명령을 외워서 칠 필요가 없습니다.** 작업을 마칠 때 핵심 스킬이 자동으로 작동해 검증과 브리프 작성까지 끝내 줍니다.
+
+<Steps>
+1. **평소처럼 작업을 시킵니다**
+
+   Claude Code, Codex, agy 채팅창에 하던 대로 요청합니다.
+   ```text
+   주문을 전액 취소하면 사용했던 쿠폰을 복원하도록 고쳐 줘.
+   끝나면 검증하고 브리프 정리해 줘.
+   ```
+
+2. **에이전트가 알아서 마무리합니다**
+
+   에이전트가 변경을 커밋하고, 프로젝트의 테스트 명령을 `assay-harness verify`로 실행한 뒤, 브리프(`.git/assay-harness/brief.md`)를 채우고 PR 본문으로 올립니다. 결제·권한 같은 위험한 변경(Track 2)이면 다른 모델의 독립 리뷰까지 받습니다.
+
+3. **사람은 1분 동안 브리프 한 장만 읽고 결정합니다**
+
+   GitHub PR을 쓰지 않고 혼자 로컬에서 작업할 때는 에이전트에게 “브리프 내용 보여 줘”라고 하거나 터미널에서 `cat "$(git rev-parse --git-path assay-harness/brief.md)"`로 바로 읽을 수 있습니다.
+</Steps>
+
+### 1분 브리프 읽기 순서
+
+브리프가 올라오면 위에서부터 아래 다섯 지점만 확인하면 됩니다.
+
+| 순서 | 확인할 위치 | 무엇을 보나요? |
+| --- | --- | --- |
+| **1** | **맨 위 사실 줄** | 검증이 **통과**했는지, 기존 테스트 수정·삭제가 `0`인지, 가리킨 줄이 모두 있고 브리프에 없는 변경 파일이 `0`인지 확인합니다. 위험한 변경이라면 끝이 <strong><code>리뷰 최신</code></strong>인지 봅니다. |
+| **2** | **`정해 주세요`** | **`[ASK]`** 표시가 붙은 항목에 답합니다. 되돌리기 어려운 결정은 여기에 모여 있습니다. |
+| **3** | **`가장 중요한 가정`** | 그 가정이 맞다고 보는 근거가 `사용자 확인`·`돌려 봄`·`데이터 대조`·`코드로 따라감`·`추측` 중 무엇인지 봅니다. <strong><code>추측</code></strong>이면 한 번 더 따져 봅니다. |
+| **4** | **`실제로 돌린 것`** | **굵은 글씨**를 먼저 봅니다. 지우거나 건너뛴 테스트, 약해진 검사, 받지 못했거나 같은 계열 모델에게만 받은 리뷰가 여기에 굵게 적힙니다. |
+| **5** | **`직접 볼 곳`** | 많아야 세 곳입니다. 시간이 있으면 전체 diff 대신 여기만 열어 봅니다. |
+
+---
+
+## 방법 2. 명령어로 직접 한 바퀴 체험하기
+
+에이전트 없이 동작 원리를 직접 확인하고 싶다면 Git 저장소의 작업 브랜치에서 아래 5단계를 실행해 볼 수 있습니다.
+
+<Steps>
+1. **작업 브랜치에서 변경 사항을 커밋합니다**
+
+   `verify`는 기본 브랜치(`origin/HEAD` 또는 `main`)와 현재 `HEAD`의 차이를 계산하며, 커밋하지 않은 변경이 남아 있으면 실행을 거부(`exit 3`)합니다. 작업 브랜치에서 변경을 커밋한 뒤 실행하세요.
+   ```sh
+   git checkout -b feat/restore-coupon
+   # ... 파일 수정 ...
+   git add -A && git commit -m "주문 전액 취소 시 쿠폰 복원"
+   ```
+
+2. **첫 검증을 실행합니다**
+
+   `--` 뒤에 평소 쓰는 프로젝트 검증 명령(`pytest`, `npm test`, `go test ./...` 등)을 그대로 넣습니다.
+   ```sh
+   assay-harness verify -- pytest -q
+   ```
+   실행이 통과하면 브리프 파일이 생성되고, 터미널에 아래와 같은 사실 줄이 출력됩니다:
+   ```text
+   <!-- assay-harness:facts -->
+   **자동 확인** `4c2e9a1` (변경 전 `b71d03f`) · 검증 **통과** 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 2 (`shop/orders/cancel.py`, `shop/coupons/models.py`) · 리뷰 없음
+   <!-- /assay-harness:facts -->
+   ```
+
+3. **브리프의 다섯 질문에 답을 적습니다**
+
+   브리프 파일을 열어 다섯 제목 아래 내용을 채웁니다. 맨 위 `<!-- assay-harness:facts -->` 블록은 도구가 자동으로 덮어쓰므로 건드리지 않습니다.
+   ```sh
+   # 브리프 파일 경로 확인 (원하는 에디터로 열기: code, open, vim 등)
+   git rev-parse --git-path assay-harness/brief.md
+   ```
+
+4. **검증을 한 번 더 실행해 사실 줄을 갱신합니다**
+
+   브리프를 고친 뒤 다시 돌리면 작성한 본문은 그대로 두고, 검증 명령을 다시 실행해 맨 위 사실 블록 전체(`가리킨 줄`, `브리프에 없는 변경 파일`, 실행 시간 등)를 최신 상태로 다시 기록합니다.
+   ```sh
+   assay-harness verify -- pytest -q
+   ```
+
+5. **PR 본문으로 올리거나 내용을 확인합니다**
+
+   GitHub CLI(`gh`)를 쓴다면 브리프를 그대로 PR 본문으로 넘길 수 있습니다.
+   ```sh
+   gh pr create --body-file "$(git rev-parse --git-path assay-harness/brief.md)"
+   ```
+</Steps>
+
+<Aside type="tip" title="작업 크기에 따른 깊이 (Track 0 · 1 · 2)">
+오타·서식 수정(Track 0)에는 아예 쓰지 않고, 일반 변경(Track 1)은 브리프까지, 결제·권한·마이그레이션 같은 위험한 변경(Track 2)에는 독립 리뷰까지 받습니다. 자세한 기준은 [위험도와 Track](/assay-harness/ko/docs/concepts/tracks/)에서 확인하세요.
+</Aside>
+
+## 다음 단계
+
+<CardGrid>
+  <LinkCard
+    title="실습 튜토리얼"
+    description="연습용 임시 저장소에서 처음부터 끝까지 안전하게 따라 해 봅니다."
+    href="/assay-harness/ko/docs/getting-started/tutorial/"
+  />
+  <LinkCard
+    title="브리프 형식"
+    description="사실 줄 항목 하나하나와 다섯 질문의 규칙을 살펴봅니다."
+    href="/assay-harness/ko/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="스킬 개요"
+    description="AI가 자동으로 골라 쓰는 핵심 스킬 1개와 선택 스킬 3개를 확인합니다."
+    href="/assay-harness/ko/docs/skills/overview/"
+  />
+</CardGrid>

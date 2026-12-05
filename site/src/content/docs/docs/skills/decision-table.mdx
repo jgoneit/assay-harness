@@ -1,0 +1,58 @@
+---
+title: decision-table
+description: Optional skill that has your agent map multi-condition rules, five commonly missed gaps, and one batched list of questions before coding.
+sidebar:
+  order: 3
+---
+
+import { Badge, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="Optional skill" variant="note" />
+
+**`decision-table`** activates when a request involves multiple conditions or leaves edge cases unstated. Instead of guessing silently in code, **your agent lays out a decision table and asks one concise batch of questions first**.
+
+<Aside type="tip" title="Asking for it in chat">
+*"Before coding, put the edge cases into a decision table and ask me anything unstated in one batch with recommendations."*
+</Aside>
+
+## What your agent produces
+
+1. **A decision table**: Maps each combination of conditions to its concrete expected outcome.
+2. **Audit of five gaps requests rarely state**:
+   - **Counts & ownership**: 0, 1, or many items, and accessing another user's records
+   - **Lifecycle**: Already cancelled, expired, archived, or deleted states
+   - **Concurrency**: Duplicate simultaneous requests or out-of-order events
+   - **Allowed & unique values**: Empty inputs, boundary limits, and duplicates
+   - **Failure leftovers**: Whether partial side effects roll back or remain on mid-way failure
+3. **One batched question list**: Your agent checks code and Git history for anything it can answer itself, and asks **only the decisions a human must make**, each paired with a recommended answer.
+
+## Example output
+
+For *"restore coupons on order cancellation"*, your agent produces a table like this before writing code:
+
+| Cancel type | Coupon state | Expected behaviour | Notes |
+| --- | --- | --- | --- |
+| Full cancel | Used · valid | Restore coupon to usable | Single transaction |
+| Partial cancel | Used · valid | Keep coupon used (do not restore) | Confirmed by user |
+| Full cancel | Used · **expired** | **Needs decision (`[ASK]`)** | Recommended: skip & log |
+| Duplicate cancel | Already cancelled | No-op (prevent double restore) | Guard concurrent requests |
+
+## Where the decision table lives
+
+- **Single-PR work**: Kept privately inside your Git directory (`.git/assay-harness/spec-<name>.md`). Once implemented, each row becomes a **test case** and the summary moves into the brief.
+- **Multi-PR work**: Kept in a single comment on the originating GitHub issue. Because issues are public, **your agent always asks your permission before creating an issue or posting/editing a comment.**
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="brownfield"
+    description="Map hidden callers and pin existing behaviour before editing legacy code."
+    href="/assay-harness/docs/skills/brownfield/"
+  />
+  <LinkCard
+    title="evidence"
+    description="Record before/after bug reproductions and refactor verification."
+    href="/assay-harness/docs/skills/evidence/"
+  />
+</CardGrid>

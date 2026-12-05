@@ -1,0 +1,60 @@
+---
+title: 스킬 개요
+description: 플러그인을 설치하면 AI 에이전트가 자동으로 불러 쓰는 핵심 스킬 1개와 선택 스킬 3개를 안내합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+**스킬은 사람이 직접 실행하는 CLI 명령이 아닙니다.**
+
+[플러그인을 한 번 설치](/assay-harness/ko/docs/getting-started/installation/#2-에이전트-플러그인-설치)해 두면 **Claude Code, Codex, agy가 작업 성격에 맞춰 자동으로 불러와 따르는 규칙**입니다. 물론 원할 때 채팅으로 “결정표부터 정리해 줘”, “검증하고 브리프 써 줘”처럼 말로 요청해도 바로 작동합니다.
+
+## 4개 스킬 한눈에 보기
+
+| 스킬 | 구분 | 에이전트가 언제 고르나요? | 사람에게 생기는 결과물 |
+| --- | --- | --- | --- |
+| [`assay-harness`](/assay-harness/ko/docs/skills/assay-harness/) | **핵심 스킬** | 작업을 마무리하거나 PR을 열 때 | `verify` 사실 줄 + 다섯 질문 브리프 + Track 2 독립 리뷰 |
+| [`decision-table`](/assay-harness/ko/docs/skills/decision-table/) | 선택 스킬 | 조건·예외가 여러 개이거나 요구사항에 빈틈이 있을 때 | 경우의 수 결정표 + 빠뜨린 조건 점검 + 한 번에 묻는 질문 목록 |
+| [`brownfield`](/assay-harness/ko/docs/skills/brownfield/) | 선택 스킬 | 문서·테스트가 부족한 기존 운영 코드를 고칠 때 | 영향받는 호출자 목록 + 기존 동작 고정 테스트 + 실제 데이터 대조 |
+| [`evidence`](/assay-harness/ko/docs/skills/evidence/) | 선택 스킬 | 버그를 고치거나 리팩터링할 때 | 고치기 전 실패·고친 뒤 통과 재현 기록 또는 리팩터링 동일 동작 증거 |
+
+## 왜 선택 스킬을 자동으로 강제하지 않나요?
+
+핵심 스킬(`assay-harness`)은 선택 스킬 3개를 강제로 호출하지 않습니다. 에이전트가 각 스킬의 짧은 설명을 읽고 **정말 필요할 때만** 스스로 꺼내 씁니다.
+
+- 덕분에 단순한 작업에 불필요한 문서가 생기지 않고, 모델이 좋아질수록 스스로 판단하는 장점이 그대로 살아납니다.
+- 각 스킬 파일은 에이전트의 컨텍스트를 낭비하지 않도록 짧게 유지됩니다(핵심 스킬 70줄 이하, 선택 스킬 각 40줄 이하).
+
+<Aside type="tip" title="채팅으로 직접 요청할 수도 있습니다">
+에이전트가 선택 스킬을 자동으로 고르지 않았더라도, 채팅으로 아래처럼 편하게 말하면 바로 적용됩니다.
+- *"구현하기 전에 조건과 예외를 결정표로 먼저 정리해 줘."*
+- *"기존 코드에 영향받는 곳이 많을 것 같으니 먼저 조사하고 안전망부터 잡아 줘."*
+- *"이 버그 고치기 전에 실패하는 재현 증거부터 남기고 고쳐 줘."*
+</Aside>
+
+## 스킬별 자세히 보기
+
+<CardGrid>
+  <LinkCard
+    title="assay-harness (핵심 스킬)"
+    description="작업을 마무리할 때 에이전트가 수행하는 6단계 절차와 브리프 작성 기준입니다."
+    href="/assay-harness/ko/docs/skills/assay-harness/"
+  />
+  <LinkCard
+    title="decision-table"
+    description="복잡한 조건과 빠뜨리기 쉬운 5가지 빈틈을 구현 전에 표로 정리합니다."
+    href="/assay-harness/ko/docs/skills/decision-table/"
+  />
+  <LinkCard
+    title="brownfield"
+    description="기존 운영 코드를 안전하게 고치기 위한 영향 조사와 동작 고정 절차입니다."
+    href="/assay-harness/ko/docs/skills/brownfield/"
+  />
+  <LinkCard
+    title="evidence"
+    description="버그를 고쳤다거나 동작이 그대로라는 주장을 뒷받침할 증거를 남깁니다."
+    href="/assay-harness/ko/docs/skills/evidence/"
+  />
+</CardGrid>

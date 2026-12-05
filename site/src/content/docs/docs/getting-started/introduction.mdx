@@ -1,0 +1,101 @@
+---
+title: Introduction
+description: Learn how assay-harness lets you decide in a minute whether to trust a change your AI coding agent finished—without reading every line of code.
+sidebar:
+  order: 1
+---
+
+import { Badge, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+
+<Badge text="v0.1.1" variant="note" /> <Badge text="macOS · Linux" variant="default" /> <Badge text="MIT" variant="default" />
+
+**assay-harness** lets you review work finished by an AI coding agent—such as Claude Code, Codex, or agy—and **decide in about a minute whether to trust it, without reading every line of code**.
+
+Once installed, your agent generates a **one-page brief** whenever it finishes a change. That page keeps **verified facts checked by the binary** visually separate from **judgment written by the agent**.
+
+## What you actually get
+
+Suppose you ask your agent to *"restore the coupon when an order is fully cancelled."* When the agent finishes, your pull request body (or local brief file) looks like this:
+
+<div class="ah-facts-callout ah-instrument">
+  <div class="ah-facts-callout__label">1. Top facts line — checked and written by assay-harness (never hand-edited)</div>
+  <div class="ah-facts-callout__line" lang="ko"><strong>자동 확인</strong> <code>4c2e9a1</code> (변경 전 <code>b71d03f</code>) · 검증 <strong class="ah-facts-pass">통과</strong> 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 2/2 있음 · 브리프에 없는 변경 파일 0 · 리뷰 최신</div>
+  <div class="ah-facts-callout__sub">English gloss: Checked HEAD 4c2e9a1 (base b71d03f) · Passed 12.4s · 2 non-test files +38/-6 · Tests +1/~0/-0 · Refs 2/2 exist · Unmentioned 0 · Review fresh</div>
+</div>
+
+```markdown title="2. Agent judgment — five fixed slots below the facts line"
+### 무엇이 바뀌었나  (What changed)
+Fully cancelling an order now makes the coupon usable again instead of leaving it stuck as used.
+
+### 가장 중요한 가정  (Key assumption)
+Partial cancellations do not restore the coupon. (User confirmed on issue)
+
+### 실제로 돌린 것  (What actually ran)
+`pytest -q` passed on local PostgreSQL. **Restoring an expired coupon was not tested: no expired coupon in seed data.**
+
+### 직접 볼 곳  (Where to look)
+1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring happen in one transaction.
+2. `shop/coupons/models.py:88-97` — whether restoring checks the expiry date again.
+
+### 정해 주세요  (Decisions needed)
+- [ASK] Should an expired coupon be restored too? Right now it is skipped and noted on the cancel record.
+```
+
+<Aside type="note" title="Output language in v0.1.1">
+The facts line and five fixed headings emitted by the v0.1.1 binary are currently in Korean, while your agent writes all answers in your language. See [Brief Format](/assay-harness/docs/concepts/brief-format/) for the full translation table.
+</Aside>
+
+## What you do vs. what your agent does
+
+With the plugin installed, **you do not need to memorize CLI commands** in daily work.
+
+| Step | Who does it? | What happens |
+| --- | --- | --- |
+| **1. Ask for a change** | **You** | Describe the task to your AI agent as usual. |
+| **2. Build, verify & write brief** | **Your AI agent** | Commits the work, runs your check command through `assay-harness`, and answers the five brief questions. |
+| **3. Independent review** *(risky changes only)* | **Your AI agent** | For money, permissions, state transitions, or migrations, runs a read-only review with another model (`claude` or `codex`). |
+| **4. Read & decide (60s)** | **You** | Scan the facts line, answer any `[ASK]` questions, and merge or open only the 1–3 spots pointed out. |
+
+## Effort scales with risk
+
+assay-harness does not force the same paperwork onto every edit. Your agent picks one of three evidence levels (**Tracks 0, 1, and 2**):
+
+- **Track 0 (Trivial)**: Typos, comments, or formatting changes that don't alter behaviour skip `assay-harness` completely.
+- **Track 1 (Default)**: Regular features, bug fixes, and refactors get a passing verification run and a one-page brief.
+- **Track 2 (Risky)**: Changes touching money, permissions, state transitions, migrations, or fragile existing code also get an independent cross-model review.
+
+## Why separate facts from judgment?
+
+When an agent says *"all tests pass, ready to merge"*, it might have quietly deleted an existing test, skipped an edge case, or made a hard-to-undo decision on its own.
+
+- **Facts are checked by the binary**: `assay-harness` verifies whether the check actually passed on a clean commit, counts added/changed/deleted test files, checks that cited line numbers exist, and confirms review freshness.
+- **Judgment lives in five fixed slots**: The tool never dictates *how* your agent plans or codes—only *what* the finished brief must show.
+
+<Aside type="note" title="Supported environments">
+macOS and Linux (`arm64`, `amd64`) are supported. There is no Windows binary, and WSL has not been tested. Plugin hosts: **Claude Code**, **Codex**, and **agy**.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Installation"
+    description="Install the binary and add the plugin to Claude Code, Codex, or agy."
+    href="/assay-harness/docs/getting-started/installation/"
+  />
+  <LinkCard
+    title="Quickstart"
+    description="Use assay-harness in your daily AI chat flow and learn the 60-second reading order."
+    href="/assay-harness/docs/getting-started/quickstart/"
+  />
+  <LinkCard
+    title="Brief Format"
+    description="Decode every segment of the facts line and the five fixed headings interactively."
+    href="/assay-harness/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="Hands-on Tutorial"
+    description="Walk through the complete workflow end-to-end in a temporary Python repository."
+    href="/assay-harness/docs/getting-started/tutorial/"
+  />
+</CardGrid>

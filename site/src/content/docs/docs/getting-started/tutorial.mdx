@@ -1,0 +1,239 @@
+---
+title: Hands-on Tutorial
+description: Practice the full verify, brief, and Track 2 review loop safely in a temporary Python repository.
+sidebar:
+  order: 4
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+In this tutorial, you create a small throwaway Git repository and walk through the full `assay-harness` loop from start to finish.
+
+<Aside type="note" title="In daily work, your agent runs these steps for you">
+You run the commands by hand here so you can see exactly how `assay-harness` works. With the plugin installed, your AI agent handles commits, `verify`, brief writing, and `review` automatically—and you only spend a minute reading the finished brief.
+</Aside>
+
+## Prerequisites
+
+- `assay-harness` installed ([Installation](/assay-harness/docs/getting-started/installation/))
+- `git` and `python3` (built into macOS and Linux—no Go or extra packages required)
+- *(Optional, for Part 2)* Signed-in `claude` or `codex` CLI
+
+---
+
+## Part 1: First verification and brief
+
+<Steps>
+1. **Create a temporary repo with a base commit (`main`)**
+
+   ```sh
+   mkdir -p /tmp/ah-tutorial && cd /tmp/ah-tutorial
+   git init -b main
+   git config user.name "Tutorial User"
+   git config user.email "tutorial@example.com"
+   ```
+
+   Add a `.gitignore` for Python bytecode, a tiny order module, and a test, then commit them as `main`:
+   ```sh
+   printf "__pycache__/\n" > .gitignore
+
+   cat <<'EOF' > order.py
+   def cancel_order(order: dict, coupon: dict | None = None) -> dict:
+       """Cancel an order. Currently leaves the coupon marked as used."""
+       order["status"] = "cancelled"
+       return order
+   EOF
+
+   cat <<'EOF' > test_order.py
+   import unittest
+   from order import cancel_order
+
+   class TestOrder(unittest.TestCase):
+       def test_cancel_sets_status(self):
+           order = {"id": "o1", "status": "paid", "full": True}
+           result = cancel_order(order)
+           self.assertEqual(result["status"], "cancelled")
+
+   if __name__ == "__main__":
+       unittest.main()
+   EOF
+
+   git add -A && git commit -m "Initial order module"
+   ```
+
+2. **Create a feature branch and implement the change**
+
+   Update `order.py` to restore non-expired coupons on full cancellation only, and add two tests:
+   ```sh
+   git checkout -b feat/restore-coupon
+
+   cat <<'EOF' > order.py
+   def cancel_order(order: dict, coupon: dict | None = None) -> dict:
+       """Cancel an order. Restores the coupon on full cancellation only."""
+       order["status"] = "cancelled"
+       if coupon is not None and order.get("full", False):
+           if not coupon.get("expired", False):
+               coupon["status"] = "usable"
+       return order
+   EOF
+
+   cat <<'EOF' > test_order.py
+   import unittest
+   from order import cancel_order
+
+   class TestOrder(unittest.TestCase):
+       def test_cancel_sets_status(self):
+           order = {"id": "o1", "status": "paid", "full": True}
+           self.assertEqual(cancel_order(order)["status"], "cancelled")
+
+       def test_full_cancel_restores_coupon(self):
+           order = {"id": "o2", "status": "paid", "full": True}
+           coupon = {"code": "SAVE10", "status": "used", "expired": False}
+           cancel_order(order, coupon)
+           self.assertEqual(coupon["status"], "usable")
+
+       def test_partial_cancel_keeps_coupon_used(self):
+           order = {"id": "o3", "status": "paid", "full": False}
+           coupon = {"code": "SAVE10", "status": "used", "expired": False}
+           cancel_order(order, coupon)
+           self.assertEqual(coupon["status"], "used")
+
+   if __name__ == "__main__":
+       unittest.main()
+   EOF
+   ```
+
+3. **Run `verify` before committing to see the dirty-tree refusal (`exit 3`)**
+
+   ```sh
+   assay-harness verify -- python3 -m unittest -q
+   echo "exit=$?"
+   ```
+   ```text title="Expected output (exit 3)"
+   uncommitted changes exist; commit before running verify
+   exit=3
+   ```
+   `verify` refuses to start the check command while uncommitted changes exist, tying every passing result to one exact commit.
+
+4. **Commit and run your first `verify`**
+
+   ```sh
+   git add -A && git commit -m "Restore coupon on full cancellation"
+   assay-harness verify -- python3 -m unittest -q
+   ```
+   The tests pass, `.git/assay-harness/brief.md` is created, and the initial facts line is printed:
+   ```text title="First verify output"
+   ...
+   ----------------------------------------------------------------------
+   Ran 3 tests in 0.001s
+
+   OK
+   <!-- assay-harness:facts -->
+   **자동 확인** `<HEAD>` (변경 전 `<base>`) · 검증 **통과** 0.1초 · 테스트 외 1파일 +4/-1 · 테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 1 (`order.py`) · 리뷰 없음
+   <!-- /assay-harness:facts -->
+   ```
+   Because the brief body is still empty, `verify` immediately flags **`브리프에 없는 변경 파일 1 (order.py)`** (1 unmentioned changed file).
+
+5. **Fill in the five brief questions** *(in daily use, your agent writes this)*
+
+   Leave the top `<!-- assay-harness:facts -->` markers intact and answer the five fixed headings below them. (Because this change touches coupon value and order state, we mark it Track 2 and continue into Part 2.)
+   ```sh
+   BRIEF="$(git rev-parse --git-path assay-harness/brief.md)"
+   cat <<'EOF' > "$BRIEF"
+   <!-- assay-harness:facts -->
+   <!-- /assay-harness:facts -->
+
+   ### 무엇이 바뀌었나
+   Full order cancellations now restore the used coupon to usable status.
+
+   ### 가장 중요한 가정
+   Partial cancellations keep the coupon used. (User confirmed: full cancellations only)
+
+   ### 실제로 돌린 것
+   All 3 tests in `python3 -m unittest -q` passed. **Concurrent double-cancel was not tested.**
+
+   ### 직접 볼 곳
+   1. `order.py:4-6` — guard checking full cancellation and coupon expiry before restoring.
+
+   ### 정해 주세요
+   - [ASK] Should expired coupons be restored on cancellation? Currently skipped.
+
+   <details><summary>자세한 근거</summary>
+
+   - Track 2 — touches coupon value (money) and order state transition.
+   - Scenarios → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`
+
+   </details>
+   EOF
+   ```
+
+6. **Rerun `verify` to refresh the facts line**
+
+   ```sh
+   assay-harness verify -- python3 -m unittest -q
+   ```
+   Your written body stays untouched while the entire top facts block is regenerated—now showing **`가리킨 줄 1/1 있음 · 브리프에 없는 변경 파일 0`** (1/1 referenced lines exist, 0 unmentioned files).
+</Steps>
+
+---
+
+## Part 2: Run an independent Track 2 review (optional)
+
+If you have a signed-in `claude` or `codex` CLI, continue with an isolated review (otherwise jump straight to cleanup).
+
+<Steps>
+1. **Write an optional review context note**
+
+   Point the reviewer at specific edge cases via `--context`:
+   ```sh
+   cat <<'EOF' > /tmp/ah-review-context.md
+   Please check:
+   - Cancelling an order with coupon=None does not raise an error
+   - Cancelling an already-cancelled order twice has no unintended side effects
+   EOF
+   ```
+
+2. **Run `review` inside a read-only snapshot**
+
+   ```sh
+   assay-harness review --reviewer codex --context /tmp/ah-review-context.md
+   # or: assay-harness review --reviewer claude --context /tmp/ah-review-context.md
+   ```
+   `review` exports committed `HEAD` into a temporary read-only folder, checks that your original repository stays untouched, and saves the plain-Markdown report under `.git/assay-harness/reviews/<12-char tree>.md`.
+
+3. **Inspect the report and rerun `verify`**
+
+   If you change code to address a finding, **commit the fix and rerun `review`** before running `verify` so the review stays fresh. If no code change is needed, note your disposition in `<details>` and rerun `verify`:
+   ```sh
+   assay-harness verify -- python3 -m unittest -q
+   ```
+   The end of the facts line changes from `리뷰 없음` (none) to **`리뷰 최신`** (fresh review)—ready to post as your PR body.
+</Steps>
+
+## Clean up
+
+Remove the temporary tutorial directory when finished:
+
+```sh
+cd ~ && rm -rf /tmp/ah-tutorial /tmp/ah-review-context.md
+```
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Brief Format"
+    description="Click each token on the facts line to see how it is checked and its honest limits."
+    href="/assay-harness/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="Risk & Tracks"
+    description="Interactively choose Track 0, 1, or 2 based on what your change touches."
+    href="/assay-harness/docs/concepts/tracks/"
+  />
+  <LinkCard
+    title="Skills Overview"
+    description="See how your agent runs this workflow automatically once the plugin is installed."
+    href="/assay-harness/docs/skills/overview/"
+  />
+</CardGrid>

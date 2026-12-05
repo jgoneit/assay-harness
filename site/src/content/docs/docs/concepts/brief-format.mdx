@@ -1,0 +1,130 @@
+---
+title: Brief Format
+description: Understand the three parts of brief.md—the binary facts block, the five fixed agent slots, and the folded evidence section.
+sidebar:
+  order: 1
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import FactsLineDecoder from '../../../../components/docs/FactsLineDecoder';
+
+The **brief (`brief.md`)** is the single page you read to decide on a change, and it becomes your pull request body. It lives inside your Git directory (`.git/assay-harness/brief.md`), so it is never accidentally committed.
+
+Every brief separates into three clear parts:
+
+1. **Top facts block (`<!-- assay-harness:facts -->`)** — computed and written by `verify`. Neither humans nor agents edit it by hand.
+2. **Five fixed questions** — short, plain answers written by your AI agent.
+3. **Folded evidence (`<details>`)** — collapsed on the PR so your 60-second read stays focused, ready to expand when you want details.
+
+---
+
+## Example brief
+
+Here is what a completed brief looks like for *"restore the coupon when an order is fully cancelled"*:
+
+<div class="ah-facts-callout ah-instrument">
+  <div class="ah-facts-callout__label">Binary facts block · &lt;!-- assay-harness:facts --&gt; (updated by verify)</div>
+  <div class="ah-facts-callout__line" lang="ko"><strong>자동 확인</strong> <code>4c2e9a1</code> (변경 전 <code>b71d03f</code>) · 검증 <strong class="ah-facts-pass">통과</strong> 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 3/3 있음 · 브리프에 없는 변경 파일 0 · 리뷰 최신</div>
+  <div class="ah-facts-callout__sub" lang="ko">▸ 검증 명령과 테스트 파일: <code>pytest -q</code> · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0</div>
+</div>
+
+```markdown title="Agent judgment · Five fixed headings + folded evidence"
+### 무엇이 바뀌었나
+Fully cancelling an order now makes the coupon used on it usable again. Until now the coupon stayed used, and support restored it by hand.
+
+### 가장 중요한 가정
+A partial cancellation does not restore the coupon. User confirmed: they answered "full cancellations only" on the issue.
+
+### 실제로 돌린 것
+All of `pytest -q` passed, and the new tests checked the cancellation and coupon state in one transaction on a local PostgreSQL. **Restoring an expired coupon was not tested: the seed data has no expired coupon.**
+
+### 직접 볼 곳
+1. `shop/orders/cancel.py:41-63` — whether cancelling and restoring are one transaction. If only one happens, the coupon can be used twice.
+2. `shop/coupons/models.py:88-97` — whether restoring checks the expiry date again.
+
+### 정해 주세요
+- [ASK] Should an expired coupon be restored too? Right now it is not restored and the cancellation record notes it.
+
+<details><summary>자세한 근거</summary>
+
+- Track 2 — changes money (coupon value) and a state transition.
+- [AUTO] A restored coupon keeps its original expiry — `shop/coupons/models.py:92`. If wrong: coupons from late cancellations expire right away.
+- Scenarios → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`, `test_double_cancel` (real database: local PostgreSQL)
+- Not checked: the payment provider's cancellation webhook was replaced by a mock.
+- Review (codex): round 1, one finding — cancelling twice at once restored the coupon twice (fixed, `test_double_cancel`). Round 2 on the fixed commit: no findings.
+
+</details>
+```
+
+---
+
+## Decode the facts line
+
+Click any segment below to see how `assay-harness` checks it and where its honest limit lies.
+
+<FactsLineDecoder lang="en" client:visible />
+
+### Korean-to-English reference (v0.1.1 fixed strings)
+
+In v0.1.1, the facts line and five fixed headings are emitted in Korean while your agent writes its answers in your language:
+
+| Korean string in v0.1.1 | English meaning |
+| --- | --- |
+| `자동 확인 a (변경 전 b)` | Checked by assay-harness: HEAD `a`, base `b` |
+| `검증 통과 / 실패 12.4초` | Check passed / failed, elapsed time |
+| `테스트 외 N파일 +x/-y` | Non-test changed files and added/deleted lines |
+| `테스트 추가 a · 수정 b · 삭제 c` | Added, changed, and deleted test files (deleted files are named inline) |
+| `가리킨 줄 m/n 있음` | `m` of `n` backtick `path:line` / `path:a-b` references exist at HEAD |
+| `브리프에 없는 변경 파일 N` | Non-test changed files never mentioned in backticks in the brief |
+| `리뷰 최신 / 낡음 / 없음` | Independent review status for current tree & base: fresh / stale / none |
+| `### 무엇이 바뀌었나` | What changed |
+| `### 가장 중요한 가정` | The key assumption |
+| `### 실제로 돌린 것` | What actually ran |
+| `### 직접 볼 곳` | Where to look |
+| `### 정해 주세요` | Decisions needed (`[ASK]`) |
+| `<details><summary>자세한 근거</summary>` | Detailed evidence (folded on PR) |
+
+---
+
+## Five slots written by your agent
+
+Your agent fills each heading in at most three short plain sentences:
+
+1. **`### 무엇이 바뀌었나` (What changed)** — The visible effect for users or callers (no raw file-path lists).
+2. **`### 가장 중요한 가정` (Key assumption)** — The single assumption that breaks the change if wrong, tagged with how it is known:
+   - `User confirmed` · `Ran it` · `Compared with real data` · `Traced in code` · `Guess` *(inspect closer on a Guess)*
+3. **`### 실제로 돌린 것` (What actually ran)** — What checks ran and what real dependencies were exercised. **Deleted or skipped tests, weakened expectations, and missing or same-family reviews must be bolded.**
+4. **`### 직접 볼 곳` (Where to look)** — At most three `path:a-b` ranges, each with what could go wrong there.
+5. **`### 정해 주세요` (Decisions needed)** — Hard-to-undo choices (stored data, permissions, migrations, public interfaces) marked **`[ASK]`**.
+
+### Folded evidence (`<details>`)
+
+Kept collapsed on PRs so the 60-second read stays uncluttered:
+
+- Which Track was chosen and why
+- Solo decisions marked **`[AUTO]`** with `path:line` and failure impact
+- Scenario → test mapping and real vs. mocked dependencies
+- Independent review rounds and how each finding was resolved (`fix`, `reject`, or `defer`)
+
+---
+
+## Three layers protecting trust
+
+1. **Deterministic facts line**: Exit status, deleted test names, line-reference existence, unmentioned files, and review freshness are computed directly by `assay-harness`.
+2. **Independent reviewer (Track 2)**: The reviewer reads both the diff and the brief, flagging unmarked `[AUTO]` calls or quietly weakened tests.
+3. **Your 60-second review**: Scan facts → `[ASK]` → assumption grade → bold warnings → pointed lines. ([Quickstart — 60-second reading order](/assay-harness/docs/getting-started/quickstart/#the-60-second-reading-order))
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Risk & Tracks"
+    description="See when a change escalates from Track 1 to Track 2."
+    href="/assay-harness/docs/concepts/tracks/"
+  />
+  <LinkCard
+    title="Known Limits"
+    description="Review the six boundaries v0.1.1 does not check automatically."
+    href="/assay-harness/docs/reference/known-limits/"
+  />
+</CardGrid>

@@ -1,0 +1,74 @@
+---
+title: Known Limits
+description: Six documented boundaries that assay-harness v0.1.1 does not guard against automatically, plus how to keep them in mind during review.
+sidebar:
+  order: 2
+---
+
+import { Badge, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="As of v0.1.1 (2026-12-01)" variant="caution" />
+
+These six limits define what **v0.1.1 does not verify automatically**. Knowing them upfront lets you read every PR brief with clear expectations.
+
+## Six limits at a glance
+
+| # | Limit | What is not checked | What protects you instead |
+| --- | --- | --- | --- |
+| **1** | Unsigned `리뷰 최신` marker | Report authenticity (hand-written file can fake it) | Inspect `reviews/<tree>.md` directly when needed |
+| **2** | Referenced lines check existence only | Whether the pointed lines are actually the risky code | Open the 1–3 cited spots on important changes |
+| **3** | Filename/folder test classification | Inline tests inside product files (e.g. Rust `#[cfg(test)]`) | Read `실제로 돌린 것` and `<details>` |
+| **4** | Original-repo check & `setsid` children | Ignored files, re-edits to already-dirty files, detached sessions | Read-only snapshot isolation + starting from a clean tree |
+| **5** | 5-second post-verify hook timeout | Background subprocesses spawned by the hook | Keep hook scripts simple and synchronous |
+| **6** | Korean facts line & five headings | Localized fixed headers in v0.1.1 | Agent writes answers in your language + translation table |
+
+---
+
+## 1. `리뷰 최신` (fresh review) is an unsigned marker
+
+`verify` marks a review fresh when `.git/assay-harness/reviews/<12-char tree>.md` matches the current tree and `base` with at least one `ok` reviewer. Because it is not cryptographically signed, a hand-written file matching that path and header can fake it.
+
+## 2. Referenced lines check existence only
+
+`가리킨 줄` verifies that each backtick `path:a-b` line range exists in committed `HEAD`. A range that exists in the file but points at an unrelated comment or function still counts as present.
+
+## 3. Test classification uses filenames and folders only
+
+There is no language-specific AST parsing. Tests inside product files (such as Rust inline `#[cfg(test)]`) count as `other`, while non-test files inside folders like `spec/` count as tests.
+
+## 4. Original-repo check scope & detached (`setsid`) subprocesses
+
+- The before-and-after immutability check in `review` does not detect changes to Git-ignored files or further edits to files that were already dirty or untracked before `review` started.
+- Primary containment is the temporary read-only snapshot and CLI read-only mode; the original-repo check is a **second safety net**.
+- Process-group cleanup stops normal child processes, but background descendants that detach into a new OS session via `setsid` may escape termination.
+
+## 5. The 5-second post-verify hook timeout kills only the hook process
+
+When `ASSAY_HARNESS_POST_VERIFY_HOOK` exceeds **5 seconds**, `verify` terminates the hook executable itself. Background child processes spawned by that hook may continue running.
+
+## 6. The facts line and five fixed headings are in Korean
+
+In v0.1.1, the facts line and the five headings from the embedded brief template are emitted in Korean. Your agent writes all answers in your language; see [Brief Format](/assay-harness/docs/concepts/brief-format/#korean-to-english-reference-v011-fixed-strings) for the translation table.
+
+---
+
+## Additional documented boundaries
+
+- **Platforms**: macOS and Linux (`arm64`, `amd64`) only; no Windows binary, WSL untested.
+- **No check timeout**: `verify` puts no timeout on your check command—stopping a hung command is up to you.
+- **No automatic retries**: `review` does not retry failed or rate-limited (HTTP 429) reviewer calls automatically.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="FAQ"
+    description="Straight answers to common workflow, exit-code, and setup questions."
+    href="/assay-harness/docs/reference/faq/"
+  />
+  <LinkCard
+    title="Design Philosophy"
+    description="Understand why assay-harness stays small instead of adding brittle guards."
+    href="/assay-harness/docs/concepts/philosophy/"
+  />
+</CardGrid>
