@@ -1,0 +1,153 @@
+---
+title: assay-harness verify
+description: Run your project's check command on a clean commit and stamp deterministic facts onto the top of brief.md.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import ExitCodeExplorer from '../../../../components/docs/ExitCodeExplorer';
+
+**`assay-harness verify`** runs your project's check or test command on a clean commit and stamps the pass/fail result and diff statistics onto the top of your brief (`.git/assay-harness/brief.md`).
+
+With the plugin installed, your AI agent usually runs `verify` automatically at handoff—and you can run it directly in your terminal anytime.
+
+## Usage & examples
+
+```sh
+assay-harness verify [--base <ref>] -- <cmd> [args...]
+```
+
+<Tabs>
+  <TabItem label="Python (pytest)">
+    ```sh
+    assay-harness verify -- pytest -q
+    ```
+  </TabItem>
+  <TabItem label="JavaScript / TypeScript">
+    ```sh
+    assay-harness verify -- npm test
+    ```
+  </TabItem>
+  <TabItem label="Go">
+    ```sh
+    assay-harness verify -- go test ./...
+    ```
+  </TabItem>
+  <TabItem label="Explicit base ref">
+    ```sh
+    assay-harness verify --base main -- pytest -q
+    ```
+  </TabItem>
+</Tabs>
+
+After your command finishes, `verify` prints the updated facts block right below the check output:
+
+```text title="Sample output"
+... [100%] · 3 passed in 12.40s
+<!-- assay-harness:facts -->
+**자동 확인** `4c2e9a1` (변경 전 `b71d03f`) · 검증 **통과** 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 3/3 있음 · 브리프에 없는 변경 파일 0 · 리뷰 최신
+<details><summary>검증 명령과 테스트 파일</summary>
+
+`pytest -q` · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0
+</details>
+<!-- /assay-harness:facts -->
+```
+
+<Aside type="note" title="Does not read .assay-harness.json">
+`verify` never reads `.assay-harness.json`. Always pass your check command after `--`.
+</Aside>
+
+---
+
+## Exit codes & troubleshooting
+
+Click any exit code below to see what triggered it and what to do next:
+
+<ExitCodeExplorer lang="en" defaultCommand="verify" client:visible />
+
+*(If `git` fails to start or is killed by a signal at any step, `verify` exits `4`—except during the brief line-reference check, where the reference is counted as missing instead.)*
+
+---
+
+## Execution rules
+
+- **Clean commit required**: Any uncommitted edit or non-ignored untracked file stops `verify` immediately with **`exit 3`** before starting the check command.
+- **Direct execution (no shell)**: Arguments after `--` are passed straight to `os/exec` as `argv`, so shell syntax such as `&&`, `|`, or `*` is not expanded. Wrap compound commands in a script or `sh -c '...'`.
+- **No timeout · only `exit 0` passes**: `verify` imposes no timeout on your check command, and only `exit 0` counts as passed (`통과`).
+- **Repository immutability guard**: `verify` checks `HEAD` and work-tree status before and after running `<cmd>`. If your check modifies the repo, `verify` exits **`4`** without reverting the changes.
+
+### Base resolution order
+
+When `--base` is omitted, `verify` resolves the base commit in this order:
+
+1. `--base <ref>` if passed explicitly
+2. `git merge-base` between `origin/HEAD` and `HEAD`
+3. `git merge-base` between `main` and `HEAD`
+
+### Test file classification
+
+Test vs. non-test counts use **filename and folder rules only**:
+
+- **Filenames**: `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`
+- **Folders**: `test/`, `tests/`, `__tests__/`, `spec/`, `testdata/`, `src/test/`
+- Deleted test filenames are printed inline on the facts line; changed test names sit inside `<details>`.
+- Files outside these rules (docs, configs, inline Rust `#[cfg(test)]`) are counted as `other`.
+
+### Brief update & reference check
+
+- If `.git/assay-harness/brief.md` does not exist, `verify` creates it from the embedded template; otherwise it replaces only the `<!-- assay-harness:facts -->`…`<!-- /assay-harness:facts -->` block.
+- Scans backtick `path:line` and `path:a-b` references against committed `HEAD` (`가리킨 줄`) and flags changed non-test files never mentioned in backticks (`브리프에 없는 변경 파일`).
+
+---
+
+## Post-verify hook
+
+<Aside type="note" title="Available on main after v0.1.1">
+`ASSAY_HARNESS_POST_VERIFY_HOOK` was added on **`main` after v0.1.1**. It is not in the v0.1.1 prebuilt release binaries; install the latest `main` via `go install github.com/jgoneit/assay-harness/cmd/assay-harness@main` to use it.
+</Aside>
+
+`assay-harness` keeps no internal event log. To collect telemetry outside your repository, point `ASSAY_HARNESS_POST_VERIFY_HOOK` at the **absolute path** of an executable:
+
+- **When it runs**: After every `verify` run (except flag usage errors).
+- **Input**: Runs in the repo root with no arguments and receives a single sorted-key **JSON line on stdin**.
+- **Isolation**: Enforces a **5-second timeout**, ignores relative paths, and never changes `verify`'s exit code.
+
+```json title="JSON line passed on stdin"
+{"base":"9f8e7d6...","brief":{"refs":6,"refs_ok":6,"unmentioned":0},"duration_ms":1820,"exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8..."}
+```
+
+| Field | Description |
+| --- | --- |
+| `result` | String name of `verify`'s outcome (`pass`, `fail`, `usage`, `refused`, `changed`) |
+| `exit_code` | Check command exit code (`-1` if killed by signal, `null` if command never started) |
+| `duration_ms` | Elapsed milliseconds (`0` if stopped before execution) |
+| `head`, `base`, `tree` | Full Git hashes (empty string if stopped before reading them) |
+| `other`, `tests`, `brief`, `review` | Diff counts, brief reference counts, and review freshness (`none` / `stale` / `fresh`) |
+
+```sh title="Example JSONL collector (~/.local/bin/assay-log-verify)"
+#!/bin/sh
+# Append each verify JSON line to a local log outside the repo
+mkdir -p "$HOME/.local/state/assay-harness"
+cat >> "$HOME/.local/state/assay-harness/verify.jsonl"
+```
+
+```sh title="Enable the hook in your shell"
+chmod +x "$HOME/.local/bin/assay-log-verify"
+export ASSAY_HARNESS_POST_VERIFY_HOOK="$HOME/.local/bin/assay-log-verify"
+```
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="assay-harness review"
+    description="Get an independent cross-model review inside a read-only snapshot."
+    href="/assay-harness/docs/commands/review/"
+  />
+  <LinkCard
+    title="Brief Format"
+    description="Explore every segment of the facts line and five fixed slots."
+    href="/assay-harness/docs/concepts/brief-format/"
+  />
+</CardGrid>

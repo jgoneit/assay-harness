@@ -1,0 +1,90 @@
+---
+title: Design Philosophy
+description: Why assay-harness governs finished results instead of agent process, and how the tool keeps itself small.
+sidebar:
+  order: 3
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+The design of **assay-harness** comes down to one sentence:
+
+> **"Don't prescribe how the agent works—only fix what a finished change must show. Let the binary check facts and the agent write judgment."**
+
+---
+
+## 1. Core principles you experience as a user
+
+### Results over process
+
+Models improve quickly, and rigid step-by-step workflow rules quickly become bottlenecks that hold stronger models back. `assay-harness` never dictates how your agent plans, explores, or iterates.
+
+Instead, it fixes only **the output left behind when the change is done**:
+- A deterministic **facts line** verified by the binary
+- **Five short answers** written by the agent
+- An **independent review** for risky changes (Track 2)
+
+### Deliberate non-goals
+
+To stay out of your way, `assay-harness` intentionally omits:
+
+1. **Merge gates or approval workflows** — humans make the merge call.
+2. **Mandatory planning docs or step locks** — agents choose their own path.
+3. **Token/cost estimation or run budgets** — left to each agent host.
+4. **Verdict parsers or auto-retry review loops** — review output stays plain Markdown.
+5. **Internal event logs or prompt archives** — external tools can listen via `ASSAY_HARNESS_POST_VERIFY_HOOK` if desired.
+
+---
+
+## 2. How `assay-harness` keeps itself small (contributors & internals)
+
+<Aside type="note" title="These caps apply to assay-harness itself—not your repo">
+The line budgets below constrain the source code of the `assay-harness` tool itself via its own CI, not the repositories you run it on.
+</Aside>
+
+### Delete before you guard
+
+Before adding a defensive guard, `assay-harness` asks whether removing the underlying source of complexity eliminates the bug altogether:
+
+- **Removed `.assay-harness/` from the working tree** → moved runtime files into the Git directory (`git rev-parse --git-path assay-harness`), eliminating accidental commits and `.gitignore` management in one stroke.
+- **Removed the `agy` reviewer adapter** → after 6 real runs all timed out at 10 minutes, `review` kept only `claude` and `codex` (while `agy` remains supported as a skill host).
+- **Deleted unused escape-hatch flags** → dropped `--brief` and `--allow-dirty` to keep CLI contracts crisp.
+
+### Hard internal budgets (enforced in CI)
+
+To add a new feature to `assay-harness`, contributors first choose something to simplify or delete so the repository stays within CI-enforced caps (`scripts/check.sh`):
+
+| Target (`assay-harness` repo) | Cap |
+| --- | --- |
+| Production Go (excluding tests) | **≤ 1,200 lines** |
+| Test Go | **≤ 1,500 lines** |
+| External Go modules | **0** (standard library only) |
+| Repository `AGENTS.md` | **≤ 80 lines** |
+| Core skill (`assay-harness`) | **≤ 70 lines** |
+| Each optional skill (`decision-table`, `brownfield`, `evidence`) | **≤ 40 lines** |
+
+### From Jaekit v1 to assay-harness (v2)
+
+`assay-harness` replaces [Jaekit](https://github.com/jgoneit/jaekit) v1:
+
+| Aspect | Jaekit v1 | assay-harness (v2) |
+| --- | --- | --- |
+| Governs | Agent process (goals, plans, budgets, allowed paths) | Finished result (facts line, one brief, risk-scaled review) |
+| Artifacts left | SPEC, PLAN, REVIEW, PROGRESS, run logs | One brief (= the PR body) |
+| Review | Multi-stage spar with caps and gates | Single packet + plain Markdown report |
+| Tool size | ~25,000 lines of production Go, 24 commands | ≤ 1,200 lines of production Go, 2 commands |
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="FAQ"
+    description="Straight answers to the most common workflow and configuration questions."
+    href="/assay-harness/docs/reference/faq/"
+  />
+  <LinkCard
+    title="Known Limits"
+    description="Read the six boundaries v0.1.1 intentionally does not guard against."
+    href="/assay-harness/docs/reference/known-limits/"
+  />
+</CardGrid>

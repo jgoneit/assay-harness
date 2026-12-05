@@ -1,0 +1,116 @@
+---
+title: assay-harness review
+description: Ask an independent AI reviewer (claude or codex) to inspect risky Track 2 changes inside a read-only snapshot.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import ExitCodeExplorer from '../../../../components/docs/ExitCodeExplorer';
+
+**`assay-harness review`** asks an independent AI model (**`claude`** or **`codex`**) to review committed changes for bugs and edge cases before you merge a risky [Track 2](/assay-harness/docs/concepts/tracks/) change.
+
+Each reviewer runs inside a **temporary read-only copy** of your committed code, so it cannot modify files in your workspace. With the plugin installed, your agent usually invokes `review` automatically on Track 2 tasks.
+
+## Usage & examples
+
+```sh
+assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
+```
+
+<Tabs>
+  <TabItem label="Single reviewer">
+    ```sh
+    assay-harness review --reviewer codex
+    ```
+  </TabItem>
+  <TabItem label="With context note">
+    ```sh
+    assay-harness review --reviewer codex --context /tmp/review-notes.md
+    ```
+  </TabItem>
+  <TabItem label="Multiple reviewers">
+    ```sh
+    assay-harness review --reviewer claude --reviewer codex
+    ```
+  </TabItem>
+</Tabs>
+
+Supported reviewers are **`claude`** and **`codex`** (no built-in default). If you omit `--reviewer`, `review` reads the `reviewers` list from [`.assay-harness.json`](/assay-harness/docs/commands/configuration/). *(`agy` is supported as a skill host only, not as a reviewer adapter.)*
+
+### Sample stdout & report file
+
+On stdout, `review` prints the report path followed by `<reviewer>: <status>`:
+
+```text title="Terminal output (stdout)"
+.git/assay-harness/reviews/9f3c2a1b4e80.md
+codex: ok
+```
+
+The saved report (`.git/assay-harness/reviews/<12-char tree>.md`) holds three header lines, a status table, and each reviewer's unmodified Markdown answer:
+
+```markdown title="Generated report (reviews/9f3c2a1b4e80.md)"
+HEAD `4c2e9a1...`
+base `b71d03f...`
+packet 18842 bytes
+
+| reviewer | status |
+| --- | --- |
+| codex | ok |
+
+## codex
+
+NO_FINDINGS
+```
+
+*(When defects are found, each finding states the broken rule, a concrete failure scenario, and a `path:line` inside the snapshot. There is no verdict parser, retry loop, or waive workflow—your agent records `fix`, `reject`, or `defer` with a reason in `brief.md`.)*
+
+---
+
+## Exit codes & troubleshooting
+
+`review` uses exit codes `0`, `2`, `3`, and `4` (there is no exit `1`):
+
+<ExitCodeExplorer lang="en" defaultCommand="review" client:visible />
+
+---
+
+## Review packet (256 KiB cap)
+
+Every reviewer receives the **exact same single packet**. If the packet exceeds **256 KiB**, `review` exits **`2`** without calling any model so you can split the change into smaller units.
+
+1. Embedded review instructions (21 lines of English rules: broken rule + reproducible scenario + `path:line`; excludes style nits)
+2. Repository root [`REVIEW.md`](/assay-harness/docs/commands/configuration/#project-review-guidelines-reviewmd) (if present)
+3. Current brief (`.git/assay-harness/brief.md`, if present)
+4. Optional `--context <file>` note (if passed)
+5. List of changed files
+6. Test diff followed by non-test diff (`--no-ext-diff --no-textconv --no-renames`; lockfiles appear as filename + line counts only)
+
+---
+
+## Read-only snapshot isolation
+
+1. **Read-only copy of committed `HEAD`**: Exports committed files byte-for-byte from Git into a temporary directory and strips all write bits (`chmod -w`).
+2. **Symlinks flattened**: Committed symlinks become ordinary files containing their target path so no link can lead outside the snapshot.
+3. **Git disabled inside snapshot**: Passes `GIT_DIR=/dev/null` so committed `.git` entries cannot point back to your real repo.
+4. **CLI read-only flags & 10-minute limit**: Runs `claude` and `codex` with strict read-only, no-web-search, no-repo-config flags and kills the process group after **10 minutes**. *(Subprocesses that detach into a new OS session via `setsid` may escape group kill.)*
+5. **Original repository immutability check**: If your original `HEAD` or work-tree status changes while `review` runs, **all output is discarded and `review` exits `4`**.
+
+<Aside type="caution" title="Do not edit or commit while review runs">
+If uncommitted changes already exist when `review` starts, it warns on stderr and still reviews committed `HEAD`. However, editing tracked files or switching branches **while `review` is running** discards the report with exit `4`.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Configuration"
+    description="Set default reviewers in .assay-harness.json or add project rules in REVIEW.md."
+    href="/assay-harness/docs/commands/configuration/"
+  />
+  <LinkCard
+    title="Risk & Tracks"
+    description="See which changes require an independent Track 2 review."
+    href="/assay-harness/docs/concepts/tracks/"
+  />
+</CardGrid>

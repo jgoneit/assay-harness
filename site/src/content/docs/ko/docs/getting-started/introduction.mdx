@@ -1,0 +1,96 @@
+---
+title: 소개
+description: AI 코딩 에이전트가 끝낸 작업을 코드를 다 읽지 않고 1분 안에 확인하게 해 주는 assay-harness 소개입니다.
+sidebar:
+  order: 1
+---
+
+import { Badge, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
+
+<Badge text="v0.1.1" variant="note" /> <Badge text="macOS · Linux" variant="default" /> <Badge text="MIT" variant="default" />
+
+**assay-harness**는 Claude Code, Codex, agy 같은 AI 코딩 에이전트가 작업을 마쳤을 때, **코드를 처음부터 다 읽지 않고도 1분 안에 믿고 넘길지 결정할 수 있게** 도와주는 도구입니다.
+
+설치해 두면 에이전트가 작업을 끝낼 때 <strong>요약 한 장(브리프)</strong>을 자동으로 만듭니다. 그 한 장에는 **도구가 직접 확인한 객관적 사실**과 **에이전트가 정리한 판단**이 눈으로 구분되어 담깁니다.
+
+## 실제로 받게 되는 요약 한 장
+
+예를 들어 "주문을 전액 취소하면 쓴 쿠폰을 되살려 줘"라고 시키면, 에이전트가 작업을 마친 뒤 아래와 같은 브리프를 PR 본문(또는 로컬 파일)으로 남깁니다.
+
+<div class="ah-facts-callout ah-instrument">
+  <div class="ah-facts-callout__label">① 도구가 직접 확인해 기록하는 맨 위 사실 줄 (사람·AI 모두 수정하지 않음)</div>
+  <div class="ah-facts-callout__line"><strong>자동 확인</strong> <code>4c2e9a1</code> (변경 전 <code>b71d03f</code>) · 검증 <strong class="ah-facts-pass">통과</strong> 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 2/2 있음 · 브리프에 없는 변경 파일 0 · 리뷰 최신</div>
+</div>
+
+```markdown title="② AI 에이전트가 정해진 다섯 자리에 쓰는 요약 (판단 영역)"
+### 무엇이 바뀌었나
+주문을 전액 취소하면 그 주문에 쓴 쿠폰이 다시 쓸 수 있는 상태로 돌아옵니다.
+
+### 가장 중요한 가정
+부분 취소에서는 쿠폰을 되살리지 않습니다. (사용자 확인: 이슈에서 "전액 취소만" 답변)
+
+### 실제로 돌린 것
+`pytest -q` 전체 통과. **만료된 쿠폰 복원은 시험하지 않음: 테스트 데이터에 만료 쿠폰 없음.**
+
+### 직접 볼 곳
+1. `shop/orders/cancel.py:41-63` — 취소와 쿠폰 복원이 한 번에 묶여 있는지 확인
+2. `shop/coupons/models.py:88-97` — 복원 시 만료일을 다시 검사하는지 확인
+
+### 정해 주세요
+- [ASK] 만료된 쿠폰도 되살려야 하나요? 지금은 되살리지 않고 취소 기록에 남깁니다.
+```
+
+## 내가 하는 일 vs AI가 하는 일
+
+플러그인을 한 번 설치해 두면 평소 작업 흐름에서 **사람이 CLI 명령을 외워서 칠 필요가 없습니다.**
+
+| 단계 | 누가 하나요? | 하는 일 |
+| --- | --- | --- |
+| **1. 작업 요청** | **사람** | 평소처럼 AI 에이전트에게 원하는 변경을 말합니다. |
+| **2. 구현·검증·브리프 작성** | **AI 에이전트** | 작업 후 커밋하고 검증 명령을 돌려 사실 줄을 기록한 뒤, 다섯 자리에 요약을 채웁니다. |
+| **3. 독립 리뷰** *(위험한 변경만)* | **AI 에이전트** | 돈·권한·상태 변경 등 위험한 작업이면 다른 모델(`claude` 또는 `codex`)에게 격리된 코드 검토를 받습니다. |
+| **4. 1분 확인 후 결정** | **사람** | 브리프 한 장을 읽고 `[ASK]` 항목에 답한 뒤, 그대로 넘길지 지적한 1~3곳만 더 열어 볼지 결정합니다. |
+
+## 변경의 크기에 따라 깊이가 달라집니다
+
+모든 작업에 같은 절차를 강요하지 않습니다. 에이전트가 변경의 위험도에 맞춰 세 단계(**Track 0 · 1 · 2**) 중 하나를 고릅니다.
+
+- **Track 0 (사소한 수정)**: 오타·주석·서식처럼 동작이 바뀌지 않는 수정에는 도구를 쓰지 않습니다.
+- **Track 1 (일반 변경)**: 일반적인 기능 추가·버그 수정에는 검증 통과와 브리프 한 장을 남깁니다.
+- **Track 2 (위험한 변경)**: 결제·권한·상태 전환·데이터 마이그레이션·기존 복잡한 코드 수정에는 다른 AI 모델의 독립 리뷰까지 받습니다.
+
+## 왜 사실과 판단을 나누나요?
+
+AI가 "테스트 다 통과했고 문제없습니다"라고 말해도, 기존 테스트를 지우고 통과시켰거나 중요한 선택을 혼자 넘겨버렸을 수 있습니다.
+
+- **사실은 도구가 직접 확인합니다**: 실제로 검증 명령이 통과했는지, 테스트 파일이 삭제·수정되진 않았는지, 브리프가 가리킨 코드 줄이 진짜 존재하는지를 `assay-harness` 프로그램이 직접 확인해 맨 위에 적습니다.
+- **판단은 정해진 다섯 자리에 모읍니다**: 에이전트가 일하는 방식은 묶지 않고, 끝낸 뒤 답해야 할 질문 다섯 개만 고정합니다.
+
+<Aside type="note" title="지원 환경">
+macOS와 Linux(`arm64`, `amd64`)를 지원합니다. Windows용 바이너리는 없으며 WSL 환경은 아직 검증되지 않았습니다. 에이전트 호스트는 **Claude Code**, **Codex**, **agy**를 지원합니다.
+</Aside>
+
+## 다음 단계
+
+<CardGrid>
+  <LinkCard
+    title="설치"
+    description="바이너리와 AI 에이전트 플러그인을 한 번에 설치합니다."
+    href="/assay-harness/ko/docs/getting-started/installation/"
+  />
+  <LinkCard
+    title="빠른 시작"
+    description="AI 채팅으로 바로 쓰는 방법과 1분 브리프 읽기 순서를 확인합니다."
+    href="/assay-harness/ko/docs/getting-started/quickstart/"
+  />
+  <LinkCard
+    title="브리프 형식"
+    description="사실 줄의 각 항목과 다섯 질문의 의미를 인터랙티브하게 살펴봅니다."
+    href="/assay-harness/ko/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="실습 튜토리얼"
+    description="임시 저장소에서 처음부터 끝까지 직접 한 바퀴 체험해 봅니다."
+    href="/assay-harness/ko/docs/getting-started/tutorial/"
+  />
+</CardGrid>

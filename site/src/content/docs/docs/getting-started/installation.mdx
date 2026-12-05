@@ -1,0 +1,121 @@
+---
+title: Installation
+description: Install the assay-harness binary and add the skills plugin to Claude Code, Codex, or agy.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+Setup takes two steps: **1) install the `assay-harness` binary**, and **2) add the plugin to your AI coding agent**.
+
+<Aside type="caution" title="Supported platforms">
+**macOS** and **Linux** (`arm64`, `amd64`) are supported. There is no Windows binary, and WSL has not been tested.
+</Aside>
+
+## 1. Install the binary
+
+If you don't have Go installed, use the **Prebuilt binary** tab.
+
+<Tabs>
+  <TabItem label="Prebuilt binary (no Go required)">
+    1. Check your OS and CPU architecture:
+       ```sh
+       uname -s && uname -m
+       ```
+       - Apple Silicon Mac (`arm64`) → `assay-harness_darwin_arm64`
+       - Intel Mac (`x86_64`) → `assay-harness_darwin_amd64`
+       - Linux (`aarch64` / `x86_64`) → `assay-harness_linux_arm64` or `assay-harness_linux_amd64`
+
+    2. Download your binary and `SHA256SUMS` from [GitHub Releases](https://github.com/jgoneit/assay-harness/releases), verify the checksum, and move it onto your `PATH` (macOS Apple Silicon example):
+       ```sh
+       grep assay-harness_darwin_arm64 SHA256SUMS | shasum -a 256 -c - \
+         && chmod +x assay-harness_darwin_arm64 \
+         && mv assay-harness_darwin_arm64 /usr/local/bin/assay-harness
+       ```
+       *(On Linux, use `sha256sum -c -` instead of `shasum -a 256 -c -`, and prefix `mv` with `sudo` if `/usr/local/bin` requires elevated permission.)*
+  </TabItem>
+  <TabItem label="With Go 1.26+">
+    If Go 1.26 or newer is installed, run:
+
+    ```sh
+    go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest
+    ```
+  </TabItem>
+</Tabs>
+
+### Verify installation
+
+Confirm the binary is on your `PATH`:
+
+```sh
+assay-harness --help
+```
+
+## 2. Install the agent plugin
+
+Installing the plugin once registers the core skill and three optional skills. The core skill runs automatically when finishing changes, while your agent picks an optional skill only when the task calls for it.
+
+<Tabs>
+  <TabItem label="Claude Code">
+    ```sh
+    claude plugin install assay-harness --marketplace jgoneit/assay-harness
+    ```
+  </TabItem>
+  <TabItem label="Codex">
+    ```sh
+    codex plugin marketplace add jgoneit/assay-harness --ref main
+    codex plugin add assay-harness@assay-harness
+    ```
+  </TabItem>
+  <TabItem label="agy">
+    ```sh
+    agy plugin install https://github.com/jgoneit/assay-harness/tree/main/plugin
+    ```
+  </TabItem>
+</Tabs>
+
+<Aside type="note" title="No host hooks, no workspace clutter">
+- The plugin installs skill instructions only; no host hooks are added, and safety stays with your host's sandbox.
+- Briefs (`brief.md`) and review reports are stored inside your **Git directory** (`.git/assay-harness/`, resolved via `git rev-parse --git-path assay-harness`), so they are never committed and require no `.gitignore` rule.
+</Aside>
+
+## 3. Optional: prepare a reviewer for risky changes (Track 2)
+
+Regular changes (Track 1) work right away with Steps 1 and 2. For risky changes ([Track 2](/assay-harness/docs/concepts/tracks/)), `assay-harness review` invokes either the `claude` or `codex` CLI from another model family:
+
+- If you build with **Claude Code**, install and sign into **`codex`** as your independent reviewer.
+- If you build with **Codex**, sign into **`claude`** as your independent reviewer.
+- If you build with **agy**, either `claude` or `codex` works as a reviewer. *(In v0.1.1, `agy` is supported as a skill host only, not as a `review` adapter.)*
+
+To set default reviewers for a repository, see [Configuration](/assay-harness/docs/commands/configuration/).
+
+## Updating
+
+- **Binary**: rerun `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest` or download the latest binary from [GitHub Releases](https://github.com/jgoneit/assay-harness/releases).
+- **Claude Code plugin**:
+  ```sh
+  claude plugin marketplace update assay-harness
+  claude plugin update assay-harness@assay-harness
+  ```
+  Restart Claude Code after updating.
+- **Codex / agy plugin**: rerun the install command above to pull the latest plugin files.
+
+<Aside type="tip" title="Upgrading from v0.1.0">
+v0.1.0 stored briefs inside `.assay-harness/` in your working tree. Since v0.1.1 stores everything inside the Git directory, you can safely delete the old `.assay-harness/` folder and its entry in `.git/info/exclude`.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Quickstart"
+    description="See how to use assay-harness in everyday AI chat and read a brief in 60 seconds."
+    href="/assay-harness/docs/getting-started/quickstart/"
+  />
+  <LinkCard
+    title="Hands-on Tutorial"
+    description="Walk through the full verify and review loop in a temporary repository."
+    href="/assay-harness/docs/getting-started/tutorial/"
+  />
+</CardGrid>

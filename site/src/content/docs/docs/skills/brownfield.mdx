@@ -1,0 +1,53 @@
+---
+title: brownfield
+description: Optional skill for safely changing existing legacy code whose callers, tables, or implicit contracts are not fully documented or tested.
+sidebar:
+  order: 4
+---
+
+import { Badge, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="Optional skill" variant="note" />
+
+**`brownfield`** applies when changing **existing production code** (legacy modules, shared database tables, or undocumented contracts) whose current behaviour and callers are not pinned by tests.
+
+<Aside type="tip" title="Asking for it in chat">
+*"We don't know all callers of this legacy module—map what depends on it, pin current behaviour first, and tell me what couldn't be verified."*
+</Aside>
+
+## What your agent produces
+
+1. **Hidden caller inventory**: Looks beyond plain text search—checking scheduled jobs, webhooks, SQL views, shared columns, and configs to list every consumer affected by the change.
+2. **Current behaviour pinned at the outer boundary**: Reads originating commits/PRs for unclear behaviour, labels each behaviour as `keep`, `change`, or `unclear`, and pins kept behaviour with tests before editing.
+3. **Real-data comparison**: Compares code assumptions against real schemas, sample records, or logs wherever accessible.
+4. **Honest account of blind spots**: Explicitly states what could not be observed (due to access or environment limits) and what protects production instead (feature flags, gradual rollout, alerts, or easy rollback).
+
+## Example output inside `<details>`
+
+```markdown title="Example brownfield summary in brief.md"
+- Callers outside the diff: `billing-worker` (nightly job), `admin-api/export.py` (CSV export)
+- Behaviour inventory:
+  - Keep: `status == "archived"` orders excluded from payout totals (pinned by `test_archived_excluded`)
+  - Change: handle `discount_amount IS NULL` as `0` instead of raising
+- Real-data check: 14 of 1,200 sampled rows in the past 30 days had `discount_amount IS NULL`
+- Not observable: external partner settlement API max field length — guarded behind `COUPON_V2` 10% rollout flag
+```
+
+<Aside type="note" title="Pairs with Track 2 independent review">
+Editing legacy code with implicit contracts triggers [Track 2](/assay-harness/docs/concepts/tracks/). Your agent also passes the caller list to `assay-harness review --context` so the independent reviewer checks for broken consumers outside the diff.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="evidence"
+    description="Prove that a bug fix reproduces the failure or a refactor preserves behaviour."
+    href="/assay-harness/docs/skills/evidence/"
+  />
+  <LinkCard
+    title="Risk & Tracks"
+    description="See why legacy implicit-contract changes escalate to Track 2."
+    href="/assay-harness/docs/concepts/tracks/"
+  />
+</CardGrid>

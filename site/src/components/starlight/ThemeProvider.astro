@@ -1,0 +1,25 @@
+---
+import geistLatinWoff2 from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import jetbrainsMonoLatinWoff2 from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url';
+---
+
+<link rel="preload" as="font" type="font/woff2" href={geistLatinWoff2} crossorigin="anonymous" />
+<link rel="preload" as="font" type="font/woff2" href={jetbrainsMonoLatinWoff2} crossorigin="anonymous" />
+
+{/* Inlined to avoid FOUC. Defaults first-time visitors to monochrome dark theme
+   while respecting explicit 'light', 'dark', or 'auto' saved under `starlight-theme`. */}
+<script is:inline>
+	(() => {
+		const stored =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const resolved =
+			stored === 'light'
+				? 'light'
+				: stored === 'auto'
+					? window.matchMedia('(prefers-color-scheme: light)').matches
+						? 'light'
+						: 'dark'
+					: 'dark';
+		document.documentElement.dataset.theme = resolved;
+	})();
+</script>

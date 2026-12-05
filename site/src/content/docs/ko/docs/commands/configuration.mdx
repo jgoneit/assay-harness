@@ -1,0 +1,93 @@
+---
+title: 설정
+description: .assay-harness.json, REVIEW.md, 검증 뒤 훅 환경 변수, 비공개 저장 폴더 설정 방법을 안내합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+**설정 파일을 하나도 만들지 않아도 바로 시작할 수 있습니다.**
+
+팀 저장소에서 기본 리뷰어를 고정하거나 프로젝트 전용 리뷰 체크리스트를 추가하고 싶을 때만 아래 선택 설정을 사용합니다.
+
+## 선택 설정 한눈에 보기
+
+| 항목 | 사용하는 명령 | 역할 |
+| --- | --- | --- |
+| `.assay-harness.json` | `review` | `--reviewer` 플래그를 생략했을 때 사용할 기본 리뷰어 목록 |
+| `REVIEW.md` | `review` | 프로젝트 고유 도메인 규칙·주의사항을 리뷰 패킷에 자동 포함 |
+| `ASSAY_HARNESS_POST_VERIFY_HOOK` | `verify` *(main)* | 검증 종료 시 실행 결과 JSON 한 줄을 받을 외부 프로그램 절대경로 |
+
+---
+
+## 기본 리뷰어 설정 (`.assay-harness.json`)
+
+저장소 루트에 `.assay-harness.json`을 두면 `assay-harness review` 실행 시 `--reviewer`를 매번 적지 않아도 됩니다.
+
+```json title=".assay-harness.json"
+{
+  "reviewers": ["codex"]
+}
+```
+
+- 지원하는 키는 **`reviewers`** 하나뿐입니다.
+- 허용되는 값은 `"claude"`, `"codex"`뿐이며, 알 수 없는 키가 있거나 JSON 형식이 깨져 있으면 <strong><code>exit 2</code></strong>로 거부합니다.
+- 명령줄에서 `--reviewer` 플래그를 직접 넘기면 설정 파일보다 플래그가 우선합니다.
+- `verify` 명령은 이 파일을 읽지 않습니다.
+
+---
+
+## 프로젝트 리뷰 지침 (`REVIEW.md`)
+
+저장소 루트에 `REVIEW.md`를 만들어 두면 `assay-harness review`가 리뷰 패킷에 자동으로 포함합니다. 리뷰어가 우리 서비스의 핵심 불변 조건을 놓치지 않게 짧은 규칙 위주로 적어 두면 효과적입니다.
+
+```markdown title="REVIEW.md 예시"
+# 프로젝트 리뷰 주의사항
+
+- 모든 데이터베이스 조회는 `tenant_id` 범위 조건을 반드시 포함해야 합니다.
+- 결제·쿠폰 상태 변경은 중복 요청(재시도)이 들어와도 한 번만 반영되어야 합니다.
+- 공개 REST 응답의 기존 필드 이름이나 타입을 하위 호환 없이 바꾸지 않습니다.
+```
+
+*(전체 리뷰 패킷은 256 KiB 상한이 있으므로 `REVIEW.md`는 핵심 규칙 위주로 간결하게 유지하는 것이 좋습니다.)*
+
+---
+
+## 검증 뒤 훅 환경 변수 (`ASSAY_HARNESS_POST_VERIFY_HOOK`)
+
+<Aside type="note" title="v0.1.1 이후 main 브랜치 반영">
+이 환경 변수는 v0.1.1 이후 `main`에 추가된 기능입니다. 자세한 JSON 형식과 수집 스크립트 예시는 [`verify` — 검증 뒤 훅](/assay-harness/ko/docs/commands/verify/#검증-뒤-훅)을 참고하세요.
+</Aside>
+
+```sh
+export ASSAY_HARNESS_POST_VERIFY_HOOK="$HOME/.local/bin/assay-log-verify"
+```
+
+---
+
+## 비공개 저장 폴더
+
+브리프(`brief.md`), 리뷰 리포트(`reviews/<tree 앞 12자>.md`), 임시 결정표(`spec-<이름>.md`)는 작업 폴더가 아니라 **Git 내부 디렉터리**(보통 `.git/assay-harness/`)에 저장됩니다.
+
+```sh title="현재 저장소의 비공개 폴더 경로 확인"
+git rev-parse --git-path assay-harness
+```
+
+- 작업 트리에 남지 않으므로 실수로 커밋되지 않으며 `.gitignore` 설정이 필요 없습니다.
+- `git worktree`를 여러 개 열어 작업할 때도 워크트리마다 서로 다른 폴더를 써서 충돌하지 않습니다.
+
+## 다음 단계
+
+<CardGrid>
+  <LinkCard
+    title="assay-harness verify"
+    description="검증 명령의 실행 규칙, 종료 코드, 훅 JSON 스펙을 확인합니다."
+    href="/assay-harness/ko/docs/commands/verify/"
+  />
+  <LinkCard
+    title="assay-harness review"
+    description="리뷰 패킷 구성과 읽기 전용 스냅샷 격리 방식을 확인합니다."
+    href="/assay-harness/ko/docs/commands/review/"
+  />
+</CardGrid>

@@ -1,0 +1,54 @@
+---
+title: evidence
+description: Optional skill that has your agent capture concrete before-and-after proof for bug fixes and refactors.
+sidebar:
+  order: 5
+---
+
+import { Badge, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="Optional skill" variant="note" />
+
+**`evidence`** activates when **fixing a reported bug** or **refactoring code without intending to change behaviour**. Instead of merely claiming *"fixed"*, **your agent records concrete before-and-after proof in the brief**.
+
+<Aside type="tip" title="Asking for it in chat">
+*"Reproduce the bug failing before the fix, quote the actual failure output, and show it passing after."*
+</Aside>
+
+## What your agent captures
+
+### For a bug fix
+- **Reproduce the failure before the fix**: Runs the failure at the reported surface (API endpoint, UI action, or CLI command) on the commit before the fix.
+- **Verify it disappears after the fix**: Reruns the exact same check on the fixed commit and quotes the **actual error or wrong output** (not just `FAIL: TestFoo`).
+- Keeps the fix focused—no unrelated speculative code mixed in.
+
+### For a refactor (no behaviour change)
+- **Pin kept behaviour first**: Adds or verifies characterization tests that exercise the moved code at its outer boundary.
+- **Show identical results before and after**: Runs the pinned checks on both the pre-refactor and post-refactor commits.
+- **Honest disclosure**: If real behaviour changed during refactoring, the agent does not label it a pure refactor—it states what changed plainly.
+
+## Weak vs. trustworthy evidence
+
+```markdown title="Weak (vague claim)"
+- Fixed `TestCancelOrder`.
+```
+
+```markdown title="Trustworthy (recorded with evidence skill)"
+- Before fix (`b71d03f`): `POST /orders/o2/cancel` returned `200 OK` but left coupon status `used` (`AssertionError: 'used' != 'usable'`).
+- After fix (`4c2e9a1`): Same call restores coupon status to `usable`; full `pytest -q` passes.
+```
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="verify Command"
+    description="See how verify executes your test command and stamps the facts line."
+    href="/assay-harness/docs/commands/verify/"
+  />
+  <LinkCard
+    title="Skills Overview"
+    description="Review how all four skills work together automatically."
+    href="/assay-harness/docs/skills/overview/"
+  />
+</CardGrid>

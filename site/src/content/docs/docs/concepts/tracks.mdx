@@ -1,0 +1,72 @@
+---
+title: Risk & Tracks
+description: Learn how assay-harness scales evidence across Tracks 0, 1, and 2 based on change risk.
+sidebar:
+  order: 2
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import TrackPicker from '../../../../components/docs/TrackPicker';
+
+Requiring an independent cross-model review for a typo fix wastes time; trusting a single unit test on a billing change is risky. **assay-harness** scales the evidence level across three **Tracks (0, 1, and 2)**.
+
+The binary does not pick or enforce Tracks—**your AI agent chooses the Track** from what the change touches, taking the higher Track whenever unsure.
+
+## Interactive Track picker
+
+Select what your change touches to see the required evidence level:
+
+<TrackPicker lang="en" client:visible />
+
+## Track 0 · 1 · 2 at a glance
+
+| Track | Applies to | Evidence required |
+| --- | --- | --- |
+| **Track 0** | Typos, comments, formatting—no behaviour change | Nothing (`assay-harness` is skipped) |
+| **Track 1** | Regular features, bug fixes, refactors (default) | Passing `verify` run + completed brief |
+| **Track 2** | Changes where mistakes are costly or hard to undo | Everything in Track 1 + independent `review` + `리뷰 최신` (fresh review) |
+
+---
+
+## The five Track 2 risk domains
+
+If a change touches **any one** of these domains, the whole change escalates to Track 2:
+
+- **Money**: payments, prices, discounts, coupons, billing, settlements
+- **Permissions**: authentication or authorization rules governing who can see or do what
+- **State transitions**: lifecycle changes (such as an order moving from `paid` to `cancelled`) where double-execution or partial updates cause bugs
+- **Migrations**: changing stored database schemas or existing stored data
+- **Existing code with many implicit contracts**: legacy behaviour other callers depend on that nobody documented or tested
+
+### What your agent does on Track 2
+
+1. **Picks another model family first**: Runs `assay-harness review` using a different model family (`claude` ↔ `codex`) whenever available.
+2. **Passes review context (`--context`)**: Supplies concrete edge cases or affected callers so the reviewer focuses on real failure modes.
+3. **Records each finding**: Marks every finding as `fix`, `reject`, or `defer` with a one-line reason in the folded `<details>` section.
+4. **Reruns on the fixed commit**: After fixing findings, commits again and reruns `review` and `verify` so the facts line ends in **`리뷰 최신`** (fresh review).
+5. **Discloses gaps in bold**: If no review could run, or only the same model family answered, your agent states that in **bold** under `실제로 돌린 것` (What actually ran).
+
+### What you check when reviewing a Track 2 PR
+
+- Does the facts line end in **`리뷰 최신`** (fresh review)? If it shows `리뷰 낡음` (stale) or `리뷰 없음` (none), ask your agent for a fresh review.
+- Scan `실제로 돌린 것` for any **bold** notice of a missing or same-family review.
+- Answer all `[ASK]` items, and expand `<details>` if you want to inspect how reviewer findings were handled.
+
+<Aside type="note" title="Why the binary stays neutral">
+`assay-harness` never guesses your Track or blocks merges with a built-in gate. Your agent reads the context to select the Track, and you make the final merge decision from the brief.
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Skills Overview"
+    description="See how your agent applies the core skill and three optional skills automatically."
+    href="/assay-harness/docs/skills/overview/"
+  />
+  <LinkCard
+    title="review Command"
+    description="Learn how independent review isolates your code in a read-only snapshot."
+    href="/assay-harness/docs/commands/review/"
+  />
+</CardGrid>

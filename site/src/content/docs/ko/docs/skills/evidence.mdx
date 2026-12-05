@@ -1,0 +1,54 @@
+---
+title: evidence
+description: 버그를 고쳤다거나 리팩터링 뒤에도 동작이 그대로라는 주장을 뒷받침할 전후 비교 증거를 남기는 선택 스킬입니다.
+sidebar:
+  order: 5
+---
+
+import { Badge, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+<Badge text="선택 스킬" variant="note" />
+
+<strong><code>evidence</code></strong>는 에이전트가 **버그를 고치거나 코드를 리팩터링할 때**, “고쳤습니다”라는 말 대신 **고치기 전과 후를 직접 비교한 증거**를 브리프에 남기도록 하는 선택 스킬입니다.
+
+<Aside type="tip" title="채팅으로 직접 요청할 때">
+“이 버그 고치기 전에 실제로 실패하는 재현 기록부터 남기고, 고친 뒤 통과하는 증거까지 브리프에 적어 줘.”
+</Aside>
+
+## 에이전트가 남기는 증거
+
+### 버그를 고칠 때
+- **고치기 전 커밋에서 실패 재현**: 버그가 발생한 실제 경로(화면·API·명령)에서 똑같이 실패하는 모습을 먼저 확인합니다.
+- **고친 뒤 커밋에서 통과 확인**: 같은 재현 절차에서 문제가 사라졌음을 확인하고, 단순 `FAIL: TestFoo` 대신 **실제 오류 메시지나 응답 값**을 브리프에 인용합니다.
+- 버그와 무관한 추측성 방어 코드는 끼워 넣지 않습니다.
+
+### 리팩터링할 때 (동작 변경 없음)
+- **현재 동작을 테스트로 고정**: 코드를 옮기거나 정리하기 전에 외부에서 보이는 현재 동작을 기록해 두는 테스트(characterization test)를 먼저 확보합니다.
+- **전후 동일 결과 확인**: 리팩터링 전 커밋과 후 커밋에서 같은 결과가 나오는지 확인합니다.
+- 작업 도중 실제 동작이 조금이라도 달라졌다면 "리팩터링"이라고 적지 않고 **무엇이 달라졌는지 솔직히** 밝힙니다.
+
+## 약한 증거 vs 믿을 수 있는 증거
+
+```markdown title="피해야 할 약한 기록"
+- `TestCancelOrder` 실패하던 것 수정 완료.
+```
+
+```markdown title="evidence 스킬 적용 시 브리프에 남는 기록"
+- 고치기 전(`b71d03f`): `POST /orders/o2/cancel` → `200 OK`였으나 쿠폰 상태가 여전히 `used`로 남음 (`AssertionError: 'used' != 'usable'`)
+- 고친 뒤(`4c2e9a1`): 동일 요청에서 쿠폰 상태가 `usable`로 복원되며 `pytest -q` 전체 통과
+```
+
+## 다음 단계
+
+<CardGrid>
+  <LinkCard
+    title="verify 명령"
+    description="검증 명령을 실행하고 결과를 사실 줄에 기록하는 CLI 규격을 확인합니다."
+    href="/assay-harness/ko/docs/commands/verify/"
+  />
+  <LinkCard
+    title="스킬 개요"
+    description="4개 스킬의 역할과 자동 선택 방식을 한눈에 봅니다."
+    href="/assay-harness/ko/docs/skills/overview/"
+  />
+</CardGrid>

@@ -1,0 +1,282 @@
+---
+import '../../styles/fonts.css';
+import '../../styles/tokens.css';
+import '../../styles/global.css';
+import './landing.css';
+
+import { landingCopy, type Lang } from '../../i18n/landing';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const copy = landingCopy[lang];
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const docsBase = lang === 'ko' ? `${base}/ko/docs` : `${base}/docs`;
+const homeHref = lang === 'ko' ? `${base}/ko/` : `${base}/`;
+const otherLangHref = lang === 'ko' ? `${base}/` : `${base}/ko/`;
+
+const links = {
+  docs: `${docsBase}/getting-started/introduction/`,
+  quickstart: `${docsBase}/getting-started/quickstart/`,
+  verify: `${docsBase}/commands/verify/`,
+  knownLimits: `${docsBase}/reference/known-limits/`,
+  llmsTxt: `${base}/llms.txt`,
+  github: 'https://github.com/jgoneit/assay-harness',
+  license: 'https://github.com/jgoneit/assay-harness/blob/main/LICENSE',
+};
+
+const canonicalUrl = new URL(
+  lang === 'ko' ? `${base}/ko/` : `${base}/`,
+  Astro.site ?? 'https://jgoneit.github.io',
+).toString();
+const enAlternateUrl = new URL(`${base}/`, Astro.site ?? 'https://jgoneit.github.io').toString();
+const koAlternateUrl = new URL(`${base}/ko/`, Astro.site ?? 'https://jgoneit.github.io').toString();
+---
+
+<!doctype html>
+<html lang={lang} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{copy.meta.title}</title>
+    <meta name="description" content={copy.meta.description} />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang="en" href={enAlternateUrl} />
+    <link rel="alternate" hreflang="ko" href={koAlternateUrl} />
+    <link rel="alternate" hreflang="x-default" href={enAlternateUrl} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={copy.meta.title} />
+    <meta property="og:description" content={copy.meta.description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={copy.meta.title} />
+    <meta name="twitter:description" content={copy.meta.description} />
+
+    {/* Shared theme sync with Starlight (`starlight-theme`), defaulting to dark */}
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('starlight-theme');
+          const theme =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : saved === ''
+                ? matchMedia('(prefers-color-scheme: light)').matches
+                  ? 'light'
+                  : 'dark'
+                : 'dark';
+          document.documentElement.dataset.theme = theme;
+        } catch {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+  </head>
+
+  <body class="ah-landing">
+    <a class="ah-skip-link" href="#main-content">{copy.nav.skipToContent}</a>
+
+    {/* HEADER */}
+    <header class="ah-header">
+      <div class="ah-frame ah-header__bar">
+        <a class="ah-brand" href={homeHref} aria-label={copy.nav.homeAria}>
+          <svg
+            class="ah-brand__mark"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect x="2.25" y="3.25" width="19.5" height="17.5" rx="3" stroke="currentColor" stroke-width="1.6" />
+            <line x1="2.25" y1="8" x2="21.75" y2="8" stroke="currentColor" stroke-width="1.2" opacity="0.4" />
+            <path d="M6.75 12.25L10 14.75L6.75 17.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+            <line x1="12.5" y1="16.75" x2="17.25" y2="16.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+          </svg>
+          <span class="ah-brand__name">assay-harness</span>
+          <span class="ah-brand__version">v0.1.1</span>
+        </a>
+
+        <nav class="ah-nav" aria-label={copy.nav.primaryAria}>
+          <a class="ah-nav__link" href={links.docs}>{copy.nav.docs}</a>
+          <a class="ah-nav__link" href={links.quickstart}>{copy.nav.quickstart}</a>
+          <a class="ah-nav__link" href={links.verify}>{copy.nav.commands}</a>
+          <a class="ah-nav__link" href={links.github} target="_blank" rel="noreferrer">
+            {copy.nav.github} <span aria-hidden="true">↗</span>
+          </a>
+        </nav>
+
+        <div class="ah-header__controls">
+          <div class="ah-lang-switch" role="group" aria-label={copy.nav.switchLangAria}>
+            {lang === 'en' ? (
+              <>
+                <span class="ah-lang-switch__item is-current" aria-current="true">EN</span>
+                <a class="ah-lang-switch__item" href={otherLangHref} hreflang="ko">KO</a>
+              </>
+            ) : (
+              <>
+                <a class="ah-lang-switch__item" href={otherLangHref} hreflang="en">EN</a>
+                <span class="ah-lang-switch__item is-current" aria-current="true">KO</span>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            id="ah-theme-toggle"
+            class="ah-theme-btn"
+            data-label-light={copy.nav.themeToggleLight}
+            data-label-dark={copy.nav.themeToggleDark}
+            aria-label={copy.nav.themeToggleLight}
+          >
+            <svg
+              class="ah-theme-btn__moon"
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M12.5 9.8A5 5 0 0 1 6.2 3.5a5.5 5.5 0 1 0 6.3 6.3Z"
+                stroke="currentColor"
+                stroke-width="1.35"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <svg
+              class="ah-theme-btn__sun"
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.35" />
+              <path
+                d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"
+                stroke="currentColor"
+                stroke-width="1.35"
+                stroke-linecap="square"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="ah-mobile-nav" aria-label={copy.nav.mobileAria}>
+        <a class="ah-mobile-nav__link" href={links.docs}>{copy.nav.docs}</a>
+        <a class="ah-mobile-nav__link" href={links.quickstart}>{copy.nav.quickstart}</a>
+        <a class="ah-mobile-nav__link" href={links.verify}>{copy.nav.commands}</a>
+        <a class="ah-mobile-nav__link" href={links.github} target="_blank" rel="noreferrer">
+          {copy.nav.github} <span aria-hidden="true">↗</span>
+        </a>
+      </nav>
+    </header>
+
+    {/* ULTRA-MINIMAL 1-SCREEN COVER (0 KB ISLAND JS) */}
+    <main id="main-content" class="ah-cover ah-frame ah-frame--bordered">
+      <section class="ah-hero" aria-labelledby="hero-heading">
+        <div class="ah-hero__eyebrow">
+          <span class="ah-hero__eyebrow-dot" aria-hidden="true"></span>
+          <span>{copy.hero.eyebrow}</span>
+        </div>
+
+        <h1 id="hero-heading" class="ah-hero__h1">
+          <span>{copy.hero.h1Line1}</span>
+          <br />
+          <span>{copy.hero.h1Line2}</span>
+        </h1>
+
+        <p class="ah-hero__subhead">{copy.hero.subhead}</p>
+
+        <div class="ah-hero__ctas">
+          <a class="ah-btn ah-btn--primary" href={links.docs}>
+            <span>{copy.hero.ctaDocs}</span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <a class="ah-btn ah-btn--secondary" href={links.quickstart}>
+            {copy.hero.ctaQuickstart}
+          </a>
+          <a
+            class="ah-btn ah-btn--secondary ah-btn--icon"
+            href={links.github}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={copy.nav.github}
+            title={copy.nav.github}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+            </svg>
+          </a>
+        </div>
+
+        <ul class="ah-cues" role="list">
+          {copy.hero.cues.map((cue) => (
+            <li class={`ah-cue ah-cue--${cue.tone}`}>
+              <span class="ah-cue__title">
+                <span class="ah-cue__dot" aria-hidden="true"></span>
+                {cue.title}
+              </span>
+              <span class="ah-cue__detail">{cue.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+
+    {/* SINGLE-LINE FOOTER */}
+    <footer class="ah-footer">
+      <div class="ah-frame ah-frame--bordered">
+        <div class="ah-footer__bar">
+          <span class="ah-footer__meta ah-tabular">
+            <a href={links.license} target="_blank" rel="noreferrer" class="ah-footer__license">
+              {copy.footer.license}
+            </a>
+            <span aria-hidden="true">·</span>
+            <span>{copy.footer.releaseMeta}</span>
+          </span>
+
+          <nav class="ah-footer__links" aria-label={copy.nav.footerAria}>
+            <a href={links.docs}>{copy.footer.links.docs}</a>
+            <a href={links.quickstart}>{copy.footer.links.quickstart}</a>
+            <a href={links.knownLimits}>{copy.footer.links.knownLimits}</a>
+            <a href={links.llmsTxt}>{copy.footer.links.llmsTxt}</a>
+            <a href={links.github} target="_blank" rel="noreferrer">
+              {copy.footer.links.github} <span aria-hidden="true">↗</span>
+            </a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const btn = document.getElementById('ah-theme-toggle');
+        if (!btn) return;
+        const syncLabel = () => {
+          const isLight = document.documentElement.dataset.theme === 'light';
+          btn.setAttribute(
+            'aria-label',
+            isLight ? btn.dataset.labelDark || 'Dark theme' : btn.dataset.labelLight || 'Light theme',
+          );
+        };
+        syncLabel();
+        btn.addEventListener('click', () => {
+          const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+          document.documentElement.dataset.theme = next;
+          try {
+            localStorage.setItem('starlight-theme', next);
+          } catch {}
+          syncLabel();
+        });
+      })();
+    </script>
+  </body>
+</html>

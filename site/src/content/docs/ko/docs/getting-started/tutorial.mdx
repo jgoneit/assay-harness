@@ -1,0 +1,240 @@
+---
+title: 실습 튜토리얼
+description: 연습 후 지워도 되는 임시 Python 저장소에서 verify, 브리프 작성, Track 2 review까지 한 바퀴 직접 체험합니다.
+sidebar:
+  order: 4
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+이 튜토리얼에서는 연습 후 지워도 되는 작은 임시 저장소를 만들어 `assay-harness`의 전체 흐름을 직접 경험합니다.
+
+<Aside type="note" title="실무에서는 에이전트가 이 단계를 대신합니다">
+이 실습은 동작 원리를 이해하기 위해 명령을 손으로 입력해 보는 과정입니다. 실제 작업에서는 플러그인을 설치한 AI 에이전트가 커밋·`verify`·브리프 작성·`review`를 자동으로 수행하고, 사람은 마지막 브리프만 1분 동안 읽습니다.
+</Aside>
+
+## 준비물
+
+- `assay-harness` 설치 완료 ([설치 안내](/assay-harness/ko/docs/getting-started/installation/))
+- `git`과 `python3` (macOS·Linux 기본 내장 — Go나 별도 패키지 설치 불필요)
+- *(2부 독립 리뷰 체험 시 선택)* 로그인된 `claude` 또는 `codex` CLI
+
+---
+
+## 1부: 첫 검증과 브리프 만들기
+
+<Steps>
+1. **임시 저장소와 기준 커밋(`main`) 만들기**
+
+   ```sh
+   mkdir -p /tmp/ah-tutorial && cd /tmp/ah-tutorial
+   git init -b main
+   git config user.name "Tutorial User"
+   git config user.email "tutorial@example.com"
+   ```
+
+   쿠폰 상태가 담긴 간단한 주문 모듈, 테스트, 그리고 Python 바이트코드 캐시를 무시할 `.gitignore`를 만들고 첫 커밋을 남깁니다.
+   ```sh
+   printf "__pycache__/\n" > .gitignore
+
+   cat <<'EOF' > order.py
+   def cancel_order(order: dict, coupon: dict | None = None) -> dict:
+       """Cancel an order. Currently leaves the coupon marked as used."""
+       order["status"] = "cancelled"
+       return order
+   EOF
+
+   cat <<'EOF' > test_order.py
+   import unittest
+   from order import cancel_order
+
+   class TestOrder(unittest.TestCase):
+       def test_cancel_sets_status(self):
+           order = {"id": "o1", "status": "paid", "full": True}
+           result = cancel_order(order)
+           self.assertEqual(result["status"], "cancelled")
+
+   if __name__ == "__main__":
+       unittest.main()
+   EOF
+
+   git add -A && git commit -m "Initial order module"
+   ```
+
+2. **작업 브랜치를 만들고 기능 고치기**
+
+   전액 취소일 때만 쿠폰을 되살리도록 `order.py`를 수정하고 테스트를 추가합니다.
+   ```sh
+   git checkout -b feat/restore-coupon
+
+   cat <<'EOF' > order.py
+   def cancel_order(order: dict, coupon: dict | None = None) -> dict:
+       """Cancel an order. Restores the coupon on full cancellation only."""
+       order["status"] = "cancelled"
+       if coupon is not None and order.get("full", False):
+           if not coupon.get("expired", False):
+               coupon["status"] = "usable"
+       return order
+   EOF
+
+   cat <<'EOF' > test_order.py
+   import unittest
+   from order import cancel_order
+
+   class TestOrder(unittest.TestCase):
+       def test_cancel_sets_status(self):
+           order = {"id": "o1", "status": "paid", "full": True}
+           self.assertEqual(cancel_order(order)["status"], "cancelled")
+
+       def test_full_cancel_restores_coupon(self):
+           order = {"id": "o2", "status": "paid", "full": True}
+           coupon = {"code": "SAVE10", "status": "used", "expired": False}
+           cancel_order(order, coupon)
+           self.assertEqual(coupon["status"], "usable")
+
+       def test_partial_cancel_keeps_coupon_used(self):
+           order = {"id": "o3", "status": "paid", "full": False}
+           coupon = {"code": "SAVE10", "status": "used", "expired": False}
+           cancel_order(order, coupon)
+           self.assertEqual(coupon["status"], "used")
+
+   if __name__ == "__main__":
+       unittest.main()
+   EOF
+   ```
+
+3. **커밋 전에 `verify`를 눌러 거부(`exit 3`) 확인하기**
+
+   아직 커밋하지 않은 상태에서 `verify`를 실행해 봅니다.
+   ```sh
+   assay-harness verify -- python3 -m unittest -q
+   echo "exit=$?"
+   ```
+   ```text title="예상 출력 (exit 3)"
+   uncommitted changes exist; commit before running verify
+   exit=3
+   ```
+   커밋하지 않은 변경이 있으면 테스트를 시작하지 않고 `exit 3`으로 멈춥니다. 검증 결과가 항상 특정 커밋 하나와 정확히 짝지어지도록 하는 안전장치입니다.
+
+4. **커밋한 뒤 첫 `verify` 실행하기**
+
+   ```sh
+   git add -A && git commit -m "Restore coupon on full cancellation"
+   assay-harness verify -- python3 -m unittest -q
+   ```
+   이번에는 테스트가 통과하고, `.git/assay-harness/brief.md`가 자동 생성되며 터미널에 사실 줄이 출력됩니다:
+   ```text title="첫 verify 출력"
+   ...
+   ----------------------------------------------------------------------
+   Ran 3 tests in 0.001s
+
+   OK
+   <!-- assay-harness:facts -->
+   **자동 확인** `<HEAD>` (변경 전 `<base>`) · 검증 **통과** 0.1초 · 테스트 외 1파일 +4/-1 · 테스트 추가 0 · 수정 1 · 삭제 0 · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 1 (`order.py`) · 리뷰 없음
+   <!-- /assay-harness:facts -->
+   ```
+   아직 브리프 본문을 채우지 않았으므로 <strong><code>브리프에 없는 변경 파일 1 (order.py)</code></strong>이라고 바로 잡아줍니다.
+
+5. **브리프의 다섯 질문 채우기** *(실무에서는 에이전트가 자동 작성)*
+
+   브리프 파일의 맨 위 `<!-- assay-harness:facts -->` 블록은 그대로 두고, 아래 다섯 제목을 채웁니다. (이 예시는 쿠폰 금액과 주문 상태를 바꾸므로 2부에서 독립 리뷰까지 이어지는 Track 2로 기록합니다.)
+   ```sh
+   BRIEF="$(git rev-parse --git-path assay-harness/brief.md)"
+   cat <<'EOF' > "$BRIEF"
+   <!-- assay-harness:facts -->
+   <!-- /assay-harness:facts -->
+
+   ### 무엇이 바뀌었나
+   주문을 전액 취소할 때 사용했던 쿠폰을 다시 쓸 수 있는 상태로 되돌립니다.
+
+   ### 가장 중요한 가정
+   부분 취소에서는 쿠폰을 되살리지 않습니다. (사용자 확인: 전액 취소만 복원 요청)
+
+   ### 실제로 돌린 것
+   `python3 -m unittest -q` 3개 통과. **동시에 두 번 취소하는 경우는 별도 검증하지 않았습니다.**
+
+   ### 직접 볼 곳
+   1. `order.py:4-6` — 전액 취소 여부와 만료 여부를 확인한 뒤 쿠폰 상태를 바꾸는 조건
+
+   ### 정해 주세요
+   - [ASK] 이미 만료된 쿠폰도 취소 시 복원해야 하나요? 지금은 만료되지 않은 쿠폰만 복원합니다.
+
+   <details><summary>자세한 근거</summary>
+
+   - Track 2 — 쿠폰 가치(돈)와 주문 상태 전환을 함께 변경함.
+   - 시나리오 → `test_full_cancel_restores_coupon`, `test_partial_cancel_keeps_coupon_used`
+
+   </details>
+   EOF
+   ```
+
+6. **`verify`를 다시 돌려 사실 줄 갱신하기**
+
+   ```sh
+   assay-harness verify -- python3 -m unittest -q
+   ```
+   이제 `order.py:4-6`이 브리프에 적혔으므로, 본문은 그대로 두고 맨 위 사실 블록 전체를 다시 기록해 <strong><code>가리킨 줄 1/1 있음 · 브리프에 없는 변경 파일 0</code></strong>으로 바뀝니다.
+</Steps>
+
+---
+
+## 2부: 위험한 변경(Track 2)의 독립 리뷰 받기 (선택)
+
+로그인된 `claude` 또는 `codex` CLI가 있다면 독립 리뷰까지 이어서 체험할 수 있습니다. (없다면 이 단계는 건너뛰고 아래 정리 단계로 넘어가셔도 됩니다.)
+
+<Steps>
+1. **리뷰어에게 넘길 참고 메모(선택) 작성하기**
+
+   리뷰어가 집중해서 반례를 찾아볼 지점을 짧게 적어 `--context`로 넘길 수 있습니다.
+   ```sh
+   cat <<'EOF' > /tmp/ah-review-context.md
+   확인 요청:
+   - 쿠폰이 없는 주문(coupon=None)을 취소할 때 예외가 나지 않는지
+   - 이미 취소된 주문을 한 번 더 취소할 때 문제가 없는지
+   EOF
+   ```
+
+2. **격리된 읽기 전용 환경에서 `review` 실행하기**
+
+   ```sh
+   assay-harness review --reviewer codex --context /tmp/ah-review-context.md
+   # 또는: assay-harness review --reviewer claude --context /tmp/ah-review-context.md
+   ```
+   `review`는 커밋된 코드만 임시 읽기 전용 폴더에 복사해 리뷰어에게 전달하고, 원본 저장소가 건드려지지 않았는지 전후로 확인한 뒤 `.git/assay-harness/reviews/<tree 앞 12자>.md`에 리포트를 저장합니다.
+
+3. **리포트 확인 후 재검증하기**
+
+   리포트를 확인해 코드를 고쳤다면 **다시 커밋하고 `review`를 한 번 더 실행한 뒤** `verify`를 돌립니다. 코드 수정이 필요 없다면 처리 이유만 `<details>`에 적고 바로 `verify`를 돌리면 됩니다.
+   ```sh
+   assay-harness verify -- python3 -m unittest -q
+   ```
+   이제 사실 줄의 끝이 `리뷰 없음`에서 <strong><code>리뷰 최신</code></strong>으로 바뀝니다. (이 시점의 브리프가 PR 본문이 됩니다.)
+</Steps>
+
+## 연습 파일 정리
+
+실습이 끝나면 임시 폴더를 깔끔하게 지웁니다.
+
+```sh
+cd ~ && rm -rf /tmp/ah-tutorial /tmp/ah-review-context.md
+```
+
+## 다음 단계
+
+<CardGrid>
+  <LinkCard
+    title="브리프 형식"
+    description="사실 줄의 각 항목을 클릭해 검증 방식과 한계를 확인합니다."
+    href="/assay-harness/ko/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="위험도와 Track"
+    description="어떤 변경이 Track 0, 1, 2에 해당하는지 인터랙티브하게 고릅니다."
+    href="/assay-harness/ko/docs/concepts/tracks/"
+  />
+  <LinkCard
+    title="스킬 개요"
+    description="에이전트가 이 과정을 어떻게 자동으로 처리하는지 확인합니다."
+    href="/assay-harness/ko/docs/skills/overview/"
+  />
+</CardGrid>

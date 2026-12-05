@@ -1,0 +1,60 @@
+---
+title: Skills Overview
+description: See how Claude Code, Codex, and agy automatically load the core skill and three optional skills once the plugin is installed.
+sidebar:
+  order: 1
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+**You don't run skills manually.**
+
+Once you [install the plugin](/assay-harness/docs/getting-started/installation/#2-install-the-agent-plugin), **Claude Code, Codex, and agy load these skills automatically** when a task calls for them. You can also ask for any of them in plain language (for example, *"write a decision table before coding"* or *"verify and write the PR brief"*).
+
+## The four skills at a glance
+
+| Skill | Role | When your agent picks it | What you get |
+| --- | --- | --- | --- |
+| [`assay-harness`](/assay-harness/docs/skills/assay-harness/) | **Core skill** | Finishing a change or opening a PR | Verified facts line + five-slot brief + Track 2 independent review |
+| [`decision-table`](/assay-harness/docs/skills/decision-table/) | Optional | Rules have multiple conditions or unstated edge cases | Decision table + 5-gap audit + one batched question list with recommendations |
+| [`brownfield`](/assay-harness/docs/skills/brownfield/) | Optional | Changing existing code with undocumented callers or contracts | Caller inventory + pinned outer behaviour + real-data comparison |
+| [`evidence`](/assay-harness/docs/skills/evidence/) | Optional | Fixing a bug or refactoring | Before/after failure reproduction (bug) or pinned unchanged behaviour (refactor) |
+
+## Why optional skills stay optional
+
+The core skill (`assay-harness`) never calls the optional skills or requires them. Your agent reads each short description and picks one only when the task needs it.
+
+- Simple tasks stay fast without extra documents, and stronger models keep full freedom to choose how to work.
+- Every skill stays short so it never crowds your agent's context window (≤70 lines for the core skill, ≤40 lines for each optional skill).
+
+<Aside type="tip" title="Asking for a skill explicitly">
+You never have to remember skill names—just describe what you want in chat:
+- *"Before writing code, make a decision table of the edge cases and ask me what's missing."*
+- *"This legacy module has hidden callers—map them and pin current behaviour first."*
+- *"Reproduce the bug failing before the fix and show it passing after."*
+</Aside>
+
+## Explore each skill
+
+<CardGrid>
+  <LinkCard
+    title="assay-harness (Core skill)"
+    description="The six handoff steps your agent follows when finishing a change or opening a PR."
+    href="/assay-harness/docs/skills/assay-harness/"
+  />
+  <LinkCard
+    title="decision-table"
+    description="Pin down multi-condition rules and five commonly missed specification gaps."
+    href="/assay-harness/docs/skills/decision-table/"
+  />
+  <LinkCard
+    title="brownfield"
+    description="Map hidden callers and pin existing behaviour before editing legacy code."
+    href="/assay-harness/docs/skills/brownfield/"
+  />
+  <LinkCard
+    title="evidence"
+    description="Prove that a bug fix reproduces and resolves the failure, or a refactor keeps behaviour unchanged."
+    href="/assay-harness/docs/skills/evidence/"
+  />
+</CardGrid>

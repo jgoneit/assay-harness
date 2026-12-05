@@ -1,0 +1,122 @@
+---
+title: Quickstart
+description: Start using assay-harness in your everyday AI chat workflow and learn the 60-second brief reading order.
+sidebar:
+  order: 3
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+If you haven't installed the binary and agent plugin yet, start with [Installation](/assay-harness/docs/getting-started/installation/).
+
+---
+
+## Path 1. Everyday workflow with your AI agent (recommended)
+
+Once the plugin is installed, **you don't need to memorize CLI commands.** When your agent finishes a change, the core skill loads automatically and handles verification and brief writing for you.
+
+<Steps>
+1. **Ask your agent for a change as usual**
+
+   Work in Claude Code, Codex, or agy just like you normally do:
+   ```text
+   Restore the coupon when an order is fully cancelled.
+   When you're done, verify the commit and write the brief.
+   ```
+
+2. **Your agent handles the handoff loop**
+
+   The agent commits its work, runs your project's check command through `assay-harness verify`, fills in the five brief slots, and opens the PR with the brief as its body. For risky changes (Track 2), it also runs an independent review with another model.
+
+3. **Read the one-page brief in 60 seconds and decide**
+
+   Not using GitHub PRs? Ask your agent *"show me the brief"* in chat, or print it locally with `cat "$(git rev-parse --git-path assay-harness/brief.md)"`.
+</Steps>
+
+### The 60-second reading order
+
+Read every brief in this five-stop order:
+
+| Stop | Where to look | What to check |
+| --- | --- | --- |
+| **1** | **Top facts line** | Confirm the check passed (`통과`), test edits/deletions are `0`, all cited lines exist, unmentioned files are `0`, and Track 2 ends in **`리뷰 최신`** (fresh review). |
+| **2** | **`정해 주세요` (Decisions needed)** | Answer every **`[ASK]`** item. Hard-to-undo choices belong here. |
+| **3** | **`가장 중요한 가정` (Key assumption)** | Check how it is known (`User confirmed`, `Ran it`, `Compared with real data`, `Traced in code`, or `Guess`). Look closer whenever it is a **Guess**. |
+| **4** | **`실제로 돌린 것` (What actually ran)** | Scan **bold** text first: deleted or skipped tests, weakened assertions, and missing or same-family reviews must be bolded here. |
+| **5** | **`직접 볼 곳` (Where to look)** | At most three `path:a-b` spots. If you have time, open only these instead of the whole diff. |
+
+---
+
+## Path 2. Run the loop by hand
+
+Want to see how `assay-harness` works under the hood? Try these five steps on a feature branch in any Git repository:
+
+<Steps>
+1. **Commit your change on a feature branch**
+
+   `verify` compares `HEAD` against your default branch (`origin/HEAD` or `main`) and refuses to run when uncommitted changes exist (`exit 3`), so every result belongs to one exact commit.
+   ```sh
+   git checkout -b feat/restore-coupon
+   # ... edit files ...
+   git add -A && git commit -m "Restore coupons on full cancellation"
+   ```
+
+2. **Run your first check**
+
+   Pass your normal test command (`pytest`, `npm test`, `go test ./...`, etc.) after `--`:
+   ```sh
+   assay-harness verify -- pytest -q
+   ```
+   When it passes, `assay-harness` creates `brief.md` inside your Git directory and prints the facts block:
+   ```text
+   <!-- assay-harness:facts -->
+   **자동 확인** `4c2e9a1` (변경 전 `b71d03f`) · 검증 **통과** 12.4초 · 테스트 외 2파일 +38/-6 · 테스트 추가 1 · 수정 0 · 삭제 0 · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 2 (`shop/orders/cancel.py`, `shop/coupons/models.py`) · 리뷰 없음
+   <!-- /assay-harness:facts -->
+   ```
+
+3. **Answer the five brief questions**
+
+   Open the brief file in your editor and fill in the five headings. Leave the top `<!-- assay-harness:facts -->` block alone—the binary owns it.
+   ```sh
+   # Print the brief path and open it in your editor (code, open, vim, etc.)
+   git rev-parse --git-path assay-harness/brief.md
+   ```
+
+4. **Rerun `verify` to refresh the facts block**
+
+   Rerunning keeps your written answers intact while re-running the check command and rewriting the entire top facts block (elapsed time, cited line checks, and unmentioned files).
+   ```sh
+   assay-harness verify -- pytest -q
+   ```
+
+5. **Open a PR (optional)**
+
+   If you use the GitHub CLI (`gh`), pass the brief directly as the PR body:
+   ```sh
+   gh pr create --body-file "$(git rev-parse --git-path assay-harness/brief.md)"
+   ```
+</Steps>
+
+<Aside type="tip" title="How deep should a brief go? (Tracks 0, 1, 2)">
+Trivial edits (Track 0) skip `assay-harness`. Normal changes (Track 1) need a passing `verify` and brief. Risky changes like money, permissions, or migrations (Track 2) also add an independent review. See [Risk & Tracks](/assay-harness/docs/concepts/tracks/).
+</Aside>
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Hands-on Tutorial"
+    description="Practice the full workflow safely in a temporary Python repository."
+    href="/assay-harness/docs/getting-started/tutorial/"
+  />
+  <LinkCard
+    title="Brief Format"
+    description="Explore every token on the facts line and the five fixed headings."
+    href="/assay-harness/docs/concepts/brief-format/"
+  />
+  <LinkCard
+    title="Skills Overview"
+    description="See how the core skill and three optional skills work automatically."
+    href="/assay-harness/docs/skills/overview/"
+  />
+</CardGrid>

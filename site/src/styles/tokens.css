@@ -1,0 +1,227 @@
+/* Design tokens — Ghostty × Vercel Semantic Dark & Crisp Light
+ * Source of truth: DESIGN.md.
+ * Deep slate-obsidian dark canvas with 4-tier ink hierarchy and purposeful semantic colors
+ * (sky/cyan = binary & git, emerald = pass, indigo = agent judgment, amber = [ASK]/risk, rose = fail/delete)
+ * so headings, body, inline code, terminal syntax, and SVG diagrams scan effortlessly. */
+
+:root,
+:root[data-theme='dark'],
+[data-theme='dark'],
+[data-theme='dark'] ::backdrop {
+  color-scheme: dark;
+
+  /* Surfaces — deep Ghostty slate-obsidian with clear step separation */
+  --ah-bg-canvas: oklch(0.135 0.014 258);       /* #080b12 */
+  --ah-bg-surface: oklch(0.172 0.016 258);      /* #0f141f */
+  --ah-bg-elevated: oklch(0.212 0.018 258);     /* #171e2d */
+  --ah-bg-instrument: oklch(0.112 0.014 258);   /* #05080f */
+  --ah-border-hairline: oklch(0.275 0.018 258); /* #242c3d */
+  --ah-border-strong: oklch(0.40 0.022 258);    /* #414d66 */
+
+  /* 4-tier ink hierarchy (Headline > Body > Muted > Subtle) */
+  --ah-ink: oklch(0.985 0.004 255);             /* #f8fafc — crisp headings & bold lead-ins */
+  --ah-ink-body: oklch(0.845 0.014 255);        /* #cbd5e1 — soft comfortable body copy */
+  --ah-ink-muted: oklch(0.675 0.018 255);       /* #919eb3 — secondary labels & leads */
+  --ah-ink-subtle: oklch(0.54 0.016 255);       /* #69758a — subtle metadata */
+
+  /* Primary inverted CTA (Vercel high-contrast) */
+  --ah-cta-bg: oklch(0.985 0.004 255);
+  --ah-cta-ink: oklch(0.13 0.014 258);
+  --ah-cta-bg-hover: oklch(0.90 0.01 255);
+
+  /* Semantic visual encoding (distinct hues for instant scanning) */
+  --ah-binary: oklch(0.76 0.135 225);           /* Sky/Cyan — binary, git SHAs, paths, commands */
+  --ah-pass: oklch(0.78 0.155 162);             /* Emerald — exit 0, 통과, 리뷰 최신, +additions */
+  --ah-agent: oklch(0.74 0.145 275);            /* Periwinkle/Indigo — agent judgment & review */
+  --ah-ask: oklch(0.82 0.155 80);               /* Amber — [ASK], Track 2, caveats, Known Limits */
+  --ah-fail: oklch(0.71 0.185 18);              /* Rose/Coral — exit != 0, -deletions, deleted tests */
+
+  /* Inline code pill tokens */
+  --ah-code-bg: oklch(0.21 0.032 232);
+  --ah-code-border: oklch(0.32 0.045 232);
+  --ah-code-ink: oklch(0.84 0.105 220);
+
+  /* Hero atmospheric horizon light (subtle Vercel/Ghostty depth, non-garish) */
+  --ah-glow-primary: oklch(0.62 0.14 228 / 0.14);
+  --ah-glow-secondary: oklch(0.68 0.15 165 / 0.10);
+
+  /* Always-dark Ghostty terminal & facts bar companion tokens */
+  --ah-instrument-ink: oklch(0.96 0.006 255);
+  --ah-instrument-body: oklch(0.84 0.014 255);
+  --ah-instrument-ink-muted: oklch(0.67 0.018 255);
+  --ah-instrument-ink-subtle: oklch(0.53 0.016 255);
+  --ah-instrument-border: oklch(0.275 0.02 258);
+  --ah-instrument-border-strong: oklch(0.41 0.024 258);
+  --ah-instrument-bezel: oklch(0.95 0.02 230 / 0.08);
+  --ah-instrument-chrome: oklch(0.152 0.016 258);
+  --ah-instrument-dot-close: oklch(0.65 0.16 22);
+  --ah-instrument-dot-min: oklch(0.78 0.14 82);
+  --ah-instrument-dot-max: oklch(0.72 0.15 152);
+  --ah-instrument-pass: oklch(0.78 0.155 162);
+  --ah-instrument-ask: oklch(0.82 0.155 80);
+  --ah-instrument-fail: oklch(0.71 0.185 18);
+  --ah-instrument-cyan: oklch(0.78 0.135 222);
+  --ah-instrument-agent: oklch(0.75 0.14 275);
+  --ah-instrument-flag: oklch(0.83 0.13 85);
+
+  /* Typography — pure Geist Sans + JetBrains Mono + Pretendard */
+  --ah-font-display: 'Geist Variable', 'Geist', 'Geist Fallback', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ah-font-sans: 'Geist Variable', 'Geist', 'Geist Fallback', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ah-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Crisp engineering radii */
+  --ah-radius-sm: 4px;
+  --ah-radius-md: 6px;
+  --ah-radius-panel: 10px;
+
+  /* Starlight typography mapping */
+  --sl-font: var(--ah-font-sans);
+  --sl-font-mono: var(--ah-font-mono);
+
+  /* Starlight surface & ink mapping (dark mode) */
+  --sl-color-white: var(--ah-ink);
+  --sl-color-gray-1: var(--ah-ink);
+  --sl-color-gray-2: var(--ah-ink-body);
+  --sl-color-gray-3: var(--ah-ink-muted);
+  --sl-color-gray-4: var(--ah-ink-subtle);
+  --sl-color-gray-5: var(--ah-border-hairline);
+  --sl-color-gray-6: var(--ah-bg-surface);
+  --sl-color-gray-7: var(--ah-bg-instrument);
+  --sl-color-black: var(--ah-bg-canvas);
+
+  --sl-color-bg: var(--ah-bg-canvas);
+  --sl-color-bg-nav: var(--ah-bg-canvas);
+  --sl-color-bg-sidebar: var(--ah-bg-canvas);
+  --sl-color-bg-inline-code: var(--ah-code-bg);
+  --sl-color-hairline-light: var(--ah-border-hairline);
+  --sl-color-hairline: var(--ah-border-hairline);
+  --sl-color-hairline-shade: var(--ah-border-hairline);
+
+  /* Starlight accents (dark mode — crisp sky-blue interactive links) */
+  --sl-color-accent-low: oklch(0.22 0.045 230);
+  --sl-color-accent: var(--ah-binary);
+  --sl-color-accent-high: oklch(0.86 0.105 222);
+  --sl-color-text: var(--ah-ink-body);
+  --sl-color-text-accent: var(--ah-binary);
+  --sl-color-text-invert: var(--ah-bg-instrument);
+  --sl-color-bg-accent: var(--ah-binary);
+
+  /* Starlight semantic palette (dark mode) */
+  --sl-color-green-low: oklch(0.22 0.042 162);
+  --sl-color-green: var(--ah-pass);
+  --sl-color-green-high: oklch(0.86 0.12 162);
+
+  --sl-color-purple-low: oklch(0.22 0.045 275);
+  --sl-color-purple: var(--ah-agent);
+  --sl-color-purple-high: oklch(0.86 0.10 275);
+
+  --sl-color-blue-low: oklch(0.22 0.045 230);
+  --sl-color-blue: var(--ah-binary);
+  --sl-color-blue-high: oklch(0.86 0.105 222);
+
+  --sl-color-orange-low: oklch(0.24 0.048 78);
+  --sl-color-orange: var(--ah-ask);
+  --sl-color-orange-high: oklch(0.88 0.12 80);
+
+  --sl-color-red-low: oklch(0.23 0.055 20);
+  --sl-color-red: var(--ah-fail);
+  --sl-color-red-high: oklch(0.84 0.13 18);
+
+  --sl-color-backdrop-overlay: oklch(0.06 0.01 258 / 0.78);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: 0 1px 0 var(--ah-border-hairline);
+}
+
+:root[data-theme='light'],
+[data-theme='light'],
+[data-theme='light'] ::backdrop {
+  color-scheme: light;
+
+  /* Crisp Vercel Geist Light surfaces */
+  --ah-bg-canvas: oklch(0.995 0.002 250);       /* #fcfdff */
+  --ah-bg-surface: oklch(0.968 0.005 250);      /* #f4f6fa */
+  --ah-bg-elevated: oklch(0.942 0.007 250);     /* #eaedf4 */
+  --ah-bg-instrument: oklch(0.13 0.016 258);    /* #080b13 — dark terminal contrast */
+  --ah-border-hairline: oklch(0.885 0.01 252);  /* #dbe0ea */
+  --ah-border-strong: oklch(0.71 0.016 252);    /* #9aa4b8 */
+
+  /* 4-tier light ink hierarchy */
+  --ah-ink: oklch(0.15 0.015 258);              /* #0b101b */
+  --ah-ink-body: oklch(0.32 0.018 258);         /* #333e52 */
+  --ah-ink-muted: oklch(0.47 0.018 256);        /* #57647a */
+  --ah-ink-subtle: oklch(0.58 0.015 256);       /* #788499 */
+
+  /* Primary inverted CTA */
+  --ah-cta-bg: oklch(0.15 0.015 258);
+  --ah-cta-ink: oklch(0.99 0 0);
+  --ah-cta-bg-hover: oklch(0.25 0.018 258);
+
+  /* AA-calibrated semantic colors on light */
+  --ah-binary: oklch(0.49 0.145 235);           /* Crisp Vercel Blue */
+  --ah-pass: oklch(0.47 0.135 160);             /* Deep Emerald */
+  --ah-agent: oklch(0.48 0.165 275);            /* Crisp Indigo */
+  --ah-ask: oklch(0.52 0.145 58);               /* Deep Amber */
+  --ah-fail: oklch(0.52 0.195 18);              /* Crisp Rose/Red */
+
+  /* Inline code pill tokens (light) */
+  --ah-code-bg: oklch(0.945 0.022 232);
+  --ah-code-border: oklch(0.855 0.038 232);
+  --ah-code-ink: oklch(0.39 0.125 235);
+
+  /* Subtle hero horizon light */
+  --ah-glow-primary: oklch(0.60 0.14 235 / 0.08);
+  --ah-glow-secondary: oklch(0.62 0.14 162 / 0.07);
+
+  /* Starlight surface & ink mapping (light mode) */
+  --sl-color-white: var(--ah-ink);
+  --sl-color-gray-1: var(--ah-ink);
+  --sl-color-gray-2: var(--ah-ink-body);
+  --sl-color-gray-3: var(--ah-ink-muted);
+  --sl-color-gray-4: var(--ah-ink-subtle);
+  --sl-color-gray-5: var(--ah-border-hairline);
+  --sl-color-gray-6: var(--ah-bg-surface);
+  --sl-color-gray-7: var(--ah-bg-surface);
+  --sl-color-black: var(--ah-bg-canvas);
+
+  --sl-color-bg: var(--ah-bg-canvas);
+  --sl-color-bg-nav: var(--ah-bg-canvas);
+  --sl-color-bg-sidebar: var(--ah-bg-canvas);
+  --sl-color-bg-inline-code: var(--ah-code-bg);
+  --sl-color-hairline-light: var(--ah-border-hairline);
+  --sl-color-hairline: var(--ah-border-hairline);
+  --sl-color-hairline-shade: var(--ah-border-hairline);
+
+  /* Starlight accents (light mode) */
+  --sl-color-accent-low: oklch(0.945 0.025 235);
+  --sl-color-accent: var(--ah-binary);
+  --sl-color-accent-high: oklch(0.36 0.125 235);
+  --sl-color-text: var(--ah-ink-body);
+  --sl-color-text-accent: var(--ah-binary);
+  --sl-color-text-invert: var(--ah-bg-canvas);
+  --sl-color-bg-accent: var(--ah-binary);
+
+  /* Starlight semantic palette (light mode) */
+  --sl-color-green-low: oklch(0.945 0.028 160);
+  --sl-color-green: var(--ah-pass);
+  --sl-color-green-high: oklch(0.36 0.105 160);
+
+  --sl-color-purple-low: oklch(0.945 0.028 275);
+  --sl-color-purple: var(--ah-agent);
+  --sl-color-purple-high: oklch(0.38 0.13 275);
+
+  --sl-color-blue-low: oklch(0.945 0.025 235);
+  --sl-color-blue: var(--ah-binary);
+  --sl-color-blue-high: oklch(0.36 0.125 235);
+
+  --sl-color-orange-low: oklch(0.955 0.034 68);
+  --sl-color-orange: var(--ah-ask);
+  --sl-color-orange-high: oklch(0.41 0.12 52);
+
+  --sl-color-red-low: oklch(0.955 0.032 20);
+  --sl-color-red: var(--ah-fail);
+  --sl-color-red-high: oklch(0.42 0.165 18);
+
+  --sl-color-backdrop-overlay: oklch(0.14 0.015 258 / 0.45);
+}
