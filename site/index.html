@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>assay-harness: 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드</title>
+  <meta
+    name="description"
+    content="Claude Code, Codex, agy가 끝낸 변경을 diff 전체를 읽지 않고 브리프 한 장으로 1분 안에 결정하는 assay-harness 소개 및 공식 가이드 문서."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"
+  />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="nav-brand" href="#overview">assay-harness</a>
+
+      <div class="header-right">
+        <nav class="mode-nav" aria-label="보기 전환">
+          <a href="#overview" class="mode-link is-active" data-nav-view="overview" aria-current="page">소개</a>
+          <a href="#docs/quickstart" class="mode-link" data-nav-view="docs">가이드 문서</a>
+        </nav>
+        <button type="button" class="search-trigger" id="open-search-btn" aria-haspopup="dialog">
+          검색 <kbd>⌘K</kbd>
+        </button>
+        <a class="header-ext" href="https://github.com/jgoneit/assay-harness" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ====================================================================
+       VIEW 1: OVERVIEW (#overview)
+       ==================================================================== -->
+  <main id="view-overview" class="view-panel">
+    <section class="hero" id="overview-hero" aria-labelledby="hero-heading">
+      <div class="hero-shader-wrap" aria-hidden="true">
+        <canvas id="hero-webgl" class="hero-webgl-canvas"></canvas>
+        <div class="hero-fallback-glow"></div>
+      </div>
+
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <h1 class="hero-title" id="hero-heading">수백 줄 diff 대신<br />브리프 한 장.</h1>
+          <p class="hero-subtitle">
+            Go 바이너리가 커밋과 테스트 사실을 맨 위에 박고, 에이전트의 판단은 다섯 자리에만 남깁니다.
+          </p>
+          <div class="hero-cta">
+            <a class="btn-primary" href="#docs/quickstart">가이드 문서 읽기</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overview Section 1: Unboxed Swiss PR Brief vs Raw Diff Ledger -->
+    <section class="overview-section workbench-section" id="overview-workbench" aria-labelledby="ov-wb-heading">
+      <div class="container">
+        <div class="section-bar">
+          <h2 id="ov-wb-heading">검증된 PR 본문과 412줄 diff를 나란히 비교합니다</h2>
+          <div class="hairline-tabs" role="tablist" aria-label="비교 보기 모드">
+            <button
+              type="button"
+              class="hairline-tab is-active"
+              id="wb-tab-clean"
+              role="tab"
+              aria-selected="true"
+              aria-controls="wb-body"
+              tabindex="0"
+              data-wb-mode="clean"
+            >
+              1분 브리프
+            </button>
+            <button
+              type="button"
+              class="hairline-tab"
+              id="wb-tab-warning"
+              role="tab"
+              aria-selected="false"
+              aria-controls="wb-body"
+              tabindex="-1"
+              data-wb-mode="warning"
+            >
+              경고 신호 감지
+            </button>
+            <button
+              type="button"
+              class="hairline-tab"
+              id="wb-tab-diff"
+              role="tab"
+              aria-selected="false"
+              aria-controls="wb-body"
+              tabindex="-1"
+              data-wb-mode="diff"
+            >
+              기존 412줄 Raw Diff
+            </button>
+          </div>
+        </div>
+
+        <div class="workbench" aria-label="PR 브리프와 기존 Raw Diff 비교 워크벤치">
+          <div class="workbench-bar">
+            <span class="workbench-meta" id="wb-meta">pull/142 · Restore coupons on full cancellation · HEAD 4c2e9a1</span>
+          </div>
+
+          <div class="workbench-body" id="wb-body" role="tabpanel" aria-labelledby="wb-tab-clean">
+            <!-- Left Pane: Authentic PR Document or Raw Unified Diff -->
+            <div class="wb-doc-pane">
+              <!-- Mode 1: Clean 1-Minute PR Brief -->
+              <div class="wb-pane-content" data-wb-pane="clean">
+                <div class="pr-facts-bar" role="group" aria-label="사실 줄 항목 선택">
+                  <button type="button" class="inline-token is-selected" data-wb-inspect="facts-commit">
+                    <strong>자동 확인</strong> <code>4c2e9a1</code> (변경 전 <code>b71d03f</code>)
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-pass">
+                    검증 <strong class="tone-pass">통과</strong> 12.4초
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-other">
+                    테스트 외 2파일 +38/-6
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-tests">
+                    테스트 추가 1 · 수정 0 · 삭제 0
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-refs">
+                    가리킨 줄 3/3 있음
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-unmentioned">
+                    브리프에 없는 변경 파일 0
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-review">
+                    <strong class="tone-pass">리뷰 최신</strong>
+                  </button>
+                </div>
+
+                <details class="pr-fold" id="overview-cmd-details">
+                  <summary>검증 명령과 테스트 파일</summary>
+                  <p class="pr-fold-text">
+                    <code>pytest -q</code> · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0
+                  </p>
+                </details>
+
+                <div class="pr-sections">
+                  <div class="pr-section" data-wb-inspect="sec-changed" tabindex="0">
+                    <h3>무엇이 바뀌었나</h3>
+                    <div class="pr-section-body">
+                      <p>
+                        주문을 전액 취소하면 그 주문에 쓴 쿠폰이 다시 쓸 수 있는 상태로 돌아옵니다. 지금까지는 취소해도 쿠폰이 사용됨으로 남아 고객센터가 손으로 되살렸습니다.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="pr-section" data-wb-inspect="sec-assumption" tabindex="0">
+                    <h3>가장 중요한 가정</h3>
+                    <div class="pr-section-body">
+                      <p>
+                        부분 취소에서는 쿠폰을 되살리지 않습니다. <strong>사용자 확인</strong>: 이슈에서 "전액 취소만"이라고 답했습니다.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="pr-section" data-wb-inspect="sec-ran" tabindex="0">
+                    <h3>실제로 돌린 것</h3>
+                    <div class="pr-section-body">
+                      <p>
+                        <code class="inline-code">pytest -q</code> 전체 통과(로컬 PostgreSQL 트랜잭션 검증). <strong>만료된 쿠폰 분기에는 어떤 테스트도 닿지 않았습니다(코드로 따라감): 시드 데이터에 만료 쿠폰이 없습니다.</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="pr-section" data-wb-inspect="sec-look" tabindex="0">
+                    <h3>직접 볼 곳</h3>
+                    <div class="pr-section-body">
+                      <ol class="pr-look-list">
+                        <li><code class="inline-code">shop/orders/cancel.py:41-63</code> 취소와 쿠폰 되살리기가 한 트랜잭션인지 확인</li>
+                        <li><code class="inline-code">shop/coupons/models.py:88-97</code> 되살릴 때 만료일을 다시 검사하는지 확인</li>
+                      </ol>
+                    </div>
+                  </div>
+
+                  <div class="pr-section" data-wb-inspect="sec-ask" tabindex="0">
+                    <h3>정해 주세요</h3>
+                    <div class="pr-section-body">
+                      <p>
+                        <code class="inline-code inline-code-warn">[ASK]</code> 만료된 쿠폰도 되살려야 하나요? 지금은 되살리지 않고 취소 기록에 남깁니다.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <details class="pr-fold" id="overview-evidence-details">
+                  <summary>자세한 근거</summary>
+                  <ul class="pr-fold-list">
+                    <li>Track 2: 돈(쿠폰 금액)과 상태 전이를 바꿉니다.</li>
+                    <li>
+                      <code>[AUTO]</code> 되살린 쿠폰의 사용 기한은 원래 기한을 그대로 둡니다 (<code>shop/coupons/models.py:92</code>). 틀리면 늦게 취소한 주문의 쿠폰이 곧바로 만료됩니다.
+                    </li>
+                    <li>
+                      시나리오: <code>test_full_cancel_restores_coupon</code>, <code>test_partial_cancel_keeps_coupon_used</code>, <code>test_double_cancel</code> (실제 DB: 로컬 PostgreSQL).
+                    </li>
+                    <li>보지 않은 것: 결제 대행사의 취소 웹훅은 mock으로 대신했습니다.</li>
+                    <li>리뷰(codex): 1라운드 1건 수정(동시 이중 취소 방지), 2라운드 지적 없음.</li>
+                  </ul>
+                </details>
+              </div>
+
+              <!-- Mode 2: Warning Signal Specimen -->
+              <div class="wb-pane-content" data-wb-pane="warning" hidden>
+                <div class="pr-facts-bar" role="group" aria-label="경고 사실 줄 항목 선택">
+                  <span class="static-token"><strong>자동 확인</strong> <code>a1b2c3d</code> (변경 전 <code>9f8e7d6</code>) · 검증 <strong class="tone-pass">통과</strong> 1.8초 · 테스트 외 3파일 +85/-12</span>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token is-selected" data-wb-inspect="warn-shrink">
+                    테스트 수정 1 (<strong class="tone-warn">줄어듦</strong> <code>order_test.go</code>)
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="warn-refs">
+                    가리킨 줄 <strong class="tone-warn">2/3</strong> 있음
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="warn-unmentioned">
+                    브리프에 없는 변경 파일 <strong class="tone-warn">1</strong> (<code>src/order/fee.go</code>)
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="warn-stale">
+                    <strong class="tone-warn">리뷰 낡음</strong>
+                  </button>
+                </div>
+
+                <div class="warn-summary-block">
+                  <h3>검증 명령은 통과했지만 머지 전에 멈춰야 하는 신호</h3>
+                  <p>
+                    CI 초록불만 보면 놓치기 쉬운 테스트 축소(<code>order_test.go</code>), 낡은 줄 참조(<code>2/3</code>), 설명 없는 파일 수정(<code>src/order/fee.go</code>), 추가 커밋 뒤 낡아진 리뷰 상태가 첫 줄에서 바로 드러납니다. 각 항목을 클릭해 우측 검수 조치를 확인하세요.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Mode 3: Contrasting Raw 412-line Unified Diff -->
+              <div class="wb-pane-content" data-wb-pane="diff" hidden>
+                <pre class="diff-viewer"><code><span class="diff-file">diff --git a/shop/orders/cancel.py b/shop/orders/cancel.py</span>
+<span class="diff-hunk">@@ -39,14 +41,23 @@ def cancel_order(order_id: int, amount: int) -&gt; CancelResult:</span>
+     order = Order.objects.select_for_update().get(pk=order_id)
+<span class="diff-del">-    if order.status == OrderStatus.CANCELLED:</span>
+<span class="diff-del">-        return CancelResult(order=order, restored_coupon=None)</span>
+<span class="diff-add">+    if order.status == OrderStatus.CANCELLED:</span>
+<span class="diff-add">+        raise AlreadyCancelledError(order_id)</span>
+     order.refund_amount += amount
+<span class="diff-add">+    is_full = order.refund_amount == order.total_amount</span>
+<span class="diff-add">+    restored = None</span>
+<span class="diff-add">+    if is_full and order.coupon_id is not None:</span>
+<span class="diff-add">+        restored = restore_coupon_if_valid(order.coupon_id, now=timezone.now())</span>
+     order.status = OrderStatus.CANCELLED if is_full else OrderStatus.PARTIAL
+     order.save(update_fields=["refund_amount", "status", "updated_at"])
+<span class="diff-add">+    return CancelResult(order=order, restored_coupon=restored)</span>
+<span class="diff-file">diff --git a/shop/coupons/models.py b/shop/coupons/models.py</span>
+<span class="diff-hunk">@@ -86,6 +88,10 @@ def restore_coupon_if_valid(coupon_id: int, now: datetime):</span>
+<span class="diff-add">+    coupon = Coupon.objects.select_for_update().get(pk=coupon_id)</span>
+<span class="diff-add">+    if coupon.expires_at &lt;= now:</span>
+<span class="diff-add">+        return None</span>
+<span class="diff-add">+    coupon.used_at = None</span>
+<span class="diff-add">+    coupon.save(update_fields=["used_at"])</span>
+<span class="diff-add">+    return coupon</span>
+<span class="diff-file">... (386 lines omitted across 3 more files)</span></code></pre>
+              </div>
+            </div>
+
+            <!-- Right Pane: Crisp Marginalia Inspector (no pre-heading eyebrow kicker) -->
+            <aside class="wb-inspector" aria-live="polite">
+              <h3 id="wb-inspect-title">커밋 고정 확인 (HEAD · base)</h3>
+              <p id="wb-inspect-body">
+                verify는 커밋되지 않은 변경이 있으면 실행을 거부합니다. 결과는 항상 HEAD(4c2e9a1)와 기준 커밋(b71d03f) 사이의 결정론적 diff에 고정됩니다.
+              </p>
+              <div class="inspector-meta">
+                <p class="inspector-meta-line">
+                  <span class="inspector-meta-key">기록 주체</span>
+                  <span class="inspector-author" id="wb-inspect-author">바이너리 자동 기록</span>
+                </p>
+                <p class="inspector-check" id="wb-inspect-check">
+                  검수 포인트: PR의 마지막 커밋과 사실 줄의 HEAD SHA가 일치하는지 확인합니다.
+                </p>
+              </div>
+              <a class="inspector-doc-link" href="#docs/brief">브리프 규격 문서 보기 →</a>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overview Section 2: Borderless Editorial Principles & Track Flow -->
+    <section class="overview-section" aria-labelledby="ov-arch-heading">
+      <div class="container">
+        <h2 id="ov-arch-heading">절차를 통제하지 않고 끝난 결과만 검증합니다</h2>
+
+        <div class="pillars-grid">
+          <div class="pillar">
+            <h3>사실은 바이너리가 고정합니다</h3>
+            <p>
+              깨끗한 커밋에서 셸 없이 <code class="inline-code">argv</code>를 실행하고 작업 트리가 변하면 <code class="inline-code">exit 4</code>로 거부합니다. 테스트 축소, <code class="inline-code">path:line</code> 실존, 미언급 파일, 리뷰 신선도를 바이너리만 계산합니다.
+            </p>
+          </div>
+          <div class="pillar">
+            <h3>판단은 다섯 자리에만 모읍니다</h3>
+            <p>
+              변경 요약, 가정과 출처, 미도달 코드 경고, 직접 볼 최대 3곳, 사람 결정 <code class="inline-code">[ASK]</code>만 접기 위에 둡니다. 혼자 내린 결정은 접힌 근거 안에 <code class="inline-code">[AUTO]</code>와 실패 반경으로 남깁니다.
+            </p>
+          </div>
+          <div class="pillar">
+            <h3>작업 트리를 더럽히지 않습니다</h3>
+            <p>
+              Go 표준 라이브러리 단독 <code class="inline-code">1,200줄</code> 상한, 외부 의존성 0개입니다. 브리프와 리뷰 리포트는 <code class="inline-code">.git/assay-harness/</code>에 격리되어 커밋에 섞이지 않고 그대로 PR 본문이 됩니다.
+            </p>
+          </div>
+        </div>
+
+        <div class="flow-strip">
+          <div class="flow-copy">
+            <h3>위험도별 세 트랙과 읽기 전용 스냅샷 격리</h3>
+            <dl class="track-list">
+              <div class="track-row">
+                <dt><code class="inline-code">Track 0</code></dt>
+                <dd>오타·주석·포맷처럼 동작 변화가 없는 변경은 생략합니다.</dd>
+              </div>
+              <div class="track-row">
+                <dt><code class="inline-code">Track 1</code></dt>
+                <dd>일반 기능·수정은 <code class="inline-code">verify</code> 통과와 브리프 한 장으로 마칩니다.</dd>
+              </div>
+              <div class="track-row">
+                <dt><code class="inline-code">Track 2</code></dt>
+                <dd>돈·권한·상태 전이·마이그레이션은 <code class="inline-code">chmod a-w</code> HEAD 스냅샷(256KiB 상한)으로 다른 모델 계열의 독립 <code class="inline-code">review</code>를 받습니다.</dd>
+              </div>
+            </dl>
+            <a class="text-link" href="#docs/review">Track 0·1·2와 스냅샷 격리 규격 보기 →</a>
+          </div>
+
+          <div class="flow-diagram" aria-label="commit에서 verify, Track 2 스냅샷 review, PR 본문으로 이어지는 흐름">
+            <svg viewBox="0 0 660 196" role="img" aria-label="commit -> verify -> Track 2 read-only snapshot -> brief.md PR body">
+              <rect x="8" y="70" width="114" height="44" rx="0" fill="#FCFDFE" stroke="#0D121C" stroke-width="1.5" />
+              <text x="65" y="96" text-anchor="middle" fill="#0D121C" font-size="13" font-family="IBM Plex Mono, monospace">git commit</text>
+
+              <line x1="122" y1="92" x2="158" y2="92" stroke="#0D121C" stroke-width="1.5" />
+              <polygon points="158,88 166,92 158,96" fill="#0D121C" />
+
+              <rect x="166" y="70" width="144" height="44" rx="0" fill="#0D121C" stroke="#0D121C" stroke-width="1.5" />
+              <text x="238" y="96" text-anchor="middle" fill="#F7F8FA" font-size="13" font-family="IBM Plex Mono, monospace">verify -- argv</text>
+
+              <line x1="310" y1="92" x2="360" y2="92" stroke="#0D121C" stroke-width="1.5" />
+              <polygon points="360,88 368,92 360,96" fill="#0D121C" />
+
+              <rect x="368" y="70" width="118" height="44" rx="0" fill="#FCFDFE" stroke="#0D121C" stroke-width="1.5" />
+              <text x="427" y="96" text-anchor="middle" fill="#0D121C" font-size="13" font-family="IBM Plex Mono, monospace">brief.md</text>
+
+              <line x1="486" y1="92" x2="534" y2="92" stroke="#1447E6" stroke-width="1.5" />
+              <polygon points="534,88 542,92 534,96" fill="#1447E6" />
+
+              <rect x="542" y="70" width="108" height="44" rx="0" fill="#FCFDFE" stroke="#1447E6" stroke-width="1.75" />
+              <text x="596" y="96" text-anchor="middle" fill="#1447E6" font-size="13" font-weight="600" font-family="IBM Plex Mono, monospace">PR 60s</text>
+
+              <path d="M 238 70 L 238 30 L 284 30" fill="none" stroke="#1447E6" stroke-width="1.25" stroke-dasharray="4 3" />
+              <polygon points="284,26 292,30 284,34" fill="#1447E6" />
+              <rect x="292" y="12" width="248" height="36" rx="0" fill="#FCFDFE" stroke="#1447E6" stroke-width="1.25" />
+              <text x="416" y="34" text-anchor="middle" fill="#1447E6" font-size="12" font-family="IBM Plex Mono, monospace">Track 2: review (chmod a-w)</text>
+              <line x1="427" y1="48" x2="427" y2="63" stroke="#1447E6" stroke-width="1.25" />
+              <polygon points="423,63 427,70 431,63" fill="#1447E6" />
+
+              <line x1="238" y1="114" x2="238" y2="132" stroke="#525E73" stroke-width="1" />
+              <text x="238" y="148" text-anchor="middle" fill="#343E50" font-size="12" font-family="IBM Plex Mono, monospace">dirty: exit 3 · mutated: exit 4</text>
+
+              <line x1="427" y1="114" x2="427" y2="162" stroke="#525E73" stroke-width="1" />
+              <text x="427" y="178" text-anchor="middle" fill="#343E50" font-size="12" font-family="IBM Plex Mono, monospace">.git/assay-harness/ (untracked)</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Overview Section 3: Quick Terminal Install & 6-Chapter Docs Gateway -->
+    <section class="overview-section overview-section-last" aria-labelledby="ov-start-heading">
+      <div class="container">
+        <div class="install-strip">
+          <div class="install-head">
+            <h2 id="ov-start-heading">바로 설치하고 가이드 문서로 이동하세요</h2>
+            <div class="hairline-tabs" role="tablist" aria-label="설치 명령 선택">
+              <button type="button" class="hairline-tab is-active" id="ov-inst-go" role="tab" aria-selected="true" aria-controls="ov-inst-panel" tabindex="0" data-ov-install="go">Go 1.26+</button>
+              <button type="button" class="hairline-tab" id="ov-inst-release" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="release">릴리스 SHA256</button>
+              <button type="button" class="hairline-tab" id="ov-inst-claude" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="claude">Claude Code</button>
+              <button type="button" class="hairline-tab" id="ov-inst-codex" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="codex">Codex</button>
+              <button type="button" class="hairline-tab" id="ov-inst-agy" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="agy">agy</button>
+            </div>
+          </div>
+
+          <div class="terminal-box" id="ov-inst-panel" role="tabpanel" aria-labelledby="ov-inst-go">
+            <div class="terminal-head">
+              <span class="terminal-caption" id="ov-inst-caption">Go 표준 라이브러리 단독 빌드 (외부 모듈 0개, macOS · Linux)</span>
+              <button type="button" class="btn-copy" data-copy-target="ov-inst-code">복사</button>
+            </div>
+            <pre class="code-block" id="ov-inst-code"><code>go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest</code></pre>
+          </div>
+        </div>
+
+        <div class="docs-gateway">
+          <div class="gateway-grid" id="overview-chapter-grid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ====================================================================
+       VIEW 2: 3-COLUMN GUIDE DOCS WORKSPACE (#docs/<slug>)
+       ==================================================================== -->
+  <div id="view-docs" class="view-panel docs-shell" hidden>
+    <div class="docs-container">
+      <!-- Mobile Chapter Drawer -->
+      <details class="docs-mobile-nav" id="docs-mobile-nav">
+        <summary>문서 목차 열기</summary>
+        <nav class="docs-nav-list" id="docs-mobile-nav-list" aria-label="모바일 가이드 문서 목록"></nav>
+      </details>
+
+      <!-- Left Sticky Sidebar -->
+      <aside class="docs-sidebar" aria-label="가이드 문서 탐색">
+        <nav class="docs-nav-list" id="docs-sidebar-nav"></nav>
+      </aside>
+
+      <!-- Center Readable Document Article -->
+      <main class="docs-main">
+        <article class="docs-article" id="docs-article" aria-live="polite"></article>
+        <nav class="docs-pager" id="docs-pager" aria-label="이전 및 다음 문서"></nav>
+      </main>
+
+      <!-- Right Sticky On-Page TOC -->
+      <aside class="docs-toc" aria-label="이 문서 목차">
+        <p class="toc-heading">이 문서 목차</p>
+        <nav class="toc-list" id="docs-toc-list"></nav>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Native Instant Docs Search Dialog (Cmd/Ctrl + K) -->
+  <dialog class="search-dialog" id="search-dialog" closedby="any" aria-label="가이드 문서 검색">
+    <div class="search-shell">
+      <div class="search-input-row">
+        <label class="sr-only" for="search-input">문서 검색어 입력</label>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="명령어, 브리프 항목, Track, 스킬, 훅으로 검색..."
+          autocomplete="off"
+        />
+        <button type="button" class="search-close-btn" id="close-search-btn">닫기</button>
+      </div>
+      <ul class="search-results" id="search-results" role="listbox" aria-label="검색 결과"></ul>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>assay-harness v0.1.2 (MIT License) · 에이전트 결과 검수 CLI 및 공식 가이드 문서</p>
+      <p class="footer-links">
+        <a href="#overview">소개</a>
+        <a href="#docs/quickstart">가이드 문서</a>
+        <a href="https://github.com/jgoneit/assay-harness" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://github.com/jgoneit/assay-harness/releases" target="_blank" rel="noopener">Releases ↗</a>
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,59 +1,24 @@
 # assay-harness site
 
-Official documentation and interactive landing site for [**assay-harness**](https://github.com/jgoneit/assay-harness) (currently documenting **v0.1.2**, 2026-12-02).
+Official introduction and 6-chapter guide documentation website for [assay-harness](https://github.com/jgoneit/assay-harness), deployed to GitHub Pages at `https://jgoneit.github.io/assay-harness/`.
 
-- **Live site (GitHub Pages):** https://jgoneit.github.io/assay-harness/
-- **Product repository:** https://github.com/jgoneit/assay-harness
-- **Languages:** English (canonical at `/`, `/docs/...`) and Korean (`/ko/`, `/ko/docs/...`)
+## Architecture
 
-## Stack
+- Static zero-bundler ES modules (`index.html`, `styles.css`, `app.js`, `docs-data.js`, `three-hero.js`)
+- Single optical light-field texture (`assets/hero-lightfield.webp`) sampled by a restrained Three.js WebGL 2.0 GLSL shader confined to `#overview`'s opening hero
+- Unboxed interactive PR brief vs. raw diff ledger (`#overview`) and 3-column 6-chapter Korean guide docs workspace (`#docs/<slug>`) with native `<dialog>` `Cmd/Ctrl+K` instant search
 
-- **Astro + Starlight** — static HTML output, Pagefind bilingual search, and Expressive Code syntax highlighting.
-- **`@astrojs/react`** — isolated client islands only inside documentation pages where interactivity helps learning (`TrackPicker`, `FactsLineDecoder`, `ExitCodeExplorer`). Landing pages ship 0 KB island JS.
-- **Self-hosted fonts from npm** — Geist Variable, JetBrains Mono Variable, and Pretendard Variable (dynamic subset). No external CDNs, analytics, or runtime trackers.
-- **Validation & LLM endpoints** — `starlight-links-validator` checks internal links at build time; `starlight-llms-txt` emits `/llms.txt`, `/llms-full.txt`, and `/llms-small.txt` from the canonical English docs.
-
-## Local development
-
-Requires Node.js `>=22.23.4` (Node 24 LTS recommended).
+## Commands
 
 ```sh
-npm install
-npm run dev
+# Install runtime dependencies only (used by GitHub Pages CI)
+npm ci --omit=dev
+npm run build
+
+# Local preview server (http://127.0.0.1:8124)
+npm start
+
+# Full automated verification (Playwright + Sharp pixel & contrast audit)
+npm ci
+npm run verify
 ```
-
-The dev server serves the site under the configured base path:
-
-- English landing: `http://localhost:4321/assay-harness/`
-- Korean landing: `http://localhost:4321/assay-harness/ko/`
-- English docs: `http://localhost:4321/assay-harness/docs/getting-started/introduction/`
-- Korean docs: `http://localhost:4321/assay-harness/ko/docs/getting-started/introduction/`
-
-## Verification
-
-```sh
-npm run check
-```
-
-Runs `astro check` (TypeScript and Astro diagnostics) followed by `astro build` (static build, Pagefind indexing, `llms.txt` generation, and `starlight-links-validator`).
-
-To inspect the built site locally:
-
-```sh
-npm run preview
-```
-
-## Deployment
-
-Pushes touching `site/**` on `main` (or manual `workflow_dispatch`) trigger [`.github/workflows/pages.yml`](../.github/workflows/pages.yml), which builds the static site with `withastro/action` (`path: site`) and publishes it to GitHub Pages via `actions/deploy-pages`.
-
-In GitHub repository settings (**Settings → Pages**), set **Source** to **GitHub Actions**.
-
-## Design & agent rules
-
-- Visual tokens, typography, and anti-slop guardrails: [`DESIGN.md`](DESIGN.md)
-- Maintenance rules for coding agents: [`AGENTS.md`](AGENTS.md)
-
-## License
-
-MIT — matching the [assay-harness](https://github.com/jgoneit/assay-harness) repository.

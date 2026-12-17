@@ -25,11 +25,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Astro site
-        uses: withastro/action@v3
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          path: site
           node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install runtime dependencies and build static bundle
+        working-directory: site
+        run: |
+          npm ci --omit=dev
+          npm run build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
 
   deploy:
     needs: build

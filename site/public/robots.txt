@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://jgoneit.github.io/assay-harness/sitemap-index.xml
