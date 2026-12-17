@@ -1,23 +1,14 @@
 # Repository instructions
 
-assay-harness (`v0.2.1`), the successor to Jaekit v1: one Go binary (`baseline`, `verify`, `brief`, `review` / `review import`, `version`) and a modular skill set that verify changes from base-commit baseline to 60-second inspection brief. Design: `docs/design.md`. Workflow: `docs/workflow.md`. Read both before changing anything.
+assay-harness (`v0.3.0`): a zero-code Markdown skill plugin (core `assay-harness` + 3 optional skills: `brownfield`, `decision-table`, `evidence`) for Claude Code, Codex, and agy. It defines what a finished change must show (base-commit control, clean-commit verification with the project's native test runner, single-pass read-only sub-agent review for Track 2, and a 60-second PR brief) with zero binary, zero hooks, and zero workflow lock-in. The legacy Go CLI is permanently archived at tag `v0.2.1`. Design: `docs/design.md`. Workflow: `docs/workflow.md`.
 
 ## Rules
 
-1. Delete before you guard. Guard only states that can legitimately occur; when a state should never exist, remove what produces it.
-2. No compatibility code: no rule versions, no reading old formats, no deprecated flags. A behavior change removes the old path in the same PR.
-3. Production Go stays at or under 3,200 lines and test Go at or under 3,200 (`scripts/check.sh` enforces it, alongside manifest version parity and skill budgets).
-4. Go standard library only: `go list -m all` lists this module and nothing else, so neither a `require` nor a `go.work` may bring in another module. Configuration is JSON (`.assay-harness.json`: `reviewers`, `lang`).
-5. Run commands as argv through `os/exec`, never as shell strings. Use the user's `git` CLI.
-6. Output is deterministic: same repository state and inputs give the same bytes. The binary never calls a model except inside `assay-harness review`, and never reads the clock except to measure durations.
-7. Exit 0 is the only pass across `baseline`, `verify`, `brief`, `review`, and `review import`. Anything unobserved, unverified, failed, dirty, or mutated never exits 0.
-8. The binary does not choose Tracks, gate merges, estimate cost, record event history, or store prompts. Passing JSON facts to `ASSAY_HARNESS_POST_VERIFY_HOOK` is not recording.
-
-## Tests
-
-- Test against real `git init` repositories in `t.TempDir()`. No mocks of Git.
-- Reviewer CLIs are replaced by small fake executables in tests. Real CLI runs are manual smoke checks.
-- Do not write tests that pin prose document wording.
+1. Zero runtime code in the plugin: no Go binary, no `go.mod`, no agent hooks, and no state-machine ledgers (`scripts/check.sh` enforces zero `*.go` files).
+2. Keep skills compact and budget-bound: `AGENTS.md <= 80` lines, `plugin/skills/assay-harness/SKILL.md <= 80`, every optional `plugin/skills/*/SKILL.md <= 50`.
+3. Never lock how an agent codes or debugs; specify only what finished evidence and clean boundaries look like.
+4. Keep manifest versions strictly synchronized across `plugin/plugin.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`, and `.claude-plugin/marketplace.json`.
+5. Delete before you guard: fix root causes at clean boundaries instead of layering workaround rules or compatibility shims.
 
 ## Verification
 
@@ -25,14 +16,12 @@ assay-harness (`v0.2.1`), the successor to Jaekit v1: one Go binary (`baseline`,
 scripts/check.sh
 ```
 
-It runs `go vet` and `go test -race`; `budget_test.go` checks gofmt formatting, line budgets, zero external Go modules, and version parity across plugin manifests. Changes under `site/` also require `npm --prefix site run verify`.
+`scripts/check.sh` verifies zero Go files, skill line budgets, YAML frontmatter, zero stale binary CLI invocations in skills, and manifest JSON/version parity. Changes under `site/` also require `npm --prefix site run verify`.
 
 ## Work
 
 - One coherent slice, one branch (`feat/<slug>`, `fix/<slug>`), one PR.
-- The PR body is the brief (`git rev-parse --path-format=absolute --git-path assay-harness/brief.md`): facts block written by `assay-harness verify`/`brief`, five answers above the fold, folded evidence (`docs/design.md` §6). Mark self-made decisions `[AUTO]` and open questions `[ASK]`.
-- The session that implemented a PR does not count as its review. Use independent read-only review (`assay-harness review` or structured `clean-review` rounds imported via `assay-harness review import`).
-- Risky areas (Track 2): `internal/gitx/`, `internal/baseline/`, `internal/markdown/`, `internal/verify/`, `internal/review/`, and exit codes in `cmd/assay-harness/main.go`.
-- Targets: macOS and Linux only. No native Windows code paths.
-- `.local/` is ignored and holds private inputs; Go tooling skips it. Never quote conversations, local config paths, usernames, or private plans in commits, PRs, or docs.
-- Language: `AGENTS.md`, `REVIEW.md`, `SKILL.md`, code, and comments in English. `README.md` is English and `README.ko.md` is its Korean counterpart; update both in the same PR. `docs/` is in Korean.
+- Write the PR brief at `$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md` (untracked) and pass it to `gh pr create --body-file`.
+- For non-trivial or risky changes (Track 2: plugin manifests, skills, `scripts/check.sh`, `site/` security/build scripts), run one clean-context read-only native sub-agent review on `git diff main..HEAD` without passing your implementation narrative.
+- `.local/` is ignored and holds private notes. Never include conversations, local config paths, usernames, or private plans in commits, PRs, or docs.
+- Language: `AGENTS.md`, `REVIEW.md`, `SKILL.md` in English; `README.md` (English) and `README.ko.md` (Korean) stay in parity; `docs/` and `site/` in Korean.
