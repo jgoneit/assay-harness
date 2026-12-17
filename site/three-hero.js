@@ -1,28 +1,18 @@
 /**
- * Minimal Three.js WebGL 2.0 GLSL optical light-field shader for the Overview hero.
+ * Zero-dependency vanilla WebGL GLSL optical light-field shader for the Overview hero.
  *
  * Samples the single abstract Nano Banana 3 light-field texture (`assets/hero-lightfield.webp`)
- * on a full-bleed orthographic shader plane with subtle cursor-driven refraction and gentle
- * luminance drift — zero low-poly meshes, zero decorative props, automatically paused when
- * scrolled off-screen, when viewing Docs, or when reduced motion is preferred.
+ * on a full-bleed quad with subtle cursor-driven refraction and gentle luminance drift.
+ * Automatically pauses when scrolled off-screen, when viewing Docs, or when reduced motion
+ * is preferred, and falls back to the CSS gradient if WebGL is unavailable or context is lost.
  */
 
-const THREE_CDN_URL = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
-
-async function loadThree() {
-  const localUrl = new URL('./node_modules/three/build/three.module.js', import.meta.url).href;
-  try {
-    return await import(localUrl);
-  } catch {
-    return await import(THREE_CDN_URL);
-  }
-}
-
 const VERTEX_SHADER = `
+attribute vec2 aPosition;
 varying vec2 vUv;
 void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
+  vUv = aPosition * 0.5 + 0.5;
+  gl_Position = vec4(aPosition, 0.0, 1.0);
 }
 `;
 
@@ -89,6 +79,51 @@ void main() {
 }
 `;
 
+function compileShader(gl, type, source) {
+  const shader = gl.createShader(type);
+  if (!shader) throw new Error('Failed to allocate WebGL shader');
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(shader) || 'Unknown shader compile error';
+    gl.deleteShader(shader);
+    throw new Error(info);
+  }
+  return shader;
+}
+
+function createProgram(gl, vertSrc, fragSrc) {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
+  const prog = gl.createProgram();
+  if (!prog) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    throw new Error('Failed to allocate WebGL program');
+  }
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    const info = gl.getProgramInfoLog(prog) || 'Unknown program link error';
+    gl.deleteProgram(prog);
+    throw new Error(info);
+  }
+  return prog;
+}
+
+function loadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export async function initHeroShader(canvas) {
   const params = new URLSearchParams(window.location.search);
   const isScreenshotMode = params.get('screenshot') === '1';
@@ -110,12 +145,11 @@ export async function initHeroShader(canvas) {
     return { setActiveView() {} };
   }
 
-  let renderer = null;
-  let scene = null;
-  let camera = null;
-  let geometry = null;
-  let material = null;
+  let gl = null;
+  let program = null;
+  let quadBuffer = null;
   let texture = null;
+  let uniforms = null;
   let resizeObserver = null;
   let intersectionObserver = null;
 
@@ -126,6 +160,11 @@ export async function initHeroShader(canvas) {
   let rafId = 0;
   let clockTime = 0;
   let lastTs = 0;
+
+  let resX = 1440;
+  let resY = 900;
+  let copyRect = [0.0, 0.0, 0.54, 0.64];
+  let hasTexture = 0;
 
   let targetX = 0.5;
   let targetY = 0.48;
@@ -144,7 +183,7 @@ export async function initHeroShader(canvas) {
   }
 
   function renderFrame(dt) {
-    if (disposed || contextLost || !renderer || !material) return;
+    if (disposed || contextLost || !gl || !program || !uniforms) return;
     const reduced = isReducedMotion();
     if (!reduced) {
       clockTime += dt;
@@ -155,9 +194,14 @@ export async function initHeroShader(canvas) {
       smoothY = 0.48;
     }
 
-    material.uniforms.uTime.value = clockTime;
-    material.uniforms.uPointer.value.set(smoothX, smoothY);
-    renderer.render(scene, camera);
+    gl.useProgram(program);
+    gl.uniform2f(uniforms.uResolution, resX, resY);
+    gl.uniform2f(uniforms.uPointer, smoothX, smoothY);
+    gl.uniform4f(uniforms.uCopyRect, copyRect[0], copyRect[1], copyRect[2], copyRect[3]);
+    gl.uniform1f(uniforms.uTime, clockTime);
+    gl.uniform1f(uniforms.uHasTexture, hasTexture);
+    gl.uniform1i(uniforms.uTexture, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     state.frames += 1;
   }
 
@@ -194,21 +238,30 @@ export async function initHeroShader(canvas) {
   }
 
   function resize() {
-    if (disposed || contextLost || !renderer || !material) return;
+    if (disposed || contextLost || !gl || !program) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return;
     const w = Math.max(1, Math.floor(rect.width));
     const h = Math.max(1, Math.floor(rect.height));
-    renderer.setSize(w, h, false);
-    material.uniforms.uResolution.value.set(w, h);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const backingW = Math.max(1, Math.floor(w * dpr));
+    const backingH = Math.max(1, Math.floor(h * dpr));
+    if (canvas.width !== backingW || canvas.height !== backingH) {
+      canvas.width = backingW;
+      canvas.height = backingH;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    resX = w;
+    resY = h;
+
     const copyEl = heroSection.querySelector('.hero-copy');
-    const copyRect = copyEl?.getBoundingClientRect();
-    if (copyRect && copyRect.width > 0 && copyRect.height > 0) {
-      const u0 = Math.max(0, Math.min(1, (copyRect.left - rect.left) / rect.width));
-      const u1 = Math.max(0, Math.min(1, (copyRect.right - rect.left) / rect.width));
-      const v0 = Math.max(0, Math.min(1, 1 - (copyRect.bottom - rect.top) / rect.height));
-      const v1 = Math.max(0, Math.min(1, 1 - (copyRect.top - rect.top) / rect.height));
-      material.uniforms.uCopyRect.value.set(u0, v0, u1, v1);
+    const copyBounds = copyEl?.getBoundingClientRect();
+    if (copyBounds && copyBounds.width > 0 && copyBounds.height > 0) {
+      const u0 = Math.max(0, Math.min(1, (copyBounds.left - rect.left) / rect.width));
+      const u1 = Math.max(0, Math.min(1, (copyBounds.right - rect.left) / rect.width));
+      const v0 = Math.max(0, Math.min(1, 1 - (copyBounds.bottom - rect.top) / rect.height));
+      const v1 = Math.max(0, Math.min(1, 1 - (copyBounds.top - rect.top) / rect.height));
+      copyRect = [u0, v0, u1, v1];
     }
     if (viewActive && inViewport) {
       renderFrame(0);
@@ -240,11 +293,16 @@ export async function initHeroShader(canvas) {
     motionQuery.removeEventListener?.('change', syncRunning);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('pageshow', onPageShow);
-    geometry?.dispose();
-    material?.dispose();
-    texture?.dispose();
-    renderer?.dispose();
-    renderer = null;
+    if (gl && !contextLost && !gl.isContextLost()) {
+      if (texture) gl.deleteTexture(texture);
+      if (quadBuffer) gl.deleteBuffer(quadBuffer);
+      if (program) gl.deleteProgram(program);
+    }
+    texture = null;
+    quadBuffer = null;
+    program = null;
+    uniforms = null;
+    gl = null;
     state.ready = false;
   }
 
@@ -276,69 +334,63 @@ export async function initHeroShader(canvas) {
   }
 
   try {
-    const THREE = await loadThree();
-
-    renderer = new THREE.WebGLRenderer({
-      canvas,
+    const contextAttrs = {
       alpha: false,
       antialias: false,
+      depth: false,
+      stencil: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: isScreenshotMode,
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    };
+    gl = canvas.getContext('webgl2', contextAttrs) || canvas.getContext('webgl', contextAttrs);
+    if (!gl) {
+      throw new Error('WebGL context unavailable');
+    }
 
-    scene = new THREE.Scene();
-    camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
 
-    geometry = new THREE.PlaneGeometry(2, 2);
-    material = new THREE.ShaderMaterial({
-      vertexShader: VERTEX_SHADER,
-      fragmentShader: FRAGMENT_SHADER,
-      uniforms: {
-        uTexture: { value: null },
-        uResolution: { value: new THREE.Vector2(1440, 900) },
-        uPointer: { value: new THREE.Vector2(0.5, 0.48) },
-        uCopyRect: { value: new THREE.Vector4(0.0, 0.0, 0.54, 0.64) },
-        uTime: { value: 0 },
-        uHasTexture: { value: 0 },
-      },
-      depthWrite: false,
-      depthTest: false,
-    });
-    scene.add(new THREE.Mesh(geometry, material));
+    program = createProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
+    gl.useProgram(program);
 
-    // Register lifecycle guards before async texture fetch so early context loss or pagehide tears down cleanly
+    quadBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    const posLoc = gl.getAttribLocation(program, 'aPosition');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    uniforms = {
+      uTexture: gl.getUniformLocation(program, 'uTexture'),
+      uResolution: gl.getUniformLocation(program, 'uResolution'),
+      uPointer: gl.getUniformLocation(program, 'uPointer'),
+      uCopyRect: gl.getUniformLocation(program, 'uCopyRect'),
+      uTime: gl.getUniformLocation(program, 'uTime'),
+      uHasTexture: gl.getUniformLocation(program, 'uHasTexture'),
+    };
+
+    // Register lifecycle guards before async image fetch so early context loss or pagehide tears down cleanly
     canvas.addEventListener('webglcontextlost', onContextLost, false);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
 
-    // Load the single abstract Nano Banana 3 light-field texture asynchronously
-    const loader = new THREE.TextureLoader();
-    await new Promise((resolve) => {
-      loader.load(
-        'assets/hero-lightfield.webp',
-        (loadedTex) => {
-          if (disposed || !material) {
-            loadedTex.dispose();
-            resolve();
-            return;
-          }
-          loadedTex.minFilter = THREE.LinearFilter;
-          loadedTex.magFilter = THREE.LinearFilter;
-          loadedTex.wrapS = THREE.ClampToEdgeWrapping;
-          loadedTex.wrapT = THREE.ClampToEdgeWrapping;
-          texture = loadedTex;
-          material.uniforms.uTexture.value = texture;
-          material.uniforms.uHasTexture.value = 1;
-          resolve();
-        },
-        undefined,
-        () => resolve()
-      );
-    });
-
-    if (disposed || contextLost) {
+    const img = await loadImage('assets/hero-lightfield.webp');
+    if (disposed || contextLost || !gl || gl.isContextLost()) {
       return { setActiveView() {} };
+    }
+
+    if (img) {
+      texture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      hasTexture = 1;
     }
 
     heroSection.addEventListener('pointermove', onPointerMove, { passive: true });

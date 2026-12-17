@@ -2,6 +2,7 @@
 package gitx
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -37,15 +38,19 @@ func run(dir string, stdin io.Reader, args ...string) ([]byte, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		e := &Error{Args: append([]string(nil), args...), ExitCode: -1, Stderr: strings.TrimSpace(stderr.String())}
-		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
-			e.ExitCode = ee.ExitCode()
-		} else if e.Stderr == "" {
-			e.Stderr = err.Error()
-		}
-		return nil, e
+		return nil, wrapError(args, err, stderr.String())
 	}
 	return stdout.Bytes(), nil
+}
+
+func wrapError(args []string, err error, stderr string) *Error {
+	e := &Error{Args: append([]string(nil), args...), ExitCode: -1, Stderr: strings.TrimSpace(stderr)}
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+		e.ExitCode = ee.ExitCode()
+	} else if e.Stderr == "" {
+		e.Stderr = err.Error()
+	}
+	return e
 }
 
 // MergeBase returns the full SHA of a best common ancestor of a and b.
@@ -54,17 +59,55 @@ func MergeBase(dir, a, b string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Export writes rev's files under dest as git stores them. Unlike git archive, no filter,
-// text conversion or export attribute of the tree applies, so the tree cannot start a
-// program or hide a file. A submodule becomes an empty folder, as in git archive. A symbolic
-// link becomes a file holding its target, as git stores it, so no link under dest leads outside
-// it and no write goes through a link, even when names collide on a case-insensitive file system.
+// IsAncestor reports whether ancestor is an ancestor commit of descendant.
+// An unknown ancestor returns (false, nil); a git process failure returns an *Error.
+func IsAncestor(dir, ancestor, descendant string) (bool, error) {
+	sha, err := Peel(dir, ancestor, "commit")
+	if err != nil {
+		if ge, ok := errors.AsType[*Error](err); ok && ge.ExitCode == -1 {
+			return false, err
+		}
+		return false, nil
+	}
+	_, err = Run(dir, "merge-base", "--is-ancestor", "--", sha, descendant)
+	if err == nil {
+		return true, nil
+	}
+	if ge, ok := errors.AsType[*Error](err); ok && ge.ExitCode == 1 {
+		return false, nil
+	}
+	return false, err
+}
+
+// WithWorktree checks out rev into an isolated temporary detached worktree, invokes fn with
+// the worktree path, and removes the worktree and temporary folder afterward.
+func WithWorktree(root, rev string, fn func(wtDir string) error) (err error) {
+	tmp, err := os.MkdirTemp("", "assay-harness-wt-*")
+	if err != nil {
+		return err
+	}
+	wt := filepath.Join(tmp, "wt")
+	if _, err := Run(root, "worktree", "add", "--detach", "--", wt, rev); err != nil {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
+	defer func() {
+		_, rmErr := Run(root, "worktree", "remove", "--force", "--", wt)
+		err = errors.Join(err, rmErr, os.RemoveAll(tmp))
+	}()
+	return fn(wt)
+}
+
+// Export writes rev's files under dest as git stores them, streaming blobs directly to disk
+// so memory stays O(1) even on large repositories. Unlike git archive, no filter, text
+// conversion or export attribute applies. A submodule becomes an empty folder. A symbolic
+// link becomes a plain file holding its target so no link under dest leads outside it.
 func Export(dir, rev, dest string) error {
 	toks, err := runZ(dir, "ls-tree", "-r", "-z", "--full-tree", "--end-of-options", rev)
 	if err != nil {
 		return err
 	}
-	var ids strings.Builder
+	var ids []string
 	var files [][2]string // mode and path
 	for _, tok := range toks {
 		meta, path, _ := strings.Cut(tok, "\t")
@@ -73,39 +116,100 @@ func Export(dir, rev, dest string) error {
 			return fmt.Errorf("gitx: cannot export %q", path)
 		}
 		if f[1] == "commit" {
-			err = errors.Join(err, os.MkdirAll(filepath.Join(dest, path), 0o755))
+			if err := os.MkdirAll(filepath.Join(dest, path), 0o755); err != nil {
+				return err
+			}
 		} else if f[1] == "blob" {
-			ids.WriteString(f[2] + "\n")
+			ids = append(ids, f[2])
 			files = append(files, [2]string{f[0], path})
 		}
 	}
-	out, e := run(dir, strings.NewReader(ids.String()), "cat-file", "--batch")
-	for _, f := range files {
-		if err = errors.Join(err, e); err != nil {
-			return err
-		}
-		header, rest, _ := bytes.Cut(out, []byte("\n"))
-		h := strings.Fields(string(header))
-		size := -1
-		if len(h) == 3 {
-			size, _ = strconv.Atoi(h[2])
-		}
-		if size < 0 || size >= len(rest) {
-			return fmt.Errorf("gitx: cannot export %q", f[1])
-		}
-		body, p, mode := rest[:size], filepath.Join(dest, f[1]), os.FileMode(0o644)
-		if out = rest[size+1:]; f[0] == "100755" {
-			mode = 0o755
-		}
-		if e = os.MkdirAll(filepath.Dir(p), 0o755); e == nil { // O_EXCL: a name taken twice on a case-insensitive file system is an error
-			var fh *os.File
-			if fh, e = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); e == nil {
-				_, e = fh.Write(body)
-				e = errors.Join(e, fh.Close())
+	if len(files) == 0 {
+		return nil
+	}
+	args := []string{"cat-file", "--batch"}
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return wrapError(args, err, stderr.String())
+	}
+	writeDone := make(chan error, 1)
+	go func() {
+		var werr error
+		for _, id := range ids {
+			if _, werr = io.WriteString(stdin, id+"\n"); werr != nil {
+				break
 			}
 		}
+		writeDone <- errors.Join(werr, stdin.Close())
+	}()
+
+	br := bufio.NewReaderSize(stdout, 64<<10)
+	var copyErr error
+	for _, f := range files {
+		hdr, rerr := br.ReadString('\n')
+		if rerr != nil {
+			copyErr = fmt.Errorf("gitx: cannot export %q: %w", f[1], rerr)
+			break
+		}
+		h := strings.Fields(hdr)
+		size := int64(-1)
+		if len(h) == 3 && h[1] == "blob" {
+			size, _ = strconv.ParseInt(h[2], 10, 64)
+		}
+		if size < 0 {
+			copyErr = fmt.Errorf("gitx: cannot export %q", f[1])
+			break
+		}
+		p, mode := filepath.Join(dest, f[1]), os.FileMode(0o644)
+		if f[0] == "100755" {
+			mode = 0o755
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			copyErr = err
+			break
+		}
+		// O_EXCL refuses overwriting a colliding name on case-insensitive file systems.
+		fh, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+		if err != nil {
+			copyErr = err
+			break
+		}
+		_, nerr := io.CopyN(fh, br, size)
+		cerr := fh.Close()
+		if nerr != nil || cerr != nil {
+			copyErr = errors.Join(nerr, cerr)
+			break
+		}
+		nl, berr := br.ReadByte()
+		if berr != nil || nl != '\n' {
+			copyErr = fmt.Errorf("gitx: cannot export %q: bad batch terminator", f[1])
+			break
+		}
 	}
-	return errors.Join(err, e)
+	if copyErr != nil {
+		// Kill git if we stopped draining early so Wait and the stdin goroutine never block.
+		_ = cmd.Process.Kill()
+	}
+	waitErr := cmd.Wait()
+	werr := <-writeDone
+	if copyErr != nil {
+		return copyErr
+	}
+	if waitErr != nil {
+		return wrapError(args, waitErr, stderr.String())
+	}
+	return werr
 }
 
 // Peel resolves rev to the full SHA of the object of kind ("commit" or "tree") it names.

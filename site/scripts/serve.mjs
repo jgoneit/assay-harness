@@ -3,11 +3,13 @@
  * Hardened zero-dependency local static preview server for assay-harness-docs.
  *
  * Enforces an explicit public frontend allowlist (blocking dotfiles like `.env`,
- * `.git/*`, and non-public repository files such as `scripts/*`, `work/*`, and
- * `docs/*`), `realpath` symlink containment, and safe IPv6 host URL handling.
+ * `.git/*`, and non-public repository files such as `scripts/*`, `work/*`,
+ * `node_modules/*`, and `docs/*`), `realpath` symlink containment, and safe
+ * IPv6 host URL handling.
  *
  * Exports `createStaticServer` for automated Playwright verification and can also
- * be launched directly via `npm start` (defaults to http://127.0.0.1:8124).
+ * be launched directly via `npm start` or `npm run start:dist`
+ * (defaults to http://127.0.0.1:8124).
  */
 
 import fs from 'node:fs';
@@ -34,8 +36,16 @@ export const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const PUBLIC_FILES = new Set(['index.html', 'styles.css', 'app.js', 'three-hero.js', 'docs-data.js', 'favicon.svg', 'robots.txt']);
-const PUBLIC_PREFIXES = ['assets/', 'node_modules/three/'];
+const PUBLIC_FILES = new Set([
+  'index.html',
+  'styles.css',
+  'app.js',
+  'three-hero.js',
+  'docs-data.js',
+  'favicon.svg',
+  'robots.txt',
+]);
+const PUBLIC_PREFIXES = ['assets/'];
 
 function isPublicRelativePath(relPosix) {
   if (!relPosix || relPosix.includes('\0')) return false;
@@ -196,9 +206,11 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve
 
 if (isMain) {
   const port = Number(process.env.PORT || 8124);
-  createStaticServer({ port })
+  const useDist = process.argv.includes('--dist');
+  const rootDir = useDist ? path.join(DEFAULT_ROOT, 'dist') : DEFAULT_ROOT;
+  createStaticServer({ rootDir, port })
     .then(({ url }) => {
-      console.log(`assay-harness-docs preview running at ${url}`);
+      console.log(`assay-harness-docs preview (${useDist ? 'dist' : 'source'}) running at ${url}`);
     })
     .catch((err) => {
       console.error(`Failed to start preview server: ${err.message}`);

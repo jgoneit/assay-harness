@@ -3,11 +3,27 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>assay-harness: 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드</title>
+  <title>assay-harness: 기준선 대조와 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드</title>
   <meta
     name="description"
-    content="Claude Code, Codex, agy가 끝낸 변경을 diff 전체를 읽지 않고 브리프 한 장으로 1분 안에 결정하는 assay-harness 소개 및 공식 가이드 문서."
+    content="Claude Code, Codex, agy가 끝낸 변경을 기준선 대조(baseline), 깨끗한 커밋 검증(verify·brief), 독립 리뷰(review·review import)와 브리프 한 장으로 1분 안에 결정하는 assay-harness v0.2.0 공식 가이드 문서."
   />
+  <link rel="canonical" href="https://jgoneit.github.io/assay-harness/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="assay-harness: 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 하네스" />
+  <meta
+    property="og:description"
+    content="기준선 대조(baseline), 깨끗한 커밋 검증(verify·brief), 독립 리뷰(review·review import)로 에이전트 변경의 사실을 고정하고 판단을 분리합니다."
+  />
+  <meta property="og:url" content="https://jgoneit.github.io/assay-harness/" />
+  <meta property="og:image" content="https://jgoneit.github.io/assay-harness/assets/hero-lightfield.webp" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="assay-harness v0.2.0 공식 가이드" />
+  <meta
+    name="twitter:description"
+    content="수백 줄 diff 대신 기준선 대조와 브리프 한 장으로 60초 안에 머지 신뢰를 판단합니다."
+  />
+  <meta name="twitter:image" content="https://jgoneit.github.io/assay-harness/assets/hero-lightfield.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -49,10 +65,11 @@
         <div class="hero-copy">
           <h1 class="hero-title" id="hero-heading">수백 줄 diff 대신<br />브리프 한 장.</h1>
           <p class="hero-subtitle">
-            Go 바이너리가 커밋과 테스트 사실을 맨 위에 박고, 에이전트의 판단은 다섯 자리에만 남깁니다.
+            Claude Code·Codex·agy 변경의 기준선과 테스트 사실을 바이너리가 맨 위에 고정하고, 에이전트 판단은 다섯 자리에만 남깁니다.
           </p>
           <div class="hero-cta">
             <a class="btn-primary" href="#docs/quickstart">가이드 문서 읽기</a>
+            <a class="btn-secondary" href="#overview-workbench">1분 브리프 비교 보기</a>
           </div>
         </div>
       </div>
@@ -119,7 +136,11 @@
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
                   <button type="button" class="inline-token" data-wb-inspect="facts-pass">
-                    검증 <strong class="tone-pass">통과</strong> 12.4초
+                    검증 <strong class="tone-pass">통과</strong> (<code>pytest -q</code>, 12.4초)
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="facts-baseline">
+                    <strong class="tone-pass">기준선 동치 통과</strong>
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
                   <button type="button" class="inline-token" data-wb-inspect="facts-other">
@@ -151,7 +172,7 @@
                 </details>
 
                 <div class="pr-sections">
-                  <div class="pr-section" data-wb-inspect="sec-changed" tabindex="0">
+                  <div class="pr-section" data-wb-inspect="sec-changed" role="button" tabindex="0" aria-pressed="false">
                     <h3>무엇이 바뀌었나</h3>
                     <div class="pr-section-body">
                       <p>
@@ -160,7 +181,7 @@
                     </div>
                   </div>
 
-                  <div class="pr-section" data-wb-inspect="sec-assumption" tabindex="0">
+                  <div class="pr-section" data-wb-inspect="sec-assumption" role="button" tabindex="0" aria-pressed="false">
                     <h3>가장 중요한 가정</h3>
                     <div class="pr-section-body">
                       <p>
@@ -169,16 +190,16 @@
                     </div>
                   </div>
 
-                  <div class="pr-section" data-wb-inspect="sec-ran" tabindex="0">
+                  <div class="pr-section" data-wb-inspect="sec-ran" role="button" tabindex="0" aria-pressed="false">
                     <h3>실제로 돌린 것</h3>
                     <div class="pr-section-body">
                       <p>
-                        <code class="inline-code">pytest -q</code> 전체 통과(로컬 PostgreSQL 트랜잭션 검증). <strong>만료된 쿠폰 분기에는 어떤 테스트도 닿지 않았습니다(코드로 따라감): 시드 데이터에 만료 쿠폰이 없습니다.</strong>
+                        <code class="inline-code">pytest -q</code> 기준선 동치 통과(로컬 PostgreSQL 트랜잭션 검증). <strong>만료된 쿠폰 분기에는 어떤 테스트도 닿지 않았습니다(코드로 따라감): 시드 데이터에 만료 쿠폰이 없습니다.</strong>
                       </p>
                     </div>
                   </div>
 
-                  <div class="pr-section" data-wb-inspect="sec-look" tabindex="0">
+                  <div class="pr-section" data-wb-inspect="sec-look" role="button" tabindex="0" aria-pressed="false">
                     <h3>직접 볼 곳</h3>
                     <div class="pr-section-body">
                       <ol class="pr-look-list">
@@ -188,7 +209,7 @@
                     </div>
                   </div>
 
-                  <div class="pr-section" data-wb-inspect="sec-ask" tabindex="0">
+                  <div class="pr-section" data-wb-inspect="sec-ask" role="button" tabindex="0" aria-pressed="false">
                     <h3>정해 주세요</h3>
                     <div class="pr-section-body">
                       <p>
@@ -209,7 +230,7 @@
                       시나리오: <code>test_full_cancel_restores_coupon</code>, <code>test_partial_cancel_keeps_coupon_used</code>, <code>test_double_cancel</code> (실제 DB: 로컬 PostgreSQL).
                     </li>
                     <li>보지 않은 것: 결제 대행사의 취소 웹훅은 mock으로 대신했습니다.</li>
-                    <li>리뷰(codex): 1라운드 1건 수정(동시 이중 취소 방지), 2라운드 지적 없음.</li>
+                    <li>리뷰(<code>review import</code>): 1라운드 1건 수정(동시 이중 취소 방지), 2라운드 지적 없음.</li>
                   </ul>
                 </details>
               </div>
@@ -217,9 +238,13 @@
               <!-- Mode 2: Warning Signal Specimen -->
               <div class="wb-pane-content" data-wb-pane="warning" hidden>
                 <div class="pr-facts-bar" role="group" aria-label="경고 사실 줄 항목 선택">
-                  <span class="static-token"><strong>자동 확인</strong> <code>a1b2c3d</code> (변경 전 <code>9f8e7d6</code>) · 검증 <strong class="tone-pass">통과</strong> 1.8초 · 테스트 외 3파일 +85/-12</span>
+                  <span class="static-token"><strong>자동 확인</strong> <code>a1b2c3d</code> (변경 전 <code>9f8e7d6</code>) · 검증 <strong class="tone-warn">실패</strong> (<code>go test ./...</code>, 1.8초)</span>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token is-selected" data-wb-inspect="warn-shrink">
+                  <button type="button" class="inline-token is-selected" data-wb-inspect="warn-delta">
+                    <strong class="tone-warn">기준선 대비 신규 실패 1</strong> (기존 유지 2)
+                  </button>
+                  <span class="token-sep" aria-hidden="true">·</span>
+                  <button type="button" class="inline-token" data-wb-inspect="warn-shrink">
                     테스트 수정 1 (<strong class="tone-warn">줄어듦</strong> <code>order_test.go</code>)
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
@@ -237,9 +262,9 @@
                 </div>
 
                 <div class="warn-summary-block">
-                  <h3>검증 명령은 통과했지만 머지 전에 멈춰야 하는 신호</h3>
+                  <h3>머지 전에 멈춰야 하는 다섯 가지 바이너리 경고 신호</h3>
                   <p>
-                    CI 초록불만 보면 놓치기 쉬운 테스트 축소(<code>order_test.go</code>), 낡은 줄 참조(<code>2/3</code>), 설명 없는 파일 수정(<code>src/order/fee.go</code>), 추가 커밋 뒤 낡아진 리뷰 상태가 첫 줄에서 바로 드러납니다. 각 항목을 클릭해 우측 검수 조치를 확인하세요.
+                    원래 깨져 있던 실패(2건)와 이번 변경이 만든 신규 실패(1건)의 분리, 기존 테스트 축소(<code>order_test.go</code>), 낡은 줄 참조(<code>2/3</code>), 설명 없는 파일 수정(<code>src/order/fee.go</code>), 추가 커밋 뒤 낡아진 리뷰 상태가 첫 줄에서 바로 드러납니다. 각 항목을 클릭해 우측 검수 조치를 확인하세요.
                   </p>
                 </div>
               </div>
@@ -277,7 +302,7 @@
             <aside class="wb-inspector" aria-live="polite">
               <h3 id="wb-inspect-title">커밋 고정 확인 (HEAD · base)</h3>
               <p id="wb-inspect-body">
-                verify는 커밋되지 않은 변경이 있으면 실행을 거부합니다. 결과는 항상 HEAD(4c2e9a1)와 기준 커밋(b71d03f) 사이의 결정론적 diff에 고정됩니다.
+                verify는 커밋되지 않은 변경이나 base와 HEAD가 같은 빈 비교를 실행 전에 거부합니다. 결과는 항상 HEAD(4c2e9a1)와 기준 커밋(b71d03f) 사이의 결정론적 diff에 고정됩니다.
               </p>
               <div class="inspector-meta">
                 <p class="inspector-meta-line">
@@ -298,32 +323,32 @@
     <!-- Overview Section 2: Borderless Editorial Principles & Track Flow -->
     <section class="overview-section" aria-labelledby="ov-arch-heading">
       <div class="container">
-        <h2 id="ov-arch-heading">절차를 통제하지 않고 끝난 결과만 검증합니다</h2>
+        <h2 id="ov-arch-heading">절차를 통제하지 않고 전후 대조 결과만 검증합니다</h2>
 
         <div class="pillars-grid">
           <div class="pillar">
-            <h3>사실은 바이너리가 고정합니다</h3>
+            <h3>기준선과 사실을 바이너리가 고정합니다</h3>
             <p>
-              깨끗한 커밋에서 셸 없이 <code class="inline-code">argv</code>를 실행하고 작업 트리가 변하면 <code class="inline-code">exit 4</code>로 거부합니다. 테스트 축소, <code class="inline-code">path:line</code> 실존, 미언급 파일, 리뷰 신선도를 바이너리만 계산합니다.
+              변경 전 <code class="inline-code">baseline</code>으로 기존 실패를 기록하고, 깨끗한 커밋에서 서브프로젝트 경로(<code class="inline-code">cwd</code>)를 유지한 채 <code class="inline-code">verify</code>를 실행합니다. 명령·델타·줄 참조·미언급 파일은 바이너리만 계산하고 <code class="inline-code">brief</code>는 재실행 없이 즉시 갱신합니다.
             </p>
           </div>
           <div class="pillar">
             <h3>판단은 다섯 자리에만 모읍니다</h3>
             <p>
-              변경 요약, 가정과 출처, 미도달 코드 경고, 직접 볼 최대 3곳, 사람 결정 <code class="inline-code">[ASK]</code>만 접기 위에 둡니다. 혼자 내린 결정은 접힌 근거 안에 <code class="inline-code">[AUTO]</code>와 실패 반경으로 남깁니다.
+              변경 요약, 가정과 출처, 미도달 코드 경고, 직접 볼 최대 3곳, 사람 결정 <code class="inline-code">[ASK]</code>만 접기 위에 둡니다. 레거시 수정 전에는 <code class="inline-code">brownfield</code>·<code class="inline-code">decision-table</code>·<code class="inline-code">evidence</code> 스킬로 입력 계약과 분기 원장을 먼저 고정합니다.
             </p>
           </div>
           <div class="pillar">
             <h3>작업 트리를 더럽히지 않습니다</h3>
             <p>
-              Go 표준 라이브러리 단독 <code class="inline-code">1,200줄</code> 상한, 외부 의존성 0개입니다. 브리프와 리뷰 리포트는 <code class="inline-code">.git/assay-harness/</code>에 격리되어 커밋에 섞이지 않고 그대로 PR 본문이 됩니다.
+              Go 표준 라이브러리 단독 <code class="inline-code">3,200줄</code> 상한, 외부 의존성 0개입니다. 브리프·기준선·리뷰 리포트는 <code class="inline-code">.git/assay-harness/</code>(또는 샌드박스 <code class="inline-code">ASSAY_HARNESS_DIR</code>)에 격리되어 커밋에 섞이지 않고 그대로 PR 본문이 됩니다.
             </p>
           </div>
         </div>
 
         <div class="flow-strip">
           <div class="flow-copy">
-            <h3>위험도별 세 트랙과 읽기 전용 스냅샷 격리</h3>
+            <h3>위험도별 세 트랙과 3단 대조 격리</h3>
             <dl class="track-list">
               <div class="track-row">
                 <dt><code class="inline-code">Track 0</code></dt>
@@ -331,51 +356,59 @@
               </div>
               <div class="track-row">
                 <dt><code class="inline-code">Track 1</code></dt>
-                <dd>일반 기능·수정은 <code class="inline-code">verify</code> 통과와 브리프 한 장으로 마칩니다.</dd>
+                <dd>일반 기능·수정은 <code class="inline-code">verify</code>(필요 시 <code class="inline-code">baseline</code>) 통과와 브리프 한 장으로 마칩니다.</dd>
               </div>
               <div class="track-row">
                 <dt><code class="inline-code">Track 2</code></dt>
-                <dd>돈·권한·상태 전이·마이그레이션은 <code class="inline-code">chmod a-w</code> HEAD 스냅샷(256KiB 상한)으로 다른 모델 계열의 독립 <code class="inline-code">review</code>를 받습니다.</dd>
+                <dd>돈·권한·보안·마이그레이션·암묵 계약은 읽기 전용 <code class="inline-code">review</code> 또는 구조화 <code class="inline-code">review import</code>로 독립 리뷰를 검증합니다.</dd>
               </div>
             </dl>
-            <a class="text-link" href="#docs/review">Track 0·1·2와 스냅샷 격리 규격 보기 →</a>
+            <a class="text-link" href="#docs/review">Track 0·1·2와 review · review import 규격 보기 →</a>
           </div>
 
-          <div class="flow-diagram" aria-label="commit에서 verify, Track 2 스냅샷 review, PR 본문으로 이어지는 흐름">
-            <svg viewBox="0 0 660 196" role="img" aria-label="commit -> verify -> Track 2 read-only snapshot -> brief.md PR body">
-              <rect x="8" y="70" width="114" height="44" rx="0" fill="#FCFDFE" stroke="#0D121C" stroke-width="1.5" />
-              <text x="65" y="96" text-anchor="middle" fill="#0D121C" font-size="13" font-family="IBM Plex Mono, monospace">git commit</text>
+          <div class="flow-diagram" aria-label="baseline에서 commit, verify, brief, Track 2 review, PR 본문으로 이어지는 3단 대조 흐름">
+            <svg viewBox="0 0 720 206" role="img" aria-label="baseline -> git commit -> verify -- argv -> brief.md -> PR 60s with Track 2 review and review import">
+              <rect x="6" y="74" width="114" height="44" rx="0" fill="#FCFDFE" stroke="#525E73" stroke-width="1.25" stroke-dasharray="4 3" />
+              <text x="63" y="93" text-anchor="middle" fill="#343E50" font-size="12" font-family="IBM Plex Mono, monospace">baseline</text>
+              <text x="63" y="109" text-anchor="middle" fill="#525E73" font-size="10.5" font-family="IBM Plex Mono, monospace">(optional)</text>
 
-              <line x1="122" y1="92" x2="158" y2="92" stroke="#0D121C" stroke-width="1.5" />
-              <polygon points="158,88 166,92 158,96" fill="#0D121C" />
+              <line x1="120" y1="96" x2="148" y2="96" stroke="#525E73" stroke-width="1.25" />
+              <polygon points="148,92 156,96 148,100" fill="#525E73" />
 
-              <rect x="166" y="70" width="144" height="44" rx="0" fill="#0D121C" stroke="#0D121C" stroke-width="1.5" />
-              <text x="238" y="96" text-anchor="middle" fill="#F7F8FA" font-size="13" font-family="IBM Plex Mono, monospace">verify -- argv</text>
+              <rect x="156" y="74" width="106" height="44" rx="0" fill="#FCFDFE" stroke="#0D121C" stroke-width="1.5" />
+              <text x="209" y="100" text-anchor="middle" fill="#0D121C" font-size="12.5" font-family="IBM Plex Mono, monospace">git commit</text>
 
-              <line x1="310" y1="92" x2="360" y2="92" stroke="#0D121C" stroke-width="1.5" />
-              <polygon points="360,88 368,92 360,96" fill="#0D121C" />
+              <line x1="262" y1="96" x2="290" y2="96" stroke="#0D121C" stroke-width="1.5" />
+              <polygon points="290,92 298,96 290,100" fill="#0D121C" />
 
-              <rect x="368" y="70" width="118" height="44" rx="0" fill="#FCFDFE" stroke="#0D121C" stroke-width="1.5" />
-              <text x="427" y="96" text-anchor="middle" fill="#0D121C" font-size="13" font-family="IBM Plex Mono, monospace">brief.md</text>
+              <rect x="298" y="74" width="144" height="44" rx="0" fill="#0D121C" stroke="#0D121C" stroke-width="1.5" />
+              <text x="370" y="100" text-anchor="middle" fill="#F7F8FA" font-size="12.5" font-family="IBM Plex Mono, monospace">verify -- argv</text>
 
-              <line x1="486" y1="92" x2="534" y2="92" stroke="#1447E6" stroke-width="1.5" />
-              <polygon points="534,88 542,92 534,96" fill="#1447E6" />
+              <line x1="442" y1="96" x2="472" y2="96" stroke="#0D121C" stroke-width="1.5" />
+              <polygon points="472,92 480,96 472,100" fill="#0D121C" />
 
-              <rect x="542" y="70" width="108" height="44" rx="0" fill="#FCFDFE" stroke="#1447E6" stroke-width="1.75" />
-              <text x="596" y="96" text-anchor="middle" fill="#1447E6" font-size="13" font-weight="600" font-family="IBM Plex Mono, monospace">PR 60s</text>
+              <rect x="480" y="74" width="112" height="44" rx="0" fill="#FCFDFE" stroke="#0D121C" stroke-width="1.5" />
+              <text x="536" y="94" text-anchor="middle" fill="#0D121C" font-size="12.5" font-family="IBM Plex Mono, monospace">brief.md</text>
+              <text x="536" y="110" text-anchor="middle" fill="#525E73" font-size="10.5" font-family="IBM Plex Mono, monospace">brief refresh</text>
 
-              <path d="M 238 70 L 238 30 L 284 30" fill="none" stroke="#1447E6" stroke-width="1.25" stroke-dasharray="4 3" />
-              <polygon points="284,26 292,30 284,34" fill="#1447E6" />
-              <rect x="292" y="12" width="248" height="36" rx="0" fill="#FCFDFE" stroke="#1447E6" stroke-width="1.25" />
-              <text x="416" y="34" text-anchor="middle" fill="#1447E6" font-size="12" font-family="IBM Plex Mono, monospace">Track 2: review (chmod a-w)</text>
-              <line x1="427" y1="48" x2="427" y2="63" stroke="#1447E6" stroke-width="1.25" />
-              <polygon points="423,63 427,70 431,63" fill="#1447E6" />
+              <line x1="592" y1="96" x2="620" y2="96" stroke="#1447E6" stroke-width="1.5" />
+              <polygon points="620,92 628,96 620,100" fill="#1447E6" />
 
-              <line x1="238" y1="114" x2="238" y2="132" stroke="#525E73" stroke-width="1" />
-              <text x="238" y="148" text-anchor="middle" fill="#343E50" font-size="12" font-family="IBM Plex Mono, monospace">dirty: exit 3 · mutated: exit 4</text>
+              <rect x="628" y="74" width="84" height="44" rx="0" fill="#FCFDFE" stroke="#1447E6" stroke-width="1.75" />
+              <text x="670" y="100" text-anchor="middle" fill="#1447E6" font-size="12.5" font-weight="600" font-family="IBM Plex Mono, monospace">PR 60s</text>
 
-              <line x1="427" y1="114" x2="427" y2="162" stroke="#525E73" stroke-width="1" />
-              <text x="427" y="178" text-anchor="middle" fill="#343E50" font-size="12" font-family="IBM Plex Mono, monospace">.git/assay-harness/ (untracked)</text>
+              <path d="M 370 74 L 370 30 L 408 30" fill="none" stroke="#1447E6" stroke-width="1.25" stroke-dasharray="4 3" />
+              <polygon points="408,26 416,30 408,34" fill="#1447E6" />
+              <rect x="416" y="12" width="248" height="36" rx="0" fill="#FCFDFE" stroke="#1447E6" stroke-width="1.25" />
+              <text x="540" y="34" text-anchor="middle" fill="#1447E6" font-size="11.5" font-family="IBM Plex Mono, monospace">Track 2: review / review import</text>
+              <line x1="536" y1="48" x2="536" y2="67" stroke="#1447E6" stroke-width="1.25" />
+              <polygon points="532,67 536,74 540,67" fill="#1447E6" />
+
+              <line x1="370" y1="118" x2="370" y2="140" stroke="#525E73" stroke-width="1" />
+              <text x="370" y="156" text-anchor="middle" fill="#343E50" font-size="11.5" font-family="IBM Plex Mono, monospace">dirty / base==HEAD: exit 3 · mutated: exit 4</text>
+
+              <line x1="536" y1="118" x2="536" y2="172" stroke="#525E73" stroke-width="1" />
+              <text x="536" y="188" text-anchor="middle" fill="#343E50" font-size="11.5" font-family="IBM Plex Mono, monospace">.git/assay-harness/ (or ASSAY_HARNESS_DIR)</text>
             </svg>
           </div>
         </div>
@@ -389,20 +422,25 @@
           <div class="install-head">
             <h2 id="ov-start-heading">바로 설치하고 가이드 문서로 이동하세요</h2>
             <div class="hairline-tabs" role="tablist" aria-label="설치 명령 선택">
-              <button type="button" class="hairline-tab is-active" id="ov-inst-go" role="tab" aria-selected="true" aria-controls="ov-inst-panel" tabindex="0" data-ov-install="go">Go 1.26+</button>
-              <button type="button" class="hairline-tab" id="ov-inst-release" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="release">릴리스 SHA256</button>
-              <button type="button" class="hairline-tab" id="ov-inst-claude" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="claude">Claude Code</button>
-              <button type="button" class="hairline-tab" id="ov-inst-codex" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="codex">Codex</button>
-              <button type="button" class="hairline-tab" id="ov-inst-agy" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="agy">agy</button>
+              <button type="button" class="hairline-tab is-active" id="ov-inst-go" role="tab" aria-selected="true" aria-controls="ov-inst-panel" tabindex="0" data-ov-install="go">1. Go 1.26+</button>
+              <button type="button" class="hairline-tab" id="ov-inst-release" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="release">1. 릴리스 SHA256</button>
+              <button type="button" class="hairline-tab" id="ov-inst-claude" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="claude">2. Claude Code</button>
+              <button type="button" class="hairline-tab" id="ov-inst-codex" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="codex">2. Codex</button>
+              <button type="button" class="hairline-tab" id="ov-inst-agy" role="tab" aria-selected="false" aria-controls="ov-inst-panel" tabindex="-1" data-ov-install="agy">2. agy</button>
             </div>
           </div>
 
+          <p class="install-note">
+            1단계에서 바이너리를 설치한 뒤, 2단계에서 사용 중인 에이전트 호스트의 스킬 플러그인을 추가합니다.
+          </p>
+
           <div class="terminal-box" id="ov-inst-panel" role="tabpanel" aria-labelledby="ov-inst-go">
             <div class="terminal-head">
-              <span class="terminal-caption" id="ov-inst-caption">Go 표준 라이브러리 단독 빌드 (외부 모듈 0개, macOS · Linux)</span>
+              <span class="terminal-caption" id="ov-inst-caption">1단계 바이너리 · Go 표준 라이브러리 단독 빌드 (외부 모듈 0개, macOS · Linux)</span>
               <button type="button" class="btn-copy" data-copy-target="ov-inst-code">복사</button>
             </div>
-            <pre class="code-block" id="ov-inst-code"><code>go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest</code></pre>
+            <pre class="code-block" id="ov-inst-code"><code>go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest
+assay-harness version</code></pre>
           </div>
         </div>
 
@@ -452,7 +490,7 @@
           type="search"
           id="search-input"
           class="search-input"
-          placeholder="명령어, 브리프 항목, Track, 스킬, 훅으로 검색..."
+          placeholder="명령어(baseline, brief, review import), 브리프, Track, 스킬, 훅으로 검색..."
           autocomplete="off"
         />
         <button type="button" class="search-close-btn" id="close-search-btn">닫기</button>
@@ -463,7 +501,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>assay-harness v0.1.2 (MIT License) · 에이전트 결과 검수 CLI 및 공식 가이드 문서</p>
+      <p>assay-harness v0.2.0 (MIT License) · 에이전트 결과 검수 CLI 및 공식 가이드 문서</p>
       <p class="footer-links">
         <a href="#overview">소개</a>
         <a href="#docs/quickstart">가이드 문서</a>

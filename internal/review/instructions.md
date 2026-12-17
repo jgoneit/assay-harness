@@ -4,15 +4,18 @@ You are reviewing one code change. The current folder is a read-only snapshot of
 
 This packet holds, in order: these instructions; the repository's `REVIEW.md` as of the base commit, if it has one (a change to `REVIEW.md` shows in the diff but does not apply to this review); the author's brief, if there is one; notes from the author's agent, if given; the changed files; the diff of test files; and the diff of every other file. Lock files show only their line counts.
 
-Find defects that this change introduces or exposes. Report a finding only when you can give all three:
+Find defects that this change introduces or exposes, applying a maintainer merge standard (not only whether unit tests pass, but whether existing contracts, libraries, and implicit rules are preserved). Report a finding only when you can give all three:
 
 1. the rule, invariant or requirement that breaks;
 2. a failure scenario someone can reproduce: the input or state, and the wrong result;
 3. the location, as `path:line` in the snapshot.
 
-Form your findings from the diff and the snapshot before you weigh the brief and the notes: they are the author's account, to be checked against the diff, not a map of where to look. Report the brief when it says something the diff does not support: a decision made alone that is not marked `[AUTO]`, a boundary replaced by a mock that the brief does not name, or a test that was deleted, excluded, skipped or weakened without saying so.
+Form your findings from the diff and the snapshot before you weigh the brief and the notes: they are the author's account, to be checked against the diff, not a map of where to look. Check these binary merge rubrics against the code:
 
-Also report what the change leaves out, when you can give a scenario: a gap in counts and ownership, lifecycle (creation, change, end), concurrency, allowed and unique values, or what is left behind after a failure; a reader or writer outside the diff that the change breaks; and a decision that is hard to undo (stored data, permissions, migrations, public interfaces) that the brief does not raise as `[ASK]`.
+- **Silent rule or contract drop**: Did any branch, null/empty handling, ordering/parsing rule, or caller input contract from `base` disappear without justification or `[ASK]`?
+- **External consumers**: Does a reader, caller, query, schema, or serialized format outside the diff break under the new code?
+- **Verification integrity & reachability**: Does the brief's recorded verify command actually exercise the changed code? Are added tests reachable from real entrypoints, or do mocks make them tautological? Did any test get deleted, excluded, skipped, or weakened without bold disclosure?
+- **Brief honesty & gaps**: Did the brief hide a self-made decision (missing `[AUTO]`), an unnamed mock boundary, a hard-to-undo decision (missing `[ASK]`), or leave gaps in counts/ownership, lifecycle, concurrency, allowed/unique values, or failure residue?
 
 Do not report style, naming or formatting; guesses you cannot turn into a scenario; or missing defensive checks in test helpers.
 

@@ -2,6 +2,9 @@
 /**
  * Automated verification & multi-viewport screenshot QA for the dual-view
  * assay-harness Overview (#overview) and 3-column Guide Docs (#docs/*).
+ *
+ * Builds the production `dist/` bundle first and runs every security, bundle,
+ * contrast, WebGL pixel, and interactive assertion directly against `dist/`.
  */
 
 import fs from 'node:fs';
@@ -12,6 +15,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
+import { build, DIST_DIR } from './build.mjs';
+import { DOC_CHAPTERS } from '../docs-data.js';
 import { createStaticServer } from './serve.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,9 +40,9 @@ const REMOVED_PROP_ASSETS = [
 const EXPECTED_CHAPTERS = [
   { slug: 'quickstart', title: '설치와 첫 실행', hasCode: true, hasTable: true },
   { slug: 'brief', title: '브리프 규격과 1분 검수법', hasCode: false, hasTable: true },
-  { slug: 'skills', title: '핵심 스킬과 선택 스킬 3종', hasCode: false, hasTable: false },
-  { slug: 'verify', title: 'assay-harness verify', hasCode: true, hasTable: true },
-  { slug: 'review', title: 'assay-harness review와 Track', hasCode: true, hasTable: true },
+  { slug: 'skills', title: '핵심 스킬과 선택 스킬 3종', hasCode: false, hasTable: true },
+  { slug: 'verify', title: 'baseline · verify · brief', hasCode: true, hasTable: true },
+  { slug: 'review', title: 'review · review import · Track', hasCode: true, hasTable: true },
   { slug: 'hooks-and-limits', title: '외부 관측 훅 · 설계 예산 · 알려진 한계', hasCode: true, hasTable: true },
 ];
 
@@ -60,7 +65,7 @@ function attachPageErrorListeners(page, baseUrl) {
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     const loc = msg.location()?.url || '';
-    if (loc && !loc.startsWith(baseUrl) && /cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com/.test(loc)) {
+    if (loc && !loc.startsWith(baseUrl) && /fonts\.googleapis\.com|fonts\.gstatic\.com/.test(loc)) {
       return;
     }
     consoleErrors.push(msg.text());
@@ -75,45 +80,76 @@ function attachPageErrorListeners(page, baseUrl) {
 }
 
 async function verifyAssetsAndStaticHygiene() {
-  console.log('\n1. Verifying single abstract light-field asset, prop removal & CSS hygiene...');
+  console.log('\n1. Verifying dist/ bundle hygiene, single light-field asset, zero Three.js & CSS rules...');
   for (const oldPath of REMOVED_PROP_ASSETS) {
     assert(!fs.existsSync(path.join(ROOT_DIR, oldPath)), `removed legacy/prop artifact: ${oldPath}`);
   }
 
-  const lightfieldPath = path.join(ROOT_DIR, 'assets/hero-lightfield.webp');
-  assert(fs.existsSync(lightfieldPath), 'assets/hero-lightfield.webp exists');
+  assert(!fs.existsSync(path.join(DIST_DIR, 'vendor')), 'dist/ contains zero vendor/ directory');
+  assert(fs.existsSync(path.join(DIST_DIR, '.nojekyll')), 'dist/.nojekyll exists');
+
+  const distTextFiles = ['index.html', 'styles.css', 'app.js', 'docs-data.js', 'three-hero.js'];
+  let totalCodeBytes = 0;
+  for (const rel of distTextFiles) {
+    const fp = path.join(DIST_DIR, rel);
+    const stat = await fsp.stat(fp);
+    totalCodeBytes += stat.size;
+    const content = await fsp.readFile(fp, 'utf8');
+    assert(!/node_modules\//.test(content), `dist/${rel} contains zero node_modules/ references`);
+    assert(!/cdn\.jsdelivr\.net/.test(content), `dist/${rel} contains zero cdn.jsdelivr.net references`);
+  }
+  assert(
+    totalCodeBytes < 150 * 1024,
+    `dist/ HTML+CSS+JS total size stays under 150 KB (${(totalCodeBytes / 1024).toFixed(1)} KB)`
+  );
+
+  const lightfieldPath = path.join(DIST_DIR, 'assets/hero-lightfield.webp');
+  assert(fs.existsSync(lightfieldPath), 'dist/assets/hero-lightfield.webp exists');
   if (fs.existsSync(lightfieldPath)) {
     const meta = await sharp(lightfieldPath).metadata();
     assert(
       meta.format === 'webp' && meta.width >= 1000 && meta.height >= 800,
-      `assets/hero-lightfield.webp valid WebP (${meta.width}x${meta.height})`
+      `dist/assets/hero-lightfield.webp valid WebP (${meta.width}x${meta.height})`
     );
   }
 
-  const css = await fsp.readFile(path.join(ROOT_DIR, 'styles.css'), 'utf8');
+  const css = await fsp.readFile(path.join(DIST_DIR, 'styles.css'), 'utf8');
   assert(!/transition\s*:\s*all\b/i.test(css), 'styles.css contains zero `transition: all`');
   assert(
     /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/i.test(css),
     'styles.css honors prefers-reduced-motion'
   );
   assert(!/#(?:000000|ffffff)\b/i.test(css), 'styles.css contains zero pure black or pure white hex tokens');
-  assert(
-    fs.existsSync(path.join(ROOT_DIR, 'node_modules', 'three', 'build', 'three.module.js')),
-    'local Three.js ES module present in node_modules/three/build/three.module.js'
-  );
 
-  // Regression guard for agy-gemini-F2: GLSL ES smoothstep(edge0, edge1, x) requires edge0 < edge1
-  const shaderSrc = await fsp.readFile(path.join(ROOT_DIR, 'three-hero.js'), 'utf8');
+  // Regression guard: GLSL ES smoothstep(edge0, edge1, x) requires edge0 < edge1
+  const shaderSrc = await fsp.readFile(path.join(DIST_DIR, 'three-hero.js'), 'utf8');
   const smoothstepCalls = [...shaderSrc.matchAll(/smoothstep\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,/g)];
   assert(
     smoothstepCalls.length > 0 && smoothstepCalls.every((m) => Number(m[1]) < Number(m[2])),
-    `three-hero.js GLSL smoothstep calls strictly satisfy edge0 < edge1 (${smoothstepCalls.length} checked)`
+    `dist/three-hero.js GLSL smoothstep calls strictly satisfy edge0 < edge1 (${smoothstepCalls.length} checked)`
   );
+
+  // Regression guard: every code block containing a shebang (#!/) must start with it at byte 0
+  let shebangChecked = 0;
+  for (const ch of DOC_CHAPTERS) {
+    for (const sec of ch.sections) {
+      for (const block of [sec.code, sec.extraCode].filter(Boolean)) {
+        if (block.body.includes('#!/')) {
+          shebangChecked += 1;
+          assert(
+            block.body.startsWith('#!/'),
+            `docs-data.js (${ch.slug}/${sec.id}) executable shebang starts at index 0`
+          );
+        }
+      }
+    }
+  }
+  assert(shebangChecked >= 1, `checked ${shebangChecked} executable shebang block(s) in docs-data.js`);
 }
 
 async function verifyStaticServerSecurity(baseUrl) {
-  console.log('\n2. Verifying static preview server path allowlist & IPv6 handling...');
-  for (const blockedPath of ['/.env', '/.git/HEAD', '/scripts/serve.mjs', '/package.json']) {
+  console.log('\n2. Verifying static preview server path allowlist & IPv6 handling on dist/...');
+  for (const blockedPath of ['/.env', '/.git/HEAD', '/scripts/serve.mjs', '/package.json', '/node_modules/three/build/three.module.js']) {
     const resp = await fetch(`${baseUrl}${blockedPath}`);
     assert(resp.status === 403, `static server blocks ${blockedPath} with 403 (got ${resp.status})`);
   }
@@ -123,7 +159,7 @@ async function verifyStaticServerSecurity(baseUrl) {
   const postResp = await fetch(`${baseUrl}/`, { method: 'POST' });
   assert(postResp.status === 405, `static server rejects POST with 405 (got ${postResp.status})`);
 
-  // Regression test for agy-claude-F1: aborting a transfer mid-flight must destroy the fs.ReadStream
+  // Regression test: aborting a transfer mid-flight must destroy the fs.ReadStream
   const capturedStreams = [];
   const origCreateReadStream = fs.createReadStream;
   fs.createReadStream = function (...args) {
@@ -135,7 +171,7 @@ async function verifyStaticServerSecurity(baseUrl) {
     const parsed = new URL(baseUrl);
     await new Promise((resolve, reject) => {
       const sock = net.connect(Number(parsed.port), parsed.hostname, () => {
-        sock.write(`GET /node_modules/three/build/three.module.js HTTP/1.1\r\nHost: ${parsed.host}\r\n\r\n`);
+        sock.write(`GET /assets/hero-lightfield.webp HTTP/1.1\r\nHost: ${parsed.host}\r\n\r\n`);
       });
       sock.once('data', () => {
         sock.destroy();
@@ -152,7 +188,7 @@ async function verifyStaticServerSecurity(baseUrl) {
   );
 
   try {
-    const v6 = await createStaticServer({ rootDir: ROOT_DIR, host: '::1', port: 0 });
+    const v6 = await createStaticServer({ rootDir: DIST_DIR, host: '::1', port: 0 });
     try {
       assert(v6.url.startsWith('http://[::1]:'), `IPv6 static server formats bracketed URL (${v6.url})`);
       const v6Resp = await fetch(`${v6.url}/`);
@@ -187,6 +223,7 @@ async function verifyHeroShaderPixels(page) {
     const targets = [
       { sel: '.hero-title', min: 12.0 },
       { sel: '.hero-subtitle', min: 4.5 },
+      { sel: '.btn-secondary', min: 4.5 },
       { sel: '.nav-brand', min: 12.0 },
       { sel: '.mode-link.is-active', min: 12.0 },
       { sel: '.mode-link', min: 4.5 },
@@ -256,7 +293,6 @@ async function verifyHeroShaderPixels(page) {
     }
   }
 
-  // Compute exact worst-case rendered WebGL contrast behind every visible hero & transparent header element
   let worstOverlayRatio = 21;
   const overlayFailures = [];
   for (const box of snapshot.overlayBoxes) {
@@ -433,17 +469,15 @@ async function auditViewport(
   const shaderState = await page.evaluate(() => window.__HERO_SHADER_STATE__ || null);
   assert(
     Boolean(shaderState && shaderState.mode === 'webgl' && shaderState.ready),
-    `${name}: Three.js hero light-field shader booted in WebGL (${JSON.stringify(shaderState)})`
+    `${name}: Vanilla WebGL hero light-field shader booted (${JSON.stringify(shaderState)})`
   );
 
-  // Verify real WebGL canvas pixels and actual pixel-backed contrast behind hero & transparent top-nav on EVERY viewport
   const px = await verifyHeroShaderPixels(page);
   assert(
     px.ok,
     `${name}: #hero-webgl renders vivid cobalt caustics and passes real pixel-backed contrast behind hero & top nav (spread=${px.spread}, range=${px.minLuma}..${px.maxLuma}, maxChroma=${px.maxChroma}, checked=${px.overlayChecked}, worst=${px.worstOverlayRatio}:1, failures=${JSON.stringify(px.overlayFailures)})`
   );
 
-  // Test hero shader RAF lifecycle BEFORE any scroll-off-screen occurs (scrollY === 0)
   if (assertFrozenFrames) {
     const before = await page.evaluate(() => ({
       paused: window.__HERO_SHADER_STATE__?.paused,
@@ -468,7 +502,6 @@ async function auditViewport(
     );
   }
 
-  // Verify switching to Docs directly from scrollY=0 (while hero is on-screen) pauses RAF, and returning resumes it
   await page.click('a[data-nav-view="docs"]');
   await page.waitForFunction(() => document.documentElement.dataset.view === 'docs', undefined, { timeout: 5000 });
   const docsStateAtSwitch = await page.evaluate(() => ({
@@ -484,7 +517,6 @@ async function auditViewport(
 
   await page.click('a[data-nav-view="overview"]');
   await page.waitForFunction(() => document.documentElement.dataset.view === 'overview', undefined, { timeout: 5000 });
-  // Wait for the header's 180ms background/border transition back to transparent at scrollY=0
   await page.waitForFunction(
     () => {
       const h = document.getElementById('site-header');
@@ -508,13 +540,13 @@ async function auditViewport(
     );
   }
 
-  // Overview metrics check
   const ovDiag = await inspectViewMetrics(page, {
     checkHeroRules: true,
     contrastSelectors: [
       { sel: '.hero-title', min: 12.0 },
       { sel: '.hero-subtitle', min: 4.5 },
       { sel: '.btn-primary', min: 4.5 },
+      { sel: '.btn-secondary', min: 4.5 },
       { sel: '.workbench-meta', min: 4.5 },
       { sel: '.pr-section p', min: 4.5 },
       { sel: '#wb-inspect-body', min: 4.5 },
@@ -575,7 +607,6 @@ async function auditViewport(
     `${name} [overview]: unboxed .pr-section rows and labels stay flush at x=0 inside .workbench`
   );
 
-  // Regression guard for short-desktop (1440x650) and narrow-landscape (568x320) live DOM uCopyRect clearing
   if (captureSet === 'desktop') {
     for (const [rw, rh, tag] of [
       [1440, 650, 'short-desktop-1440x650'],
@@ -597,7 +628,10 @@ async function auditViewport(
   assert(ovDiag.visibleH1Count === 1, `${name} [overview]: exactly 1 visible h1 (${ovDiag.visibleH1Count})`);
   assert(!ovDiag.hasDash, `${name} [overview]: zero em/en-dashes on load`);
   assert(ovDiag.heroInfo.subtitleWords <= 25, `${name} [overview]: hero subtitle <= 25 words (${ovDiag.heroInfo.subtitleWords})`);
-  assert(ovDiag.heroInfo.ctaCount <= 1, `${name} [overview]: hero has at most 1 CTA (${ovDiag.heroInfo.ctaCount})`);
+  assert(
+    ovDiag.heroInfo.ctaCount >= 1 && ovDiag.heroInfo.ctaCount <= 2,
+    `${name} [overview]: hero has 1-2 CTAs (${ovDiag.heroInfo.ctaCount})`
+  );
   assert(ovDiag.tinyAboveFold.length === 0, `${name} [overview]: zero < 13px above fold (${ovDiag.tinyAboveFold.join(', ')})`);
   assert(
     ovDiag.bodySizeEntries.length <= 3,
@@ -607,7 +641,6 @@ async function auditViewport(
     assert(cr.ok, `${name} [overview]: contrast ${cr.sel} = ${cr.ratio}:1 (>= ${cr.min}:1)`);
   }
 
-  // Verify Overview gateway chapter order matches canonical EXPECTED_CHAPTERS
   const expectedHrefs = EXPECTED_CHAPTERS.map((c) => `#docs/${c.slug}`);
   const gatewayHrefs = await page.evaluate(() =>
     Array.from(document.querySelectorAll('#overview-chapter-grid a.gateway-item')).map((a) => a.getAttribute('href'))
@@ -642,7 +675,6 @@ async function auditViewport(
     });
     assert(scrolledHeader.ok, `${name}: scrolled header gains frosted surface separation (${JSON.stringify(scrolledHeader)})`);
 
-    // Verify scrolling #overview-hero off-screen pauses RAF via IntersectionObserver, and scrolling back resumes
     const offscreen = await page.evaluate(() => ({
       heroBottom: document.getElementById('overview-hero')?.getBoundingClientRect().bottom ?? 999,
       paused: window.__HERO_SHADER_STATE__?.paused,
@@ -674,7 +706,6 @@ async function auditViewport(
     await page.screenshot({ path: path.join(QA_DIR, 'mobile-overview.png') });
   }
 
-  // Audit ALL 6 Docs chapters on EVERY viewport (exact title, active sidebar link, layout, contrast, 3-size scale, zero dashes)
   await page.click('a[data-nav-view="docs"]');
   await page.waitForFunction(() => document.documentElement.dataset.view === 'docs', undefined, { timeout: 5000 });
 
@@ -698,14 +729,16 @@ async function auditViewport(
 
     const navState = await page.evaluate(() => ({
       heading: (document.getElementById('docs-page-heading')?.textContent || '').trim(),
+      docTitle: document.title,
       sidebarActiveHref: document.querySelector('#docs-sidebar-nav a.docs-nav-link.is-active')?.getAttribute('href'),
       mobileActiveHref: document.querySelector('#docs-mobile-nav-list a.docs-nav-link.is-active')?.getAttribute('href'),
     }));
     assert(
       navState.heading === ch.title &&
+        navState.docTitle.includes(ch.title) &&
         navState.sidebarActiveHref === `#docs/${ch.slug}` &&
         navState.mobileActiveHref === `#docs/${ch.slug}`,
-      `${name} [docs/${ch.slug}]: exact title & active nav match ("${navState.heading}")`
+      `${name} [docs/${ch.slug}]: exact title, document.title & active nav match ("${navState.heading}")`
     );
 
     const contrastSelectors = [
@@ -722,7 +755,7 @@ async function auditViewport(
     const docsDiag = await inspectViewMetrics(page, { checkHeroRules: false, contrastSelectors });
     const rawMarkupLeak = await page.evaluate(() =>
       Array.from(document.querySelectorAll('#docs-article p, #docs-article li, #docs-article td')).some((el) =>
-        /`|\*\*/.test(el.textContent || '')
+        /`|\*\*|\]\((?:https?:\/\/|#)/.test(el.textContent || '')
       )
     );
     const docsTitleWeight = await page.evaluate(() => parseInt(getComputedStyle(document.getElementById('docs-page-heading')).fontWeight, 10));
@@ -730,7 +763,7 @@ async function auditViewport(
       docsTitleWeight === 700,
       `${name} [docs/${ch.slug}]: .docs-title uses loaded IBM Plex Sans KR weight 700 (got ${docsTitleWeight})`
     );
-    assert(!rawMarkupLeak, `${name} [docs/${ch.slug}]: zero raw backtick/bold markdown tokens leaked in DOM`);
+    assert(!rawMarkupLeak, `${name} [docs/${ch.slug}]: zero raw backtick/bold/link markdown tokens leaked in DOM`);
     assert(docsDiag.visibleH1Count === 1, `${name} [docs/${ch.slug}]: exactly 1 visible h1 (${docsDiag.visibleH1Count})`);
     assert(
       !docsDiag.overflow,
@@ -749,6 +782,13 @@ async function auditViewport(
       assert(cr.ok, `${name} [docs/${ch.slug}]: contrast ${cr.sel} = ${cr.ratio}:1 (>= ${cr.min}:1)`);
     }
 
+    if (ch.slug === 'quickstart') {
+      const linkCount = await page.evaluate(
+        () => document.querySelectorAll('#docs-article a.inline-link[href^="https://"]').length
+      );
+      assert(linkCount >= 2, `${name} [docs/quickstart]: inline markdown links render as clickable <a> elements (${linkCount})`);
+    }
+
     if (captureSet === 'desktop' && ['quickstart', 'brief', 'verify'].includes(ch.slug)) {
       await page.waitForTimeout(120);
       await page.screenshot({ path: path.join(QA_DIR, `desktop-docs-${ch.slug}.png`) });
@@ -759,7 +799,7 @@ async function auditViewport(
   }
 
   if (runInteractions) {
-    console.log('\n4. Auditing Overview workbench, install tabs, Cmd/Ctrl+K search, IME guard, pager & clipboard...');
+    console.log('\n4. Auditing Overview workbench, secondary CTA, install tabs, Cmd/Ctrl+K search, IME guard, pager & clipboard...');
     const assertNoDashes = async (label) => {
       const ok = await page.evaluate(() => {
         const txt = document.body.innerText || '';
@@ -768,11 +808,21 @@ async function auditViewport(
       assert(ok, `Zero em/en-dashes in rendered DOM during state: ${label}`);
     };
 
-    // Return to Overview
     await page.click('a[data-nav-view="overview"]');
     await page.waitForFunction(() => document.documentElement.dataset.view === 'overview', undefined, { timeout: 5000 });
 
-    // Workbench tabs + keyboard roving focus + inline tokens + disclosures
+    // Secondary Hero CTA (#overview-workbench) keeps Overview active and scrolls to workbench
+    await page.click('.btn-secondary[href="#overview-workbench"]');
+    await page.waitForTimeout(120);
+    const anchorResult = await page.evaluate(() => ({
+      view: document.documentElement.dataset.view,
+      scrollY: window.scrollY,
+    }));
+    assert(
+      anchorResult.view === 'overview' && anchorResult.scrollY > 100,
+      `Secondary CTA #overview-workbench keeps Overview view and scrolls (${JSON.stringify(anchorResult)})`
+    );
+
     for (const mode of ['warning', 'diff', 'clean']) {
       await page.click(`[data-wb-mode="${mode}"]`);
       const sel = await page.getAttribute(`[data-wb-mode="${mode}"]`, 'aria-selected');
@@ -785,7 +835,7 @@ async function auditViewport(
     assert(wbMoved === 'true', 'PR workbench tablist ArrowRight moves focus and selection');
     await page.click('#wb-tab-clean');
 
-    for (const key of ['facts-pass', 'facts-tests', 'facts-review', 'sec-ask', 'sec-look']) {
+    for (const key of ['facts-pass', 'facts-baseline', 'facts-tests', 'facts-review', 'sec-ask', 'sec-look']) {
       await page.click(`[data-wb-pane="clean"] [data-wb-inspect="${key}"]`);
       const title = await page.textContent('#wb-inspect-title');
       assert(title.trim().length > 4, `Marginalia inspector updates for "${key}"`);
@@ -802,7 +852,6 @@ async function auditViewport(
       assert(opened === true && closed === false, `<details id="${detailsId}"> toggles cleanly`);
     }
 
-    // Overview install strip + real clipboard copy
     for (const key of ['release', 'claude', 'codex', 'agy', 'go']) {
       await page.click(`[data-ov-install="${key}"]`);
       const selected = await page.getAttribute(`[data-ov-install="${key}"]`, 'aria-selected');
@@ -813,7 +862,6 @@ async function auditViewport(
     const expectedCmd = (await page.textContent('#ov-inst-code')).trim();
     const copyBtn = page.locator('.btn-copy[data-copy-target="ov-inst-code"]');
 
-    // Regression guard for agy-gemini-F1 / 06-delta F1: dark terminal focus rings meet >= 3:1 contrast & stay inset on dark boxes
     await page.focus('#ov-inst-release');
     await page.keyboard.press('Tab');
     const copyFocusCheck = await page.evaluate(() => {
@@ -886,7 +934,6 @@ async function auditViewport(
     const clipVal = await page.evaluate(() => navigator.clipboard.readText());
     assert(clipVal.trim() === expectedCmd, 'Overview install copy button copies exact SHA256SUMS command');
 
-    // Cmd/Ctrl+K shortcut open/toggle, empty state, ArrowDown/ArrowUp traversal, IME guard & Enter navigation
     await page.keyboard.press('Control+k');
     const openedByCtrlK = await page.evaluate(() => document.getElementById('search-dialog').open);
     assert(openedByCtrlK === true, 'Ctrl+K shortcut opens native <dialog id="search-dialog">');
@@ -899,7 +946,6 @@ async function auditViewport(
     const reopenedByMetaK = await page.evaluate(() => document.getElementById('search-dialog').open);
     assert(reopenedByMetaK === true, 'Cmd+K shortcut reopens <dialog id="search-dialog">');
 
-    // No-match empty state
     await page.fill('#search-input', '존재하지않는검색어xyz');
     const emptyText = (await page.textContent('#search-results .search-empty'))?.trim();
     await page.keyboard.press('Enter');
@@ -909,7 +955,13 @@ async function auditViewport(
       'Search dialog renders empty-state message and ignores Enter on zero matches'
     );
 
-    // ArrowDown / ArrowUp traversal across default 6-chapter results
+    // Tokenized multi-keyword search (baseline worktree -> verify chapter)
+    await page.fill('#search-input', 'baseline worktree');
+    const multiTokenMatches = await page.evaluate(
+      () => document.querySelectorAll('#search-results li[role="option"]').length
+    );
+    assert(multiTokenMatches >= 1, `Tokenized multi-keyword search ("baseline worktree") matches (${multiTokenMatches})`);
+
     await page.fill('#search-input', '');
     await page.keyboard.press('ArrowDown');
     const afterDown = await page.evaluate(() => {
@@ -931,13 +983,12 @@ async function auditViewport(
     });
     assert(afterUp === 0, `Search ArrowUp restores active selection to index 0 (got ${afterUp})`);
 
-    // IME composition guard (Enter during Korean/CJK composition must NOT navigate or close dialog)
     await page.fill('#search-input', '스냅샷 격리');
     await assertNoDashes('search-results-snapshot');
     const searchMarkupLeak = await page.evaluate(() =>
-      /`|\*\*/.test(document.getElementById('search-results')?.textContent || '')
+      /`|\*\*|\]\((?:https?:\/\/|#)/.test(document.getElementById('search-results')?.textContent || '')
     );
-    assert(!searchMarkupLeak, 'Search snippets contain zero raw backtick/bold markdown tokens');
+    assert(!searchMarkupLeak, 'Search snippets contain zero raw backtick/bold/link markdown tokens');
     const stillOpenDuringIme = await page.evaluate(() => {
       const input = document.getElementById('search-input');
       const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
@@ -946,13 +997,11 @@ async function auditViewport(
     });
     assert(stillOpenDuringIme === true, 'IME composing Enter does not close search dialog or navigate prematurely');
 
-    // Normal Enter navigates to #docs/review
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.location.hash.startsWith('#docs/review'), undefined, { timeout: 5000 });
     const closedAfterNav = await page.evaluate(() => !document.getElementById('search-dialog').open);
     assert(closedAfterNav, 'Enter on search result closes dialog and navigates directly to #docs/review');
 
-    // Prev/Next pager matches monotonic grouped order (#docs/review <-> #docs/hooks-and-limits)
     await page.click('.pager-next');
     await page.waitForFunction(
       () =>
@@ -973,13 +1022,13 @@ async function auditViewport(
       () =>
         window.location.hash === '#docs/review' &&
         (document.getElementById('docs-page-heading')?.textContent || '').trim() ===
-          'assay-harness review와 Track',
+          'review · review import · Track',
       undefined,
       { timeout: 5000 }
     );
     const prevHeading = (await page.textContent('#docs-page-heading')).trim();
     assert(
-      prevHeading === 'assay-harness review와 Track',
+      prevHeading === 'review · review import · Track',
       `Previous chapter pager navigates back to #docs/review ("${prevHeading}")`
     );
   }
@@ -1000,7 +1049,6 @@ async function verifyWebglContextLoss(browser, baseUrl) {
   await page.goto(`${baseUrl}/?screenshot=1`, { waitUntil: 'networkidle', timeout: 30_000 });
   await page.waitForFunction(() => document.body.id === 'screenshot-ready', undefined, { timeout: 15_000 });
 
-  // Preconditions: WebGL must be active, visible, and advancing frames before simulating context loss
   const preLoss = await page.evaluate(() => ({
     datasetWebgl: document.documentElement.dataset.webgl,
     mode: window.__HERO_SHADER_STATE__?.mode,
@@ -1051,12 +1099,10 @@ async function verifyWebglContextLoss(browser, baseUrl) {
     `webglcontextlost permanently halts on-screen hero RAF (${afterLoss.frames}->${afterWait})`
   );
 
-  // Subsequent view switches remain error-free in fallback mode
   await page.click('a[data-nav-view="docs"]');
   await page.waitForFunction(() => document.documentElement.dataset.view === 'docs', undefined, { timeout: 5000 });
   await page.click('a[data-nav-view="overview"]');
   await page.waitForFunction(() => document.documentElement.dataset.view === 'overview', undefined, { timeout: 5000 });
-  // Wait for the header's 180ms background/border transition back to transparent at scrollY=0
   await page.waitForFunction(
     () => {
       const h = document.getElementById('site-header');
@@ -1083,9 +1129,10 @@ async function verifyWebglContextLoss(browser, baseUrl) {
 }
 
 async function main() {
+  await build();
   await verifyAssetsAndStaticHygiene();
 
-  const { url, close } = await createStaticServer({ rootDir: ROOT_DIR, port: 0 });
+  const { url, close } = await createStaticServer({ rootDir: DIST_DIR, port: 0 });
   await verifyStaticServerSecurity(url);
   const browser = await chromium.launch({ headless: true });
 

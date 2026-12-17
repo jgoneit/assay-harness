@@ -1,144 +1,404 @@
-// Package verify runs a verification command on a clean commit and reports what Git and the
-// command showed: the commit, the base, the changed files split into tests and the rest, and
-// whether the command passed without changing the repository.
+// Package verify runs verification and baseline commands on clean commits, computes
+// deterministic base-vs-HEAD deltas, validates brief references, and updates the brief's facts block.
 package verify
 
 import (
 	"bytes"
 	"cmp"
 	"context"
-	_ "embed"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/jgoneit/assay-harness/internal/baseline"
 	"github.com/jgoneit/assay-harness/internal/gitx"
 )
 
-// Exit codes of assay-harness verify (docs/design.md §5).
+// Version is the semantic version reported by the CLI and verified against plugin manifests.
+const Version = "0.2.0"
+
+// Exit codes of assay-harness verify, baseline, and brief (docs/design.md §5).
 const (
 	ExitPass    = 0 // the command exited 0 and left the repository as it was
-	ExitFail    = 1 // the command exited nonzero or was killed by a signal
-	ExitUsage   = 2 // no command, a brief whose facts block cannot be written, or the command could not start
-	ExitRefused = 3 // not a repository, no usable base, or a dirty work tree
+	ExitFail    = 1 // the command exited nonzero/signal, or HEAD has no passing verify record
+	ExitUsage   = 2 // usage/config/baseline-record error, missing facts markers, or the command could not start
+	ExitRefused = 3 // not a repository, no usable base, base equals HEAD, or a dirty work tree
 	ExitChanged = 4 // the command changed the repository, or git could not run
 )
 
-// PrivateDir is the folder of the brief and review reports (§5): assay-harness in the Git
-// directory, so it is never in the work tree, never committed, and no checkout can put a link there.
+// ErrPrivateDirUsage marks an invalid ASSAY_HARNESS_DIR environment configuration.
+var ErrPrivateDirUsage = errors.New("ASSAY_HARNESS_DIR must be an absolute path")
+
+// PrivateDir returns the private storage folder for brief.md, baselines/, and reviews/.
 func PrivateDir(root string) (string, error) {
+	if env := os.Getenv("ASSAY_HARNESS_DIR"); env != "" {
+		if !filepath.IsAbs(env) {
+			return "", fmt.Errorf("%w: %q", ErrPrivateDirUsage, env)
+		}
+		gd, err := gitx.Run(root, "rev-parse", "--git-dir")
+		if err != nil {
+			return "", err
+		}
+		p := strings.TrimRight(string(gd), "\r\n")
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		if real, rerr := filepath.EvalSymlinks(p); rerr == nil {
+			p = real
+		}
+		sum := sha256.Sum256([]byte(filepath.Clean(p)))
+		return filepath.Join(env, hex.EncodeToString(sum[:])[:16]), nil
+	}
 	out, err := gitx.Run(root, "rev-parse", "--git-path", "assay-harness")
 	p := strings.TrimRight(string(out), "\r\n")
 	if err == nil && !filepath.IsAbs(p) {
-		p = filepath.Join(root, p) // relative to root, where git ran
+		p = filepath.Join(root, p)
 	}
 	return p, err
 }
 
-// Options are the inputs of one run.
+// Options are the inputs of one verify run.
 type Options struct {
-	Dir            string   // any directory inside the repository
-	Base           string   // commit to compare against; "" means the merge base with origin/HEAD, then main
-	Command        []string // argv, run without a shell
+	Dir, Base, Lang string
+	Command         []string
+	Stdout, Stderr  io.Writer
+}
+
+// BaselineOptions are the inputs of one baseline capture run.
+type BaselineOptions struct {
+	Dir, Base      string
+	Worktree       bool
+	Command        []string
 	Stdout, Stderr io.Writer
 }
 
-// Counts are the paths and lines of one group of changes.
+// Counts are the paths and line totals of one change group.
 type Counts struct {
-	Paths, Shrunk  []string // Shrunk, for changed tests only: the files that lost more lines than they gained
+	Paths, Shrunk  []string
 	Added, Deleted int
 }
 
-// Result is what one run observed.
+// Result is what one verify or brief-refresh run observed.
 type Result struct {
-	Root, Head, Base, Tree string
-	Private                string   // PrivateDir(Root)
-	Command                []string // the argv that ran
-	Pass                   bool
-	ExitCode               int // the command's exit code; -1 when a signal ended it
-	Duration               time.Duration
-	Other                  Counts
-	NewTests               Counts
-	ChangedTests           Counts // test files that existed at base and were modified or renamed
-	DeletedTests           Counts // test files that existed at base and are gone
-	Review                 string // the review report for this tree: 최신, 낡음 or 없음 (§5-9)
+	Root, RelDir, Head, Base, Tree, Private string
+	Command                                 []string
+	Pass, Unverified                        bool
+	ExitCode                                int
+	Duration                                time.Duration
+	Baseline                                baseline.Delta
+	Other, NewTests, ChangedTests           Counts
+	DeletedTests                            Counts
+	Review                                  string // "최신", "낡음", or "없음"
 }
 
-// Run verifies once. The code is one of the Exit constants; err explains every code except
-// ExitPass and ExitFail.
-func Run(o Options) (Result, int, error) {
-	var r Result
-	root, err := gitx.Run(o.Dir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return r, GitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
+type lastVerify struct {
+	Head, Base, Tree, RelDir string
+	Command                  []string
+	Pass                     bool
+	ExitCode                 int
+	DurationMS               int64
+	Baseline                 baseline.Delta
+}
+
+// initCleanRun resolves repo context, requires a clean tree with base != HEAD, and tallies diffs.
+func initCleanRun(dir, baseRef string, requireCmd []string) (r Result, before gitx.Origin, code int, err error) {
+	if r.Root, r.RelDir, code, err = resolveWorkDir(dir); err != nil {
+		return r, before, code, err
 	}
-	r.Root = strings.TrimSpace(string(root))
-	if r.Command = o.Command; len(r.Command) == 0 {
-		return r, ExitUsage, errors.New("no verification command; give one after --")
+	if requireCmd != nil {
+		if r.Command = requireCmd; len(r.Command) == 0 {
+			return r, before, ExitUsage, errors.New("no verification command; give one after --")
+		}
 	}
 	if r.Head, err = gitx.Peel(r.Root, "HEAD", "commit"); err != nil {
-		return r, GitFailure(err), err
+		return r, before, GitFailure(err), err
 	}
-	if r.Base, err = ResolveBase(r.Root, r.Head, o.Base); err != nil {
-		return r, GitFailure(err), err
+	if r.Base, err = ResolveBase(r.Root, r.Head, baseRef); err != nil {
+		return r, before, GitFailure(err), err
 	}
-	if r.Tree, err = gitx.Peel(r.Root, r.Head, "tree"); err == nil {
-		r.Private, err = PrivateDir(r.Root)
+	if r.Base == r.Head {
+		return r, before, ExitRefused, fmt.Errorf("base equals HEAD (%.7s); create a branch or pass --base <commit>", r.Head)
 	}
-	if err != nil {
-		return r, ExitChanged, err
+	if r.Tree, err = gitx.Peel(r.Root, r.Head, "tree"); err != nil {
+		return r, before, ExitChanged, err
 	}
-	before, err := gitx.Capture(r.Root)
-	if err != nil {
-		return r, ExitChanged, err
+	if r.Private, err = PrivateDir(r.Root); err != nil {
+		if errors.Is(err, ErrPrivateDirUsage) {
+			return r, before, ExitUsage, err
+		}
+		return r, before, ExitChanged, err
+	}
+	if before, err = gitx.Capture(r.Root); err != nil {
+		return r, before, ExitChanged, err
 	}
 	if len(before.Status) > 0 {
-		return r, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them first", before.Status[0].Path)
+		return r, before, ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit them first", before.Status[0].Path)
 	}
 	changes, err := gitx.Changes(r.Root, r.Base, r.Head)
 	if err == nil {
 		err = r.tally(changes)
 	}
 	if err != nil {
-		return r, ExitChanged, err
+		return r, before, ExitChanged, err
 	}
+	return r, before, ExitPass, nil
+}
 
-	cmd := exec.Command(r.Command[0], r.Command[1:]...)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = r.Root, o.Stdout, o.Stderr
-	start := time.Now()
-	err = cmd.Run()
-	var exitErr *exec.ExitError
-	switch {
-	case err == nil:
-	case errors.As(err, &exitErr):
-		r.ExitCode = exitErr.ExitCode()
-	default:
-		return r, ExitUsage, fmt.Errorf("cannot start %s: %w", r.Command[0], err)
+// Run executes the verification command in the caller's repository directory on a clean commit,
+// compares failures against any recorded baseline, and persists last-verify.json.
+func Run(o Options) (Result, int, error) {
+	cmdArg := o.Command
+	if cmdArg == nil {
+		cmdArg = []string{}
 	}
-	r.Duration = time.Since(start) // only for a command that ran: a zero Duration means it did not
-
+	r, before, code, err := initCleanRun(o.Dir, o.Base, cmdArg)
+	if err != nil {
+		return r, code, err
+	}
+	baseRec, berr := baseline.Load(baseline.Path(r.Private, r.Base, r.RelDir, r.Command))
+	if berr != nil {
+		return r, ExitUsage, fmt.Errorf("read baseline record: %w", berr)
+	}
+	runDir := filepath.Join(r.Root, filepath.FromSlash(r.RelDir))
+	exitCode, dur, collector, err := execCheck(runDir, r.Command, o.Stdout, o.Stderr)
+	if err != nil {
+		return r, ExitUsage, err
+	}
+	r.ExitCode, r.Duration = exitCode, dur
 	if after, err := gitx.Capture(r.Root); err != nil || before.Head != r.Head || !before.Same(after) {
 		return r, ExitChanged, cmp.Or(err, errors.New("the verification command changed the repository; its result is not evidence"))
 	}
-	if r.Review = ReviewState(r.Private, r.Tree, r.Base); r.ExitCode != 0 { // after the command, which may write or remove a report
+	r.Pass = r.ExitCode == 0
+	r.Review = ReviewState(r.Private, r.Tree, r.Base)
+	r.Baseline = baseline.Compare(baseRec, r.Pass, r.ExitCode, collector.Failures(), collector.Truncated() || collector.Aborted())
+	_ = saveLastVerify(r)
+	if !r.Pass {
 		return r, ExitFail, nil
 	}
-	r.Pass = true
 	return r, ExitPass, nil
 }
 
-// GitFailure is the exit code for a git error before the run: git that could not start or was
-// killed is exit 4, any other failure (no repository, unknown ref) is a refusal.
+// CaptureBaseline runs a check command at base (in-place or inside an isolated detached worktree)
+// and saves its exit code and parsed failure IDs for later verify comparisons.
+func CaptureBaseline(o BaselineOptions) (baseline.Record, string, int, error) {
+	var rec baseline.Record
+	root, relDir, code, err := resolveWorkDir(o.Dir)
+	if err != nil {
+		return rec, "", code, err
+	}
+	if len(o.Command) == 0 {
+		return rec, "", ExitUsage, errors.New("no baseline command; give one after --")
+	}
+	head, err := gitx.Peel(root, "HEAD", "commit")
+	if err != nil {
+		return rec, "", GitFailure(err), err
+	}
+	private, err := PrivateDir(root)
+	if err != nil {
+		if errors.Is(err, ErrPrivateDirUsage) {
+			return rec, "", ExitUsage, err
+		}
+		return rec, "", ExitChanged, err
+	}
+	before, err := gitx.Capture(root)
+	if err != nil || before.Head != head {
+		return rec, "", ExitChanged, cmp.Or(err, errors.New("HEAD moved while starting baseline"))
+	}
+	targetBase, code, err := resolveBaselineTarget(root, head, before, o)
+	if err != nil {
+		return rec, "", code, err
+	}
+
+	var exitCode int
+	var dur time.Duration
+	var collector *baseline.Collector
+	var startErr error
+	var wtMutated bool
+
+	if o.Worktree {
+		wtErr := gitx.WithWorktree(root, targetBase, func(wt string) error {
+			runDir := filepath.Join(wt, filepath.FromSlash(relDir))
+			if info, serr := os.Stat(runDir); serr != nil || !info.IsDir() {
+				startErr = fmt.Errorf("directory %q does not exist at base %.7s", relDir, targetBase)
+				return nil
+			}
+			wtBefore, cerr := gitx.Capture(wt)
+			if cerr != nil {
+				return cerr
+			}
+			exitCode, dur, collector, startErr = execCheck(runDir, o.Command, o.Stdout, o.Stderr)
+			if startErr == nil {
+				if wtAfter, cerr := gitx.Capture(wt); cerr != nil || !wtBefore.Same(wtAfter) {
+					wtMutated = true
+				}
+			}
+			return nil
+		})
+		if wtErr != nil {
+			return rec, "", ExitChanged, wtErr
+		}
+	} else {
+		exitCode, dur, collector, startErr = execCheck(filepath.Join(root, filepath.FromSlash(relDir)), o.Command, o.Stdout, o.Stderr)
+	}
+	if startErr != nil {
+		return rec, "", ExitUsage, startErr
+	}
+	if after, err := gitx.Capture(root); err != nil || !before.Same(after) || wtMutated {
+		return rec, "", ExitChanged, cmp.Or(err, errors.New("the baseline command changed the repository; its result is not saved"))
+	}
+	rec = baseline.Record{
+		Base: targetBase, RelDir: relDir, Command: append([]string(nil), o.Command...),
+		Pass: exitCode == 0, ExitCode: exitCode, DurationMS: dur.Milliseconds(),
+		Failures: collector.Failures(), Truncated: collector.Truncated(), Aborted: collector.Aborted(), OutputHash: collector.SHA256(),
+	}
+	path := baseline.Path(private, targetBase, relDir, o.Command)
+	if err := baseline.Save(path, rec); err != nil {
+		return rec, "", ExitChanged, err
+	}
+	if !rec.Pass {
+		return rec, path, ExitFail, nil
+	}
+	return rec, path, ExitPass, nil
+}
+
+func resolveBaselineTarget(root, head string, before gitx.Origin, o BaselineOptions) (string, int, error) {
+	if o.Worktree {
+		target, err := ResolveBase(root, head, o.Base)
+		if err != nil {
+			return "", GitFailure(err), err
+		}
+		if len(before.Status) > 0 && o.Stderr != nil {
+			fmt.Fprintln(o.Stderr, "warning: uncommitted changes exist; capturing baseline in temporary worktree at base")
+		}
+		return target, ExitPass, nil
+	}
+	if len(before.Status) > 0 {
+		return "", ExitRefused, fmt.Errorf("the work tree has uncommitted changes (%s, ...); commit first or pass --worktree", before.Status[0].Path)
+	}
+	if o.Base == "" {
+		return head, ExitPass, nil
+	}
+	target, err := gitx.Peel(root, o.Base, "commit")
+	if err != nil {
+		return "", GitFailure(err), fmt.Errorf("unknown base %q: %w", o.Base, err)
+	}
+	if target != head {
+		return "", ExitRefused, fmt.Errorf("HEAD (%.7s) differs from base (%.7s); pass --worktree to capture baseline at base", head, target)
+	}
+	return target, ExitPass, nil
+}
+
+// RefreshBrief refreshes brief.md references and review freshness without re-running tests.
+func RefreshBrief(dir, baseRef, lang string) (Result, Refs, int, error) {
+	r, _, code, err := initCleanRun(dir, baseRef, nil)
+	if err != nil {
+		return r, Refs{}, code, err
+	}
+	r.Review = ReviewState(r.Private, r.Tree, r.Base)
+	if lv, ok := loadLastVerify(r.Private, r.Head, r.Base, r.Tree); ok {
+		r.RelDir, r.Command, r.Pass, r.ExitCode = lv.RelDir, lv.Command, lv.Pass, lv.ExitCode
+		r.Duration, r.Baseline = time.Duration(lv.DurationMS)*time.Millisecond, lv.Baseline
+	} else {
+		r.Unverified, r.Baseline = true, baseline.Delta{Status: "none"}
+	}
+	refs, err := BriefLang(filepath.Join(r.Private, "brief.md"), r, lang)
+	if err != nil {
+		return r, Refs{}, ExitUsage, err
+	}
+	if r.Unverified || !r.Pass {
+		return r, refs, ExitFail, nil
+	}
+	return r, refs, ExitPass, nil
+}
+
+func resolveWorkDir(dir string) (root, relDir string, code int, err error) {
+	if dir == "" {
+		dir = "."
+	}
+	out, err := gitx.Run(dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", "", GitFailure(err), fmt.Errorf("not inside a git work tree: %w", err)
+	}
+	root = strings.TrimSpace(string(out))
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return root, ".", ExitPass, nil
+	}
+	realDir, derr := filepath.EvalSymlinks(absDir)
+	if derr != nil {
+		realDir = absDir
+	}
+	realRoot, rerr := filepath.EvalSymlinks(root)
+	if rerr != nil {
+		realRoot = root
+	}
+	rel, err := filepath.Rel(realRoot, realDir)
+	if err != nil || rel == "" || rel == "." || strings.HasPrefix(rel, "..") {
+		return root, ".", ExitPass, nil
+	}
+	return root, filepath.ToSlash(rel), ExitPass, nil
+}
+
+func execCheck(runDir string, command []string, stdout, stderr io.Writer) (int, time.Duration, *baseline.Collector, error) {
+	collector := baseline.NewCapture()
+	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Dir = runDir
+	cmd.Stdout = teeWriter(stdout, collector.StdoutWriter())
+	cmd.Stderr = teeWriter(stderr, collector.StderrWriter())
+	start := time.Now()
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	exitCode := 0
+	switch {
+	case err == nil:
+	case errors.As(err, &exitErr):
+		exitCode = exitErr.ExitCode()
+	default:
+		return 0, 0, collector, fmt.Errorf("cannot start %s: %w", command[0], err)
+	}
+	return exitCode, time.Since(start), collector, nil
+}
+
+func teeWriter(primary, secondary io.Writer) io.Writer {
+	if primary != nil {
+		return io.MultiWriter(primary, secondary)
+	}
+	return secondary
+}
+
+func saveLastVerify(r Result) error {
+	b, err := json.Marshal(lastVerify{
+		Head: r.Head, Base: r.Base, Tree: r.Tree, RelDir: r.RelDir, Command: r.Command,
+		Pass: r.Pass, ExitCode: r.ExitCode, DurationMS: r.Duration.Milliseconds(), Baseline: r.Baseline,
+	})
+	if err != nil {
+		return err
+	}
+	return WriteFile(filepath.Join(r.Private, "last-verify.json"), append(b, '\n'))
+}
+
+func loadLastVerify(private, head, base, tree string) (lastVerify, bool) {
+	b, err := os.ReadFile(filepath.Join(private, "last-verify.json"))
+	if err != nil {
+		return lastVerify{}, false
+	}
+	var lv lastVerify
+	if err := json.Unmarshal(b, &lv); err != nil || lv.Head != head || lv.Base != base || lv.Tree != tree {
+		return lastVerify{}, false
+	}
+	return lv, true
+}
+
+// GitFailure maps a git startup/signal error to ExitChanged and any other error to ExitRefused.
 func GitFailure(err error) int {
 	if gitStopped(err) {
 		return ExitChanged
@@ -146,15 +406,12 @@ func GitFailure(err error) int {
 	return ExitRefused
 }
 
-// gitStopped reports a git that could not start or was killed: it said nothing about the repository.
 func gitStopped(err error) bool {
 	e, ok := errors.AsType[*gitx.Error](err)
 	return ok && e.ExitCode == -1
 }
 
-// ResolveBase uses an explicit ref as given. Without one it takes the merge base of head with
-// origin/HEAD, then with main, so the diff holds only this branch's changes. A git that could not
-// start or was killed ends the search, since the next candidate would be a different base.
+// ResolveBase resolves an explicit ref or falls back to merge-base with default branch refs.
 func ResolveBase(root, head, ref string) (string, error) {
 	if ref != "" {
 		base, err := gitx.Peel(root, ref, "commit")
@@ -163,7 +420,7 @@ func ResolveBase(root, head, ref string) (string, error) {
 		}
 		return base, nil
 	}
-	for _, c := range []string{"origin/HEAD", "main"} {
+	for _, c := range []string{"origin/HEAD", "origin/main", "main", "origin/master", "master"} {
 		_, err := gitx.Peel(root, c, "commit")
 		base := ""
 		if err == nil {
@@ -172,16 +429,13 @@ func ResolveBase(root, head, ref string) (string, error) {
 		if err == nil {
 			return base, nil
 		}
-		if gitStopped(err) { // not an answer that c is missing or unrelated; another candidate would be a different base
+		if gitStopped(err) {
 			return "", fmt.Errorf("base candidate %s: %w", c, err)
 		}
 	}
-	return "", errors.New("no base: neither origin/HEAD nor main shares history with HEAD; pass --base")
+	return "", errors.New("no base: none of origin/HEAD, origin/main, main, origin/master, master shares history with HEAD; pass --base")
 }
 
-// tally sorts each change by whether it was a test at base and is one at head. A rename into or
-// out of the tests counts as git shows it without -M: the old file deleted and the new one
-// added, each in full.
 func (r *Result) tally(changes []gitx.Change) error {
 	for _, c := range changes {
 		was, is := IsTest(c.Path), IsTest(c.Path)
@@ -207,8 +461,10 @@ func (r *Result) tally(changes []gitx.Change) error {
 		switch {
 		case was && is:
 			group = &r.ChangedTests
-			name = cmp.Or(c.OldPath, c.Path) // the test as it was at base
-			group.Shrunk = append(group.Shrunk, map[bool][]string{true: {name}}[c.Deleted > c.Added]...)
+			name = cmp.Or(c.OldPath, c.Path)
+			if c.Deleted > c.Added {
+				group.Shrunk = append(group.Shrunk, name)
+			}
 		case was:
 			group = &r.DeletedTests
 		case is:
@@ -221,15 +477,14 @@ func (r *Result) tally(changes []gitx.Change) error {
 	return nil
 }
 
-// IsTest reports whether a slash-separated repository path is a test file: a Go, Python,
-// JavaScript or TypeScript test name, or a file under a test folder. Tests written inside
-// product files (such as Rust's #[cfg(test)]) are not detected.
+// IsTest reports whether a slash-separated repository path is a test file.
 func IsTest(path string) bool {
 	dirs := strings.Split(path, "/")
 	name := dirs[len(dirs)-1]
 	if strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, "_test.py") ||
 		strings.HasPrefix(name, "test_") && strings.HasSuffix(name, ".py") ||
-		strings.Contains(name, ".test.") || strings.Contains(name, ".spec.") {
+		strings.Contains(name, ".test.") || strings.Contains(name, ".spec.") ||
+		strings.HasSuffix(name, "Test.java") || strings.HasSuffix(name, "Tests.java") || strings.HasSuffix(name, "IT.java") {
 		return true
 	}
 	for _, d := range dirs[:len(dirs)-1] {
@@ -241,166 +496,60 @@ func IsTest(path string) bool {
 	return false
 }
 
-//go:embed brief.md
-var briefTemplate string
-
-// The brief's facts block runs from openMark through closeMark.
-const (
-	openMark  = "<!-- assay-harness:facts -->"
-	closeMark = "<!-- /assay-harness:facts -->"
-)
-
-// refPattern is a code span that references lines: `path:line` or `path:first-last`.
-var refPattern = regexp.MustCompile(`^([^\s:]+):([0-9]+)(?:-([0-9]+))?$`)
-
-// inline puts a value for the facts block on one line, then defuses any closing marker in it.
-func inline(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", " "), closeMark, "<!-- /assay-harness facts -->")
-}
-
-// Refs is how many of the brief's references point at lines that exist at HEAD, and which
-// changed files outside the tests the brief never names.
-type Refs struct {
-	Total, OK   int
-	Unmentioned []string
-}
-
-// Brief rewrites the facts block of the brief at path, creating the brief from the template when
-// it is missing. Everything outside the block is kept byte for byte and is what the references
-// are checked in; the new file replaces the old one by rename.
-func Brief(path string, r Result) (Refs, error) {
-	text, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		text, err = []byte(briefTemplate), nil
-	}
-	if err != nil {
-		return Refs{}, err
-	}
-	before, rest, opened := strings.Cut(string(text), openMark)
-	_, after, closed := strings.Cut(rest, closeMark)
-	if !opened || !closed {
-		return Refs{}, fmt.Errorf("%s has no facts block (%s ... %s)", path, openMark, closeMark)
-	}
-	refs := checkRefs(r, before+after)
-	return refs, WriteFile(path, []byte(before+Facts(r, refs)+after))
-}
-
-// WriteFile replaces path through a temporary file and a rename, creating its folder.
-func WriteFile(path string, b []byte) error {
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	err := os.MkdirAll(filepath.Dir(path), 0o755)
-	if err == nil {
-		if err = os.WriteFile(tmp, b, 0o644); err == nil {
-			return os.Rename(tmp, path)
-		}
-	}
-	return errors.Join(err, os.Remove(tmp))
-}
-
-// checkRefs counts the references in body whose file exists at HEAD and holds the lines named.
-func checkRefs(r Result, body string) Refs {
-	var refs Refs
-	var spans []string // the text between each pair of backticks, in order
-	parts := strings.Split(body, "`")
-	for i := 1; i+1 < len(parts); i += 2 {
-		spans = append(spans, parts[i])
-	}
-	for _, s := range spans {
-		if m := refPattern.FindStringSubmatch(s); m != nil {
-			refs.Total++
-			blob, err := gitx.Run(r.Root, "cat-file", "blob", r.Head+":"+m[1])
-			lines := strings.Count(string(blob), "\n")
-			if len(blob) > 0 && blob[len(blob)-1] != '\n' {
-				lines++
-			}
-			first, _ := strconv.Atoi(m[2])
-			last, _ := strconv.Atoi(cmp.Or(m[3], m[2]))
-			if err == nil && 1 <= first && first <= last && last <= lines {
-				refs.OK++
-			}
-		}
-	}
-	for _, p := range r.Other.Paths { // named means a whole code span, or one that starts p:
-		if !slices.ContainsFunc(spans, func(s string) bool { return s == p || strings.HasPrefix(s, p+":") }) {
-			refs.Unmentioned = append(refs.Unmentioned, p)
-		}
-	}
-	return refs
-}
-
-// Facts renders the facts block (docs/design.md §5): a line for the person, the command and tests folded.
-func Facts(r Result, refs Refs) string {
-	verdict := "**실패**"
-	if r.Pass {
-		verdict = "**통과**"
-	}
-	return fmt.Sprintf("%s\n**자동 확인** `%.7s` (변경 전 `%.7s`) · 검증 %s %.1f초 · 테스트 외 %d파일 +%d/-%d · "+
-		"테스트 추가 %d · 수정 %d%s · 삭제 %d%s · 가리킨 줄 %d/%d 있음 · 브리프에 없는 변경 파일 %d%s · 리뷰 %s\n"+
-		"<details><summary>검증 명령과 테스트 파일</summary>\n\n`%s` · 테스트 추가 %s · 수정 %s%s · 삭제 %s\n</details>\n%s",
-		openMark, r.Head, r.Base, verdict, r.Duration.Seconds(), len(r.Other.Paths), r.Other.Added, r.Other.Deleted,
-		len(r.NewTests.Paths), len(r.ChangedTests.Paths), strings.Replace(quote(r.ChangedTests.Shrunk), " (", " (줄어듦 ", 1), len(r.DeletedTests.Paths), quote(r.DeletedTests.Paths),
-		refs.OK, refs.Total, len(refs.Unmentioned), quote(refs.Unmentioned), r.Review, inline(strings.Join(r.Command, " ")), r.NewTests, r.ChangedTests, quote(r.ChangedTests.Paths), r.DeletedTests, closeMark)
-}
-
-// ReviewState is §5-9: 최신 when tree's report was made against base and its table has an ok row
-// (answers are not read), 낡음 when only other reports exist.
-func ReviewState(private, tree, base string) string {
-	dir := filepath.Join(private, "reviews")
-	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
-	table, _, _ := strings.Cut(string(b), "\n\n## ")
-	head, _, _ := strings.Cut(table, "\n\n") // the lines review writes first: HEAD, base, packet size
-	if err == nil && strings.Contains(head+"\n", "\nbase `"+base+"`\n") && strings.Contains(table, " | ok |") {
-		return "최신"
-	} else if es, _ := os.ReadDir(dir); slices.ContainsFunc(es, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".md") }) {
-		return "낡음"
-	}
-	return "없음"
-}
-
-// JSON is the post-verify hook's document (§5-10): verify's exit as a word and the counts it observed,
-// with no path, command, output or brief text. Keys are sorted: the same run gives the same bytes.
+// JSON renders the deterministic single-line post-verify hook payload.
 func JSON(r Result, refs Refs, code int) []byte {
 	t := []Counts{r.NewTests, r.ChangedTests, r.DeletedTests}
 	result := map[int]string{ExitPass: "pass", ExitFail: "fail", ExitUsage: "usage", ExitRefused: "refused", ExitChanged: "changed"}[code]
-	b, _ := json.Marshal(map[string]any{"head": r.Head, "base": r.Base, "tree": r.Tree, "exit_code": map[bool]any{true: r.ExitCode}[r.Duration > 0], // null: never ran
-		"result": result, "duration_ms": r.Duration.Milliseconds(),
+	var exitVal any
+	if r.Duration > 0 {
+		exitVal = r.ExitCode
+	}
+	briefDoc := map[string]any{"refs": refs.Total, "refs_ok": refs.OK, "unmentioned": len(refs.Unmentioned)}
+	if refs.Digest != "" {
+		briefDoc["digest"] = refs.Digest
+	}
+	b, _ := json.Marshal(map[string]any{
+		"version": Version, "head": r.Head, "base": r.Base, "tree": r.Tree,
+		"cwd": cmp.Or(r.RelDir, "."), "command": r.Command, "exit_code": exitVal,
+		"result": result, "duration_ms": r.Duration.Milliseconds(), "baseline": cmp.Or(r.Baseline.Status, "none"),
 		"other": map[string]int{"files": len(r.Other.Paths), "added": r.Other.Added, "deleted": r.Other.Deleted},
-		"tests": map[string]int{"new": len(t[0].Paths), "changed": len(t[1].Paths), "deleted": len(t[2].Paths),
-			"added": t[0].Added + t[1].Added + t[2].Added, "removed": t[0].Deleted + t[1].Deleted + t[2].Deleted},
-		"brief":  map[string]int{"refs": refs.Total, "refs_ok": refs.OK, "unmentioned": len(refs.Unmentioned)},
-		"review": map[string]string{"최신": "fresh", "낡음": "stale", "없음": "none"}[r.Review]}) // strings and ints only: no error
+		"tests": map[string]int{
+			"new": len(t[0].Paths), "changed": len(t[1].Paths), "deleted": len(t[2].Paths),
+			"added": t[0].Added + t[1].Added + t[2].Added, "removed": t[0].Deleted + t[1].Deleted + t[2].Deleted,
+		},
+		"brief": briefDoc, "review": map[string]string{"최신": "fresh", "낡음": "stale", "없음": "none"}[r.Review],
+	})
 	return append(b, '\n')
 }
 
-// HookTimeout is how long the post-verify hook may run (§5-10). Tests lower it.
+// HookTimeout is how long the post-verify hook may run. Tests lower it.
 var HookTimeout = 5 * time.Second
 
-// Hook runs the program at path, when one is given, in the repository top (or the current folder
-// without one) with JSON(r, refs, code) on stdin and its output discarded. It cannot change the
-// result: a relative path, a failure or a timeout is one line on stderr; a timeout kills only it.
+// Hook runs the post-verify hook in repo top with JSON on stdin and kills its process group on timeout.
 func Hook(path string, r Result, refs Refs, code int, stderr io.Writer) {
+	if path == "" {
+		return
+	}
+	if !filepath.IsAbs(path) {
+		fmt.Fprintf(stderr, "assay-harness verify: post-verify hook %q: not an absolute path; not run\n", path)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), HookTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Dir, cmd.Stdin = r.Root, bytes.NewReader(JSON(r, refs, code))
-	err := errors.New("not an absolute path; not run")
-	if filepath.IsAbs(path) {
-		err = cmd.Run()
+	cmd.SysProcAttr, cmd.WaitDelay = &syscall.SysProcAttr{Setpgid: true}, time.Second
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	err := cmd.Run()
+	if cmd.Process != nil {
+		_ = cmd.Cancel()
 	}
-	if path != "" && err != nil { // no path, no hook
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	if err != nil {
 		fmt.Fprintf(stderr, "assay-harness verify: post-verify hook %q: %v\n", path, err)
 	}
 }
 
-// String is how many files and how many lines they gained and lost: "2 +10/-3".
-func (c Counts) String() string {
-	return fmt.Sprintf("%d +%d/-%d", len(c.Paths), c.Added, c.Deleted)
-}
-
-// quote lists paths in backticks inside parentheses after a space, or nothing for none.
-func quote(paths []string) string {
-	if len(paths) == 0 {
-		return ""
-	}
-	return " (`" + inline(strings.Join(paths, "`, `")) + "`)"
-}
+func (c Counts) String() string { return fmt.Sprintf("%d +%d/-%d", len(c.Paths), c.Added, c.Deleted) }

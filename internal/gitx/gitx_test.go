@@ -347,3 +347,42 @@ func TestExport(t *testing.T) {
 		t.Error("Export with a flag-like rev: expected error")
 	}
 }
+
+func TestWithWorktreeAndIsAncestor(t *testing.T) {
+	dir := newRepo(t)
+	base := commitFile(t, dir, "a.txt", "base\n")
+	head := commitFile(t, dir, "a.txt", "head\n")
+
+	ok, err := IsAncestor(dir, base, head)
+	if err != nil || !ok {
+		t.Fatalf("IsAncestor(base, head) = (%v, %v), want (true, nil)", ok, err)
+	}
+	ok, err = IsAncestor(dir, head, base)
+	if err != nil || ok {
+		t.Fatalf("IsAncestor(head, base) = (%v, %v), want (false, nil)", ok, err)
+	}
+	ok, err = IsAncestor(dir, "no-such-commit", head)
+	if err != nil || ok {
+		t.Fatalf("IsAncestor(unknown, head) = (%v, %v), want (false, nil)", ok, err)
+	}
+
+	var seen string
+	err = WithWorktree(dir, base, func(wt string) error {
+		b, rerr := os.ReadFile(filepath.Join(wt, "a.txt"))
+		if rerr != nil {
+			return rerr
+		}
+		seen = string(b)
+		return nil
+	})
+	if err != nil || seen != "base\n" {
+		t.Fatalf("WithWorktree = (%q, %v), want (\"base\\n\", nil)", seen, err)
+	}
+	// Original worktree remains at head with no leftover registered worktrees.
+	if b, err := os.ReadFile(filepath.Join(dir, "a.txt")); err != nil || string(b) != "head\n" {
+		t.Fatalf("main worktree a.txt = %q (%v)", b, err)
+	}
+	if wtList := gitMust(t, dir, "worktree", "list", "--porcelain"); strings.Count(wtList, "worktree ") != 1 {
+		t.Fatalf("leftover worktrees:\n%s", wtList)
+	}
+}
