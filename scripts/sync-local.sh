@@ -1,20 +1,20 @@
 #!/bin/sh
-# Install the local assay-harness binary and sync plugin skills into local host directories.
+# Sync the zero-code assay-harness skill plugin into the local agy plugin directory
+# and remove any retired Go binary left in GOPATH/bin.
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
-go install ./cmd/assay-harness
+stale_bin="${GOPATH:-$HOME/go}/bin/assay-harness"
+if [ -e "$stale_bin" ]; then
+  rm -f "$stale_bin"
+  printf 'removed retired binary -> %s\n' "$stale_bin"
+fi
 
 agy_dir="${AGY_PLUGIN_DIR:-$HOME/.gemini/config/plugins/assay-harness}"
-if [ -d "$agy_dir" ]; then
-  rm -rf "$agy_dir/skills"
-  cp -R "$repo_root/plugin/." "$agy_dir/"
-  printf 'synced agy plugin -> %s\n' "$agy_dir"
-fi
-
-if command -v assay-harness >/dev/null 2>&1; then
-  assay-harness version
-fi
+mkdir -p "$agy_dir"
+rm -rf "$agy_dir/skills"
+cp -R "$repo_root/plugin/." "$agy_dir/"
+printf 'synced agy plugin -> %s (v0.3.0 zero-code skills)\n' "$agy_dir"
 printf 'Note: after pushing to origin, update Claude/Codex marketplaces via their plugin update commands.\n'

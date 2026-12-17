@@ -15,6 +15,6 @@ Answers become rows, and rows become tests. Enduring domain knowledge that canno
 
 ## Where it lives
 
-- Single-PR work: summarize the table in the `assay-harness` brief's `<details>` fold (`$(git rev-parse --path-format=absolute --git-path assay-harness/brief.md)`).
+- Single-PR work: summarize the table in the `assay-harness` brief's `<details>` fold (`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`).
 - Multi-PR work: keep the table, PR slices, and open questions in one issue comment (ask the person before creating or editing a public issue). Until then, keep it in `$(git rev-parse --path-format=absolute --git-path assay-harness)/spec-<name>.md` (never committed).
 - Questions still open at finish go under `정해 주세요` (Please decide) as `[ASK]`.

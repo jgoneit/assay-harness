@@ -10,7 +10,7 @@ import { DOC_CHAPTERS, INSTALL_COMMANDS, PR_WORKBENCH } from './docs-data.js';
 import { initHeroShader } from './three-hero.js';
 
 const CHAPTER_MAP = new Map(DOC_CHAPTERS.map((ch) => [ch.slug, ch]));
-const DEFAULT_TITLE = 'assay-harness: 기준선 대조와 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드';
+const DEFAULT_TITLE = 'assay-harness: 바이너리 없이 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드';
 
 function stripInlineFormatting(text) {
   return String(text || '')

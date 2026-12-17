@@ -41,9 +41,9 @@ const EXPECTED_CHAPTERS = [
   { slug: 'quickstart', title: '설치와 첫 실행', hasCode: true, hasTable: true },
   { slug: 'brief', title: '브리프 규격과 1분 검수법', hasCode: false, hasTable: true },
   { slug: 'skills', title: '핵심 스킬과 선택 스킬 3종', hasCode: false, hasTable: true },
-  { slug: 'verify', title: 'baseline · verify · brief', hasCode: true, hasTable: true },
-  { slug: 'review', title: 'review · review import · Track', hasCode: true, hasTable: true },
-  { slug: 'hooks-and-limits', title: '외부 관측 훅 · 설계 예산 · 알려진 한계', hasCode: true, hasTable: true },
+  { slug: 'verify', title: '기준선 대조 · 클린 커밋 검증', hasCode: true, hasTable: true },
+  { slug: 'review', title: 'Track 0·1·2 · 네이티브 서브에이전트 리뷰', hasCode: true, hasTable: true },
+  { slug: 'hooks-and-limits', title: '설계 예산 · v0.2.1 아카이브 · 알려진 한계', hasCode: true, hasTable: true },
 ];
 
 const failures = [];
@@ -852,17 +852,17 @@ async function auditViewport(
       assert(opened === true && closed === false, `<details id="${detailsId}"> toggles cleanly`);
     }
 
-    for (const key of ['release', 'claude', 'codex', 'agy', 'go']) {
+    for (const key of ['codex', 'agy', 'local', 'claude']) {
       await page.click(`[data-ov-install="${key}"]`);
       const selected = await page.getAttribute(`[data-ov-install="${key}"]`, 'aria-selected');
       assert(selected === 'true', `Overview install tab "${key}" updates terminal`);
       await assertNoDashes(`ov-install-${key}`);
     }
-    await page.click('[data-ov-install="release"]');
+    await page.click('[data-ov-install="codex"]');
     const expectedCmd = (await page.textContent('#ov-inst-code')).trim();
     const copyBtn = page.locator('.btn-copy[data-copy-target="ov-inst-code"]');
 
-    await page.focus('#ov-inst-release');
+    await page.focus('#ov-inst-codex');
     await page.keyboard.press('Tab');
     const copyFocusCheck = await page.evaluate(() => {
       const btn = document.querySelector('.btn-copy[data-copy-target="ov-inst-code"]');
@@ -932,7 +932,7 @@ async function auditViewport(
       { timeout: 3000 }
     );
     const clipVal = await page.evaluate(() => navigator.clipboard.readText());
-    assert(clipVal.trim() === expectedCmd, 'Overview install copy button copies exact SHA256SUMS command');
+    assert(clipVal.trim() === expectedCmd, 'Overview install copy button copies exact install command');
 
     await page.keyboard.press('Control+k');
     const openedByCtrlK = await page.evaluate(() => document.getElementById('search-dialog').open);
@@ -955,12 +955,12 @@ async function auditViewport(
       'Search dialog renders empty-state message and ignores Enter on zero matches'
     );
 
-    // Tokenized multi-keyword search (baseline worktree -> verify chapter)
-    await page.fill('#search-input', 'baseline worktree');
+    // Tokenized multi-keyword search (worktree 기준선 -> verify chapter)
+    await page.fill('#search-input', 'worktree 기준선');
     const multiTokenMatches = await page.evaluate(
       () => document.querySelectorAll('#search-results li[role="option"]').length
     );
-    assert(multiTokenMatches >= 1, `Tokenized multi-keyword search ("baseline worktree") matches (${multiTokenMatches})`);
+    assert(multiTokenMatches >= 1, `Tokenized multi-keyword search ("worktree 기준선") matches (${multiTokenMatches})`);
 
     await page.fill('#search-input', '');
     await page.keyboard.press('ArrowDown');
@@ -983,7 +983,7 @@ async function auditViewport(
     });
     assert(afterUp === 0, `Search ArrowUp restores active selection to index 0 (got ${afterUp})`);
 
-    await page.fill('#search-input', '스냅샷 격리');
+    await page.fill('#search-input', '서브에이전트 리뷰 규약');
     await assertNoDashes('search-results-snapshot');
     const searchMarkupLeak = await page.evaluate(() =>
       /`|\*\*|\]\((?:https?:\/\/|#)/.test(document.getElementById('search-results')?.textContent || '')
@@ -1007,13 +1007,13 @@ async function auditViewport(
       () =>
         window.location.hash === '#docs/hooks-and-limits' &&
         (document.getElementById('docs-page-heading')?.textContent || '').trim() ===
-          '외부 관측 훅 · 설계 예산 · 알려진 한계',
+          '설계 예산 · v0.2.1 아카이브 · 알려진 한계',
       undefined,
       { timeout: 5000 }
     );
     const nextHeading = (await page.textContent('#docs-page-heading')).trim();
     assert(
-      nextHeading === '외부 관측 훅 · 설계 예산 · 알려진 한계',
+      nextHeading === '설계 예산 · v0.2.1 아카이브 · 알려진 한계',
       `Next chapter pager navigates from #docs/review to #docs/hooks-and-limits ("${nextHeading}")`
     );
 
@@ -1022,13 +1022,13 @@ async function auditViewport(
       () =>
         window.location.hash === '#docs/review' &&
         (document.getElementById('docs-page-heading')?.textContent || '').trim() ===
-          'review · review import · Track',
+          'Track 0·1·2 · 네이티브 서브에이전트 리뷰',
       undefined,
       { timeout: 5000 }
     );
     const prevHeading = (await page.textContent('#docs-page-heading')).trim();
     assert(
-      prevHeading === 'review · review import · Track',
+      prevHeading === 'Track 0·1·2 · 네이티브 서브에이전트 리뷰',
       `Previous chapter pager navigates back to #docs/review ("${prevHeading}")`
     );
   }
