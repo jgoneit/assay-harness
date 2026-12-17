@@ -18,7 +18,7 @@ export const PR_WORKBENCH = {
       },
       'facts-pass': {
         author: 'Git · 검증 실행 근거',
-        title: '실행 명령 · 통과 여부 · 소요 시간 전면 노출',
+        title: '실행 명령과 통과 여부 전면 노출',
         body: '실제로 돌린 프로젝트 검증 명령(pytest -q)과 통과 여부를 접기 안으로 숨기지 않고 첫 줄에 바로 드러냅니다. 실행 뒤 git status가 깨끗하게 유지된 경우만 통과로 적습니다.',
         check: '검수 포인트: 원하는 테스트 스위트가 올바른 디렉터리에서 통과했는지 즉시 확인합니다.',
       },
@@ -164,7 +164,7 @@ export const DOC_CHAPTERS = [
     title: '설치와 첫 실행',
     shortDesc: '바이너리 없이 호스트 플러그인만 설치하고 60초 브리프로 첫 PR을 여는 방법입니다.',
     summary:
-      '`assay-harness` v0.3.0은 **코드 0줄 순수 마크다운 스킬 플러그인**입니다. Go 바이너리나 Stop 훅 없이 Claude Code, Codex, agy에 플러그인만 설치하면 바로 사용할 수 있습니다. 이전 Go CLI는 [v0.2.1 태그](https://github.com/jgoneit/assay-harness/tree/v0.2.1)에 영구 보관되어 있습니다.',
+      '`assay-harness`는 Claude Code, Codex, agy에서 바로 쓸 수 있는 **코드 0줄 순수 마크다운 스킬 플러그인**입니다. 바이너리나 Stop 훅 없이 [플러그인 스킬 소스](https://github.com/jgoneit/assay-harness/tree/main/plugin/skills) 4종만으로 사람의 PR 검수와 검증 시간을 60초로 줄입니다.',
     sections: [
       {
         id: 'install-plugins',
@@ -376,14 +376,27 @@ Do not report style nits or speculative hardening.`,
   {
     slug: 'hooks-and-limits',
     group: '운영과 한계',
-    title: '설계 예산 · v0.2.1 아카이브 · 알려진 한계',
-    shortDesc: '무코드 전환 이유, 줄 예산, Go CLI v0.2.1 아카이브, 의도된 한계를 정리합니다.',
+    title: '무코드 설계 이유 · 줄 예산 · 한계',
+    shortDesc: '바이너리와 강제 훅을 두지 않는 이유, 줄 예산, 알려진 한계와 v0.2.1 아카이브를 정리합니다.',
     summary:
-      '하네스 자체가 제품 코드보다 무거워지는 메타-하네스 세금을 막기 위해 `v0.3.0`에서 바이너리·Stop 훅·리뷰 원장을 걷어냈습니다. 프로젝트 CI와 사람 리뷰가 최종 권위를 가집니다.',
+      '이론상으로는 바이너리와 강한 훅으로 에이전트를 통제하는 편이 안전해 보이지만, 현실의 작업은 예외 투성이입니다. 결정론적 강제는 프로젝트 자체 CI에 맡기고, 공용 하네스는 불확실성을 정직하게 드러내는 가벼운 마크다운 스킬로 남깁니다.',
     sections: [
       {
+        id: 'why-zero-code',
+        heading: '1. 왜 바이너리와 강제 훅 없이 마크다운 스킬인가',
+        paragraphs: [
+          '최신 코딩 모델은 표준 도구(`read`, `edit`, `bash`, `git`, 네이티브 서브에이전트) 위에서 훈련되어 있습니다. 커스텀 바이너리와 Stop 훅을 빼고 순수 마크다운 스킬만 남긴 이유는 네 가지입니다.',
+        ],
+        bullets: [
+          '**모델의 기본 도구 분포 활용**: 낯선 커스텀 CLI 대신 Git과 프로젝트 자체 테스트 러너를 직접 써 도구 호출 실수와 컨텍스트 낭비를 없앱니다.',
+          '**호스트·샌드박스 마찰 0**: Claude Code, Codex(Seatbelt), agy, 원격 컨테이너 어디서나 PATH·권한·훅 스키마 충돌 없이 즉시 동작합니다.',
+          '**형식적 게이트 우회 방지**: 강한 Stop 훅은 에이전트가 진짜 위험 대신 게이트 통과 조건만 맞추게 만듭니다. 대신 가정의 출처와 미도달 코드를 굵게 드러내 사람의 60초 판단을 돕습니다.',
+          '**진실 원천은 프로젝트 테스트와 CI**: 반드시 막아야 하는 규칙은 공용 하네스 바이너리가 아니라 프로젝트 자체의 린터와 `scripts/check.sh`에 고정합니다.',
+        ],
+      },
+      {
         id: 'design-budget',
-        heading: '1. 설계 예산과 단일 검증 스크립트',
+        heading: '2. 설계 예산과 단일 검증 스크립트',
         paragraphs: [
           '`assay-harness` 저장소 자체는 `scripts/check.sh`로 코드 0줄과 스킬 줄 상한, 매니페스트 버전 일치를 자동 검증합니다.',
         ],
@@ -399,13 +412,13 @@ Do not report style nits or speculative hardening.`,
       },
       {
         id: 'archive-and-limits',
-        heading: '2. v0.2.1 Go CLI 아카이브와 알려진 한계',
+        heading: '3. 알려진 한계와 v0.2.1 Go CLI 아카이브',
         paragraphs: [
-          '무코드 스킬은 빠르고 유지보수 비용이 0이지만, 컴파일된 바이너리가 `HEAD` blob 줄 번호를 기계적으로 검증하거나 `Stop` 훅으로 세션을 물리적으로 막지 않습니다. 따라서 테스트 통과 여부의 최종 보증은 저장소 CI(`GitHub Actions` 등)와 사람 리뷰에 둡니다.',
-          '기계적 사실 줄 생성(`<!-- assay-harness:facts -->`), `baseline` 파서, `ASSAY_HARNESS_POST_VERIFY_HOOK`이 필요한 경우 `v0.2.1` 태그에서 기존 Go CLI를 그대로 꺼내 쓸 수 있습니다.',
+          '무코드 스킬은 가볍고 깨지지 않지만, 컴파일된 바이너리가 `HEAD` 파일의 줄 번호를 기계적으로 대조하거나 `Stop` 훅으로 세션을 물리적으로 막지 않습니다. 따라서 테스트 통과 여부의 최종 보증은 저장소 CI(`GitHub Actions` 등)와 사람 리뷰가 맡습니다.',
+          '바이너리 기반 사실 줄 고정(`<!-- assay-harness:facts -->`), `baseline` 파서, `ASSAY_HARNESS_POST_VERIFY_HOOK`이 필요하다면 [v0.2.1 태그](https://github.com/jgoneit/assay-harness/tree/v0.2.1)에 영구 보관된 이전 Go CLI를 꺼내 쓸 수 있습니다.',
         ],
         code: {
-          caption: '필요 시 v0.2.1 아카이브 태그 확인 및 저장소 자체 검증 실행',
+          caption: '저장소 자체 검증 실행 및 필요 시 v0.2.1 아카이브 태그 확인',
           body: `# 현재 zero-code 스킬 저장소 검증
 ./scripts/check.sh
 

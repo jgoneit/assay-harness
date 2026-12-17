@@ -9,24 +9,22 @@
 
 <p align="center"><a href="README.md">English</a> · <strong>한국어</strong> · <a href="https://jgoneit.github.io/assay-harness/">문서 사이트</a><br /><a href="#설치">설치</a> · <a href="#동작-흐름">동작 흐름</a> · <a href="#브리프-읽는-법">브리프 읽는 법</a> · <a href="#스킬-구성">스킬 구성</a> · <a href="#알려진-한계">알려진 한계</a> · <a href="docs/design.md">설계 문서</a></p>
 
-**assay-harness** (`v0.3.0`)는 Claude Code, Codex, Antigravity(`agy`)를 위한 **완전 무코드(Zero-Code) 마크다운 스킬 플러그인**입니다. 별도 Go 바이너리, `Stop` 훅, 다중 라운드 리뷰 상태머신 없이 — 오직 Git, 프로젝트 자체 테스트 명령, 네이티브 읽기 전용 서브에이전트, 그리고 60초 PR 브리프 규격만으로 변경의 신뢰성을 확보합니다.
+**assay-harness**는 Claude Code, Codex, Antigravity(`agy`)를 위한 **코드 0줄 마크다운 스킬 플러그인**입니다. 에이전트를 무거운 바이너리나 `Stop` 훅으로 억지 통제하지 않고, **사람이 PR을 검수하고 검증하는 시간을 60초로 줄이는 것** 하나에 집중합니다. 인터랙티브 가이드: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
 
-- **코드 0줄, 유지보수 세금 0.** `go install`, 에이전트 턴을 막는 `Stop` 훅, 다중 라운드 원장 지연, 프로젝트 런타임 충돌이 전혀 없습니다. Java/Spring, TypeScript, Python, Go, Rust 어느 저장소에서나 바로 동작합니다.
-- **60초 1페이지 PR 브리프.** Git 내부 비공개 경로(`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`)에 작성해 커밋을 더럽히지 않고 그대로 `gh pr create --body-file`로 제출합니다. 접기 위 5개 핵심 답변, 상세 근거는 `<details>`에 접어 둡니다.
-- **오너십·클린 아키텍처 기본 내장.** 증상 덮기식 임시 분기 대신 도메인·어댑터 경계 분리와 단일 진실 원천으로 원인부를 고치도록 안내하며, 4개 스킬 전체를 **120줄 이내**로 유지합니다.
-
-> 이전 Go CLI(`baseline` · `verify` · `brief` · `review`)가 필요하면 [`v0.2.1`](https://github.com/jgoneit/assay-harness/tree/v0.2.1) 태그에 영구 보관되어 있습니다. `v0.3.0`은 모델 역량 향상에 맞춰 하네스 자체의 코드·훅 무게를 걷어낸 순수 스킬판입니다. 인터랙티브 가이드: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
+- **60초 1페이지 PR 브리프.** Git 내부 비공개 경로(`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`)에 작성해 그대로 `gh pr create --body-file`로 제출합니다. 접기 위 5개 항목만으로 무엇이 통과했고, 무엇을 가정·미검증했으며, 어디 최대 3곳만 보고 무엇만 사람이 결정(`[ASK]`)하면 되는지 바로 파악합니다.
+- **바이너리 0, 훅 마찰 0.** 오직 Git, 프로젝트 자체 테스트·린트 명령, 호스트 네이티브 읽기 전용 서브에이전트만 사용합니다. `go install`이나 턴을 막는 `Stop` 훅 없이 Java/Spring, TypeScript, Python, Go, Rust 어느 저장소에서나 바로 동작합니다.
+- **정직한 공개와 클린 경계.** 총 **120줄 미만 4개 스킬**이 수정 전 호출자 계약표·base 기준선 고정, 도메인·어댑터 클린 경계 수정, 그리고 확인하지 못한 부분의 굵은 글씨 고지를 표준화합니다.
 
 ## 왜 필요한가
 
-특히 기존 브라운필드 시스템에서는 코드를 작성하는 것보다 **변경이 기존 시스템을 깨뜨리지 않았는지 확신하는 것**이 훨씬 어렵습니다.
+실무 브라운필드 시스템에서는 코드를 짜는 시간보다 **변경이 기존 시스템을 깨뜨리지 않았는지 검수하고 확신하는 시간**이 훨씬 크게 듭니다.
 
 - 기존 호출자 입력 계약과 암묵적 레거시 업무 규칙이 그대로 유지됐는가?
 - 원래 깨져 있던 테스트와 이번 변경으로 새로 생긴 회귀가 분리됐는가?
 - 깨끗한 커밋에서 프로젝트의 실제 검증 명령이 워킹트리 변조 없이 통과했는가?
 - 에이전트가 임의로 내린 판단(`[AUTO]`)과 사람이 정해야 할 결정(`[ASK]`)이 숨겨지지 않았는가?
 
-`assay-harness`는 에이전트가 **어떻게 코딩할지**는 묶지 않고, 끝난 변경이 **무엇을 보여야 하는지**만 간결하게 규정합니다.
+이론상으로는 바이너리와 강한 훅으로 에이전트를 통제하는 편이 안전해 보이지만, 현실은 깨져 있는 레거시 테스트·예외 상황·샌드박스 제약 투성이입니다. 과도한 게이트는 에이전트가 본질적인 위험 대신 게이트 통과 형식만 맞추게 만듭니다. `assay-harness`는 결정론적 강제를 **프로젝트 자체의 테스트·린트(CI)**에 맡기고, 에이전트가 확인한 것과 확인하지 못한 것을 60초 안에 투명하게 드러내는 데 집중합니다.
 
 ## 동작 흐름
 
@@ -112,6 +110,13 @@ codex plugin marketplace upgrade assay-harness
 git clone https://github.com/jgoneit/assay-harness.git ~/plugins/assay-harness
 ~/plugins/assay-harness/scripts/sync-local.sh
 agy plugin validate --strict ~/.gemini/config/plugins/assay-harness
+```
+
+업데이트:
+
+```sh
+git -C ~/plugins/assay-harness pull --ff-only
+~/plugins/assay-harness/scripts/sync-local.sh
 ```
 
 ## 스킬 구성

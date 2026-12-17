@@ -9,24 +9,22 @@
 
 <p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a> · <a href="https://jgoneit.github.io/assay-harness/">Docs Site</a><br /><a href="#install">Install</a> · <a href="#workflow">Workflow</a> · <a href="#reading-a-brief">Reading a brief</a> · <a href="#skills">Skills</a> · <a href="#known-limits">Known limits</a> · <a href="docs/design.md">Design (Korean)</a></p>
 
-**assay-harness** (`v0.3.0`) is a **zero-code Markdown skill plugin** for Claude Code, Codex, and Antigravity (`agy`). It gives coding agents a crisp finish line — pre-edit contract pinning, clean-commit verification using the repository's own test runner, a single-pass read-only sub-agent review for risky changes, and a one-page answer-first PR brief — with **zero binary, zero hooks, zero state-machine ledgers, and zero maintenance tax**.
+**assay-harness** is a **zero-code Markdown skill plugin** for Claude Code, Codex, and Antigravity (`agy`). Its single goal is to cut human PR review and verification time to about **60 seconds** without locking how the agent codes or wrapping it in brittle binaries and `Stop` hooks. Interactive guide: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
 
-- **Zero binary, zero runtime friction.** No `go install`, no Stop hooks interrupting WIP commits, no multi-round review ledgers, and no extra language runtimes colliding with your project. Works identically in Java/Spring, TypeScript, Python, Go, Rust, or mixed monorepos.
-- **One-page 60-second PR brief.** Stored untracked inside `$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md` and passed directly to `gh pr create --body-file`. Five concise answers above the fold; detailed proof folded inside `<details>`.
-- **Ownership & Clean Architecture baked in.** Guides agents to fix root causes at clean domain/adapter boundaries with a single source of truth rather than layering symptom-site band-aids, while keeping total skill size under **120 lines across 4 skills**.
-
-> Looking for the previous Go CLI (`baseline` / `verify` / `brief` / `review`)? It is permanently archived at git tag [`v0.2.1`](https://github.com/jgoneit/assay-harness/tree/v0.2.1). `v0.3.0` deliberately sheds binary and hook overhead as frontier models now follow lean, well-structured skill contracts directly. Interactive guide: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
+- **One-page 60-second PR brief.** Written untracked at `$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md` and submitted directly with `gh pr create --body-file`. Five concise answers above the fold show what passed, what was assumed, what went untested, up to three risky spots, and what only a human can decide (`[ASK]`); detailed proof lives inside `<details>`.
+- **Zero binary, zero hook friction.** Uses only Git, the repository's own test/lint command, and the host's native read-only sub-agent. No `go install`, no Stop hooks interrupting WIP commits, and no runtime conflicts across Java/Spring, TypeScript, Python, Go, Rust, or mixed monorepos.
+- **Honest disclosure & clean boundaries.** Four compact skills (**under 120 lines total**) guide agents to pin legacy caller contracts and base-commit baselines before editing, fix root causes at clean domain/adapter seams, and surface uncertainty plainly instead of hiding it behind green checkmarks.
 
 ## Why
 
-When a coding agent says "done" on a brownfield system, writing code is rarely the bottleneck. Trusting the change is:
+On real brownfield codebases, writing a patch is rarely the bottleneck — **verifying and trusting the change** is:
 
 - Did the change preserve existing caller contracts and implicit legacy rules?
 - Were pre-existing test failures separated from new regressions?
-- Did the test command actually run on a clean commit without mutating the working tree?
-- Which assumptions, unreached branches, `[AUTO]` decisions, or `[ASK]` questions need a human?
+- Did the project's real check command pass on a clean commit without leaving dirty files?
+- Which assumptions, unreached branches, `[AUTO]` decisions, or `[ASK]` questions actually need a human?
 
-`assay-harness` enforces **what a finished change must show** without locking **how the agent codes or debugs**.
+In theory, locking agents behind custom binaries and hard hooks sounds safer; in practice, real work is full of broken legacy suites, shifting specs, and sandbox differences. Heavy meta-harnesses push agents toward satisfying gate checks instead of digging into real risks. `assay-harness` delegates deterministic enforcement to **your repository's own tests and CI**, and focuses purely on transparent, 60-second human review.
 
 ## Workflow
 
@@ -112,6 +110,13 @@ codex plugin marketplace upgrade assay-harness
 git clone https://github.com/jgoneit/assay-harness.git ~/plugins/assay-harness
 ~/plugins/assay-harness/scripts/sync-local.sh
 agy plugin validate --strict ~/.gemini/config/plugins/assay-harness
+```
+
+Update later:
+
+```sh
+git -C ~/plugins/assay-harness pull --ff-only
+~/plugins/assay-harness/scripts/sync-local.sh
 ```
 
 ## Skills
