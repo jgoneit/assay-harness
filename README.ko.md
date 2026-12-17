@@ -11,7 +11,7 @@
 
 **assay-harness**는 Claude Code, Codex, Antigravity(`agy`)를 위한 **코드 0줄 마크다운 스킬 플러그인**입니다. 에이전트를 무거운 바이너리나 `Stop` 훅으로 억지 통제하지 않고, **사람이 PR을 검수하고 검증하는 시간을 60초로 줄이는 것** 하나에 집중합니다. 인터랙티브 가이드: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
 
-- **60초 1페이지 PR 브리프.** Git 내부 비공개 경로(`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`)에 작성해 그대로 `gh pr create --body-file`로 제출합니다. 접기 위 5개 항목만으로 무엇이 통과했고, 무엇을 가정·미검증했으며, 어디 최대 3곳만 보고 무엇만 사람이 결정(`[ASK]`)하면 되는지 바로 파악합니다.
+- **60초 1페이지 PR 브리프.** Git 내부 비공개 경로(`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`)에 작성해 그대로 `gh pr create --body-file`로 제출합니다. 접기 위 5개 항목만으로 무엇이 바뀌었는지, 핵심 가정의 출처, 실제 실행과 미검증·약화 테스트 경고, 직접 볼 최대 3곳, 사람 결정(`[ASK]`)을 바로 파악하고 상세 근거는 `<details>`에 접어 둡니다.
 - **바이너리 0, 훅 마찰 0.** 오직 Git, 프로젝트 자체 테스트·린트 명령, 호스트 네이티브 읽기 전용 서브에이전트만 사용합니다. `go install`이나 턴을 막는 `Stop` 훅 없이 Java/Spring, TypeScript, Python, Go, Rust 어느 저장소에서나 바로 동작합니다.
 - **정직한 공개와 클린 경계.** 총 **120줄 미만 4개 스킬**이 수정 전 호출자 계약표·base 기준선 고정, 도메인·어댑터 클린 경계 수정, 그리고 확인하지 못한 부분의 굵은 글씨 고지를 표준화합니다.
 
