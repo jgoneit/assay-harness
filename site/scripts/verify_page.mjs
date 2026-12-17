@@ -835,14 +835,14 @@ async function auditViewport(
     assert(wbMoved === 'true', 'PR workbench tablist ArrowRight moves focus and selection');
     await page.click('#wb-tab-clean');
 
-    for (const key of ['facts-pass', 'facts-baseline', 'facts-tests', 'facts-review', 'sec-ask', 'sec-look']) {
+    for (const key of ['facts-pass', 'facts-baseline', 'facts-files', 'facts-track', 'facts-review', 'sec-ask', 'sec-look']) {
       await page.click(`[data-wb-pane="clean"] [data-wb-inspect="${key}"]`);
       const title = await page.textContent('#wb-inspect-title');
       assert(title.trim().length > 4, `Marginalia inspector updates for "${key}"`);
       await assertNoDashes(`wb-inspect-${key}`);
     }
 
-    for (const detailsId of ['overview-cmd-details', 'overview-evidence-details']) {
+    for (const detailsId of ['overview-evidence-details']) {
       const summary = page.locator(`#${detailsId} > summary`);
       await summary.click();
       const opened = await page.evaluate((id) => document.getElementById(id).open, detailsId);

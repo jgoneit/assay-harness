@@ -1,6 +1,6 @@
 ---
 name: evidence
-description: Show that a bug fix, security patch, or refactor does what it claims. Use when you want before-and-after proof a reader can trust: the failure reproduced at base and gone at HEAD, pre-existing failures separated from new regressions, or kept behaviour pinned and unchanged across a refactor.
+description: "Show that a bug fix, security patch, or refactor does what it claims. Use when you want before-and-after proof a reader can trust: the failure reproduced at base and gone at HEAD, pre-existing failures separated from new regressions, or kept behaviour pinned and unchanged across a refactor."
 ---
 
 # evidence

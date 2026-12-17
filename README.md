@@ -96,9 +96,14 @@ claude plugin update assay-harness@assay-harness
 ### Codex
 
 ```sh
-git clone https://github.com/jgoneit/assay-harness.git ~/plugins/assay-harness
-codex plugin marketplace add ~/plugins/assay-harness
+codex plugin marketplace add jgoneit/assay-harness --ref main
 codex plugin add assay-harness@assay-harness
+```
+
+Update later:
+
+```sh
+codex plugin marketplace upgrade assay-harness
 ```
 
 ### Antigravity (`agy`)

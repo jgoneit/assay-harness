@@ -28,35 +28,23 @@ export const PR_WORKBENCH = {
         body: '기존 실패가 있는 브라운필드 저장소에서는 수정 전 base 커밋(또는 임시 git worktree)에서 검증 명령을 먼저 돌려 기존 실패 목록과 신규 회귀를 분리합니다.',
         check: '검수 포인트: 원래 깨져 있던 테스트와 이번 변경으로 새로 깨진 테스트가 명확히 구분되는지 확인합니다.',
       },
-      'facts-other': {
+      'facts-files': {
         author: 'Git · 검증 실행 근거',
-        title: '테스트 외 변경 파일 규모',
-        body: 'git diff --shortstat 기준으로 테스트 바깥의 변경 파일 수와 증감 줄 수를 요약합니다.',
-        check: '검수 포인트: 아래 브리프 미언급 파일이 0인지와 함께 변경 범위를 가늠합니다.',
+        title: '변경 파일 규모 (+A/-D)',
+        body: 'git diff --shortstat 기준으로 base 커밋 대비 변경된 전체 파일 수와 증감 줄 수를 맨 위 요약 줄에 적습니다. 전체 파일 목록은 접힌 자세한 근거에 빠짐없이 남깁니다.',
+        check: '검수 포인트: 요청한 범위 밖의 파일이 섞여 있지 않은지 변경 파일 수와 접힌 목록으로 확인합니다.',
       },
-      'facts-tests': {
-        author: 'Git · 검증 실행 근거',
-        title: '테스트 추가 · 수정 · 삭제 집계',
-        body: '새 테스트 추가, 기존 테스트 수정, 기존 테스트 삭제를 구분해 기록합니다. 기존 테스트를 줄이거나 건너뛰었다면 실제로 돌린 것에서 굵게 사유를 밝힙니다.',
-        check: '검수 포인트: 수정이나 삭제가 0이 아니면 실제로 돌린 것 항목에서 이유를 확인합니다.',
-      },
-      'facts-refs': {
-        author: 'Git · 검증 실행 근거',
-        title: '브리프 인용 줄(path:line · path#La-Lb) 확인',
-        body: '브리프 본문 백틱 안의 path:line, path:a-b 참조를 현재 HEAD 파일과 대조해 낡은 줄 번호가 남지 않도록 확인합니다.',
-        check: '검수 포인트: 분자와 분모가 같아야(3/3) 낡은 줄 번호를 가리키지 않은 상태입니다.',
-      },
-      'facts-unmentioned': {
-        author: 'Git · 검증 실행 근거',
-        title: '브리프 미언급 변경 파일 0 확인',
-        body: 'git diff --name-only 목록의 모든 변경 파일이 브리프 본문이나 접힌 근거에 빠짐없이 설명되었는지 점검합니다.',
-        check: '검수 포인트: 0이 아니면 의도치 않은 파일 수정이 섞였을 가능성이 높습니다.',
+      'facts-track': {
+        author: '에이전트 위험도 분류',
+        title: 'Track 2 위험도 분류 명시',
+        body: '돈·인증·보안·스키마·마이그레이션·다중 파일 리팩터링 등 고위험 변경은 Track 2로 분류해 요약 줄에 표시합니다.',
+        check: '검수 포인트: 고위험 변경이 Track 1로 낮춰져 서브에이전트 리뷰가 빠지지 않았는지 확인합니다.',
       },
       'facts-review': {
         author: 'Track 2 서브에이전트 리뷰',
         title: '읽기 전용 네이티브 서브에이전트 리뷰 상태',
-        body: 'Track 2 고위험 변경에서는 구현 서사를 배제한 네이티브 읽기 전용 서브에이전트에게 git diff와 규칙만 넘겨 단발 리뷰를 받고 결과를 요약합니다.',
-        check: '검수 포인트: 돈·권한·보안·마이그레이션 변경이라면 리뷰 최신 여부와 보류·기각 건수를 확인합니다.',
+        body: 'Track 2 변경에서는 구현 서사를 배제한 네이티브 읽기 전용 서브에이전트에게 git diff와 규칙만 넘겨 단발 리뷰를 받고 수정·보류 건수를 요약 줄에 적습니다.',
+        check: '검수 포인트: 최신 커밋 기준 리뷰인지와 보류(defer)·기각(reject) 건수가 0인지 확인합니다.',
       },
       'sec-changed': {
         author: '에이전트 판단 (접기 위)',
@@ -100,29 +88,29 @@ export const PR_WORKBENCH = {
         body: 'base 기준선에는 원래 실패하던 테스트 2건이 있었지만, 이번 커밋에서 새 테스트 실패 1건이 추가되었습니다. base 대조 덕분에 기존 잡음과 신규 회귀가 즉시 갈립니다.',
         check: '검수 조치: 새로 깨진 테스트를 고친 뒤 깨끗한 커밋에서 다시 검증해야 합니다.',
       },
-      'warn-shrink': {
+      'warn-ran': {
         author: '검수 경고 신호',
-        title: '기존 테스트 줄어듦 감지 (order_test.go)',
-        body: 'order_test.go에서 더한 줄(+2)보다 지운 줄(-7)이 많아 요약 줄에 파일 이름이 드러납니다.',
-        check: '검수 조치: 실패하는 기존 테스트를 지워 통과시켰는지, 단순 이동인지 실제로 돌린 것에서 확인합니다.',
+        title: '굵은 글씨 고지 (테스트 약화 · 미도달 변경 코드)',
+        body: '기존 테스트를 삭제·제외·약화했거나 변경된 분기에 어떤 테스트도 닿지 않았다면 실제로 돌린 것 항목에 굵게 드러내야 합니다.',
+        check: '검수 조치: 실패하는 기존 테스트를 지워 통과시켰는지, 미도달 분기에 추가 테스트가 필요한지 판단합니다.',
       },
-      'warn-refs': {
+      'warn-assumption': {
         author: '검수 경고 신호',
-        title: '가리킨 줄 불일치 (2/3 있음)',
-        body: '브리프가 인용한 3개의 path:line 참조 중 1개가 현재 HEAD 커밋의 줄 범위와 어긋납니다.',
-        check: '검수 조치: PR을 열기 전에 브리프 줄 번호를 HEAD 기준으로 교정합니다.',
+        title: '가장 중요한 가정의 출처가 추측임',
+        body: '변경의 성패를 가르는 핵심 전제가 사용자 확인이나 실행 근거가 아닌 추측으로 남아 있습니다.',
+        check: '검수 조치: 머지 전에 도메인 담당자나 실제 데이터로 해당 가정을 확정합니다.',
       },
-      'warn-unmentioned': {
+      'warn-ask': {
         author: '검수 경고 신호',
-        title: '브리프에 없는 변경 파일 (src/order/fee.go)',
-        body: 'diff에는 src/order/fee.go가 포함되어 있지만 브리프 본문과 접힌 근거 어디에도 언급되지 않았습니다.',
-        check: '검수 조치: 수수료 로직이 의도치 않게 건드려졌는지 즉시 확인해야 합니다.',
+        title: '[ASK] 되돌리기 어려운 결정이 사람 답을 기다림',
+        body: '저장 데이터, 권한, 마이그레이션, 모호한 레거시 규칙처럼 에이전트가 임의로 정할 수 없는 사안이 [ASK]로 올라와 있습니다.',
+        check: '검수 조치: 정해 주세요 항목의 질문에 답한 뒤 필요한 코드를 반영합니다.',
       },
-      'warn-stale': {
+      'warn-review': {
         author: '검수 경고 신호',
-        title: '리뷰 낡음 (이전 커밋 기준 리뷰)',
-        body: '서브에이전트 리뷰를 받은 뒤 추가 커밋이 올라와 최신 HEAD 기준 확인이 필요합니다.',
-        check: '검수 조치: Track 2 변경이므로 최신 커밋 diff로 읽기 전용 서브에이전트 확인을 다시 거칩니다.',
+        title: 'Track 2 리뷰 미수행 또는 보류(defer) 건수 존재',
+        body: '고위험 변경(Track 2)인데 읽기 전용 네이티브 서브에이전트 리뷰가 생략되었거나 해결되지 않은 보류 항목이 남아 있습니다.',
+        check: '검수 조치: 최신 커밋 diff로 읽기 전용 서브에이전트 리뷰를 실행하고 보류 건의 수용 여부를 결정합니다.',
       },
     },
   },
@@ -149,9 +137,8 @@ export const INSTALL_COMMANDS = {
   },
   codex: {
     label: 'Codex',
-    caption: 'Codex · 저장소 클론 후 로컬 마켓플레이스 등록 및 설치',
-    command: `git clone https://github.com/jgoneit/assay-harness.git ~/plugins/assay-harness
-codex plugin marketplace add ~/plugins/assay-harness
+    caption: 'Codex · Git 마켓플레이스 등록 및 4종 스킬 플러그인 설치',
+    command: `codex plugin marketplace add jgoneit/assay-harness --ref main
 codex plugin add assay-harness@assay-harness`,
   },
   agy: {
@@ -163,10 +150,10 @@ agy plugin validate --strict ~/.gemini/config/plugins/assay-harness`,
   },
   local: {
     label: '로컬 동기화',
-    caption: '업데이트 · Claude Code / Codex / agy 최신 0.3.0 스킬 동기화',
+    caption: '업데이트 · Claude Code / Codex / agy 최신 스킬 동기화',
     command: `claude plugin marketplace update assay-harness && claude plugin update assay-harness@assay-harness
 codex plugin marketplace upgrade assay-harness
-~/plugins/assay-harness/scripts/sync-local.sh`,
+git -C ~/plugins/assay-harness pull --ff-only && ~/plugins/assay-harness/scripts/sync-local.sh`,
   },
 };
 
@@ -191,9 +178,12 @@ export const DOC_CHAPTERS = [
             ['**Claude Code**', '`/plugin marketplace add jgoneit/assay-harness` 후 `/plugin install assay-harness@assay-harness`'],
             [
               '**Codex**',
-              '`codex plugin marketplace add ~/plugins/assay-harness && codex plugin add assay-harness@assay-harness`',
+              '`codex plugin marketplace add jgoneit/assay-harness --ref main && codex plugin add assay-harness@assay-harness`',
             ],
-            ['**agy**', '`~/plugins/assay-harness/scripts/sync-local.sh && agy plugin validate --strict ~/.gemini/config/plugins/assay-harness`'],
+            [
+              '**agy**',
+              '`git clone https://github.com/jgoneit/assay-harness.git ~/plugins/assay-harness && ~/plugins/assay-harness/scripts/sync-local.sh`',
+            ],
           ],
         },
         extraParagraphs: [
@@ -329,11 +319,13 @@ gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assa
           '반복되는 결함 유형(예: 금지된 문자열 보간이나 아키텍처 경계 역류)은 프롬프트 잔소리가 아니라 저장소의 단일 검증 스크립트(`scripts/check.sh`)에 결정론적 검사로 올려 재발을 막습니다.',
         ],
         code: {
-          caption: '프로젝트 루트 scripts/check.sh 예시 (단일 진입점 + 결정론적 래칫)',
+          caption: '프로젝트 루트 scripts/check.sh 예시 (단일 진입점 + fail-closed 정적 래칫)',
           body: `#!/bin/sh
 set -eu
-# 1. 재발 방지 정적 래칫 (예: 금지 패턴 차단)
-! grep -rn '\${' src/mapper/
+# 1. 재발 방지 정적 래칫 (예: 금지 패턴 차단, 매치 0 또는 오류 2 모두 실패)
+rc=0
+grep -rn '\${' src/mapper/ || rc=$?
+[ "$rc" -eq 1 ]
 # 2. 프로젝트 테스트 스위트 실행
 pytest -q`,
         },

@@ -130,46 +130,31 @@
             <div class="wb-doc-pane">
               <!-- Mode 1: Clean 1-Minute PR Brief -->
               <div class="wb-pane-content" data-wb-pane="clean">
-                <div class="pr-facts-bar" role="group" aria-label="사실 줄 항목 선택">
+                <div class="pr-facts-bar" role="group" aria-label="검증 요약 줄 항목 선택">
                   <button type="button" class="inline-token is-selected" data-wb-inspect="facts-commit">
                     <strong>검증 요약</strong> <code>4c2e9a1</code> (base <code>b71d03f</code>)
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
                   <button type="button" class="inline-token" data-wb-inspect="facts-pass">
-                    검증 <strong class="tone-pass">통과</strong> (<code>pytest -q</code>, 12.4초)
+                    <code>pytest -q</code> <strong class="tone-pass">통과</strong>
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
                   <button type="button" class="inline-token" data-wb-inspect="facts-baseline">
-                    <strong class="tone-pass">기준선 동치 통과</strong>
+                    <strong class="tone-pass">기준선 동치</strong>
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="facts-other">
-                    테스트 외 2파일 +38/-6
+                  <button type="button" class="inline-token" data-wb-inspect="facts-files">
+                    변경 파일 3 (+102/-6)
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="facts-tests">
-                    테스트 추가 1 · 수정 0 · 삭제 0
-                  </button>
-                  <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="facts-refs">
-                    가리킨 줄 3/3 있음
-                  </button>
-                  <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="facts-unmentioned">
-                    브리프에 없는 변경 파일 0
+                  <button type="button" class="inline-token" data-wb-inspect="facts-track">
+                    Track 2
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
                   <button type="button" class="inline-token" data-wb-inspect="facts-review">
-                    <strong class="tone-pass">리뷰 최신</strong>
+                    <strong class="tone-pass">리뷰 최신</strong> (1건 수정 · 보류 0)
                   </button>
                 </div>
-
-                <details class="pr-fold" id="overview-cmd-details">
-                  <summary>검증 명령과 테스트 파일</summary>
-                  <p class="pr-fold-text">
-                    <code>pytest -q</code> · 테스트 추가 1 +64/-0 · 수정 0 +0/-0 · 삭제 0 +0/-0
-                  </p>
-                </details>
 
                 <div class="pr-sections">
                   <div class="pr-section" data-wb-inspect="sec-changed" role="button" tabindex="0" aria-pressed="false">
@@ -237,34 +222,34 @@
 
               <!-- Mode 2: Warning Signal Specimen -->
               <div class="wb-pane-content" data-wb-pane="warning" hidden>
-                <div class="pr-facts-bar" role="group" aria-label="경고 사실 줄 항목 선택">
-                  <span class="static-token"><strong>검증 요약</strong> <code>a1b2c3d</code> (base <code>9f8e7d6</code>) · 검증 <strong class="tone-warn">실패</strong> (<code>go test ./...</code>, 1.8초)</span>
+                <div class="pr-facts-bar" role="group" aria-label="경고 요약 항목 선택">
+                  <span class="static-token"><strong>검증 요약</strong> <code>a1b2c3d</code> (base <code>9f8e7d6</code>) · <code>go test ./...</code> <strong class="tone-warn">실패</strong> · Track 2</span>
                   <span class="token-sep" aria-hidden="true">·</span>
                   <button type="button" class="inline-token is-selected" data-wb-inspect="warn-delta">
                     <strong class="tone-warn">기준선 대비 신규 실패 1</strong> (기존 유지 2)
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="warn-shrink">
-                    테스트 수정 1 (<strong class="tone-warn">줄어듦</strong> <code>order_test.go</code>)
+                  <button type="button" class="inline-token" data-wb-inspect="warn-ran">
+                    <strong class="tone-warn">굵은 경고</strong> (테스트 1건 약화 · 미도달 분기)
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="warn-refs">
-                    가리킨 줄 <strong class="tone-warn">2/3</strong> 있음
+                  <button type="button" class="inline-token" data-wb-inspect="warn-assumption">
+                    가정 출처: <strong class="tone-warn">추측</strong>
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="warn-unmentioned">
-                    브리프에 없는 변경 파일 <strong class="tone-warn">1</strong> (<code>src/order/fee.go</code>)
+                  <button type="button" class="inline-token" data-wb-inspect="warn-ask">
+                    <strong class="tone-warn">[ASK] 1건 대기</strong>
                   </button>
                   <span class="token-sep" aria-hidden="true">·</span>
-                  <button type="button" class="inline-token" data-wb-inspect="warn-stale">
-                    <strong class="tone-warn">리뷰 낡음</strong>
+                  <button type="button" class="inline-token" data-wb-inspect="warn-review">
+                    <strong class="tone-warn">리뷰 미수행 · 보류 1건</strong>
                   </button>
                 </div>
 
                 <div class="warn-summary-block">
-                  <h3>머지 전에 멈춰야 하는 다섯 가지 검수 경고 신호</h3>
+                  <h3>머지 전에 멈춰야 하는 다섯 가지 v0.3.0 검수 경고 신호</h3>
                   <p>
-                    원래 깨져 있던 실패(2건)와 이번 변경이 만든 신규 실패(1건)의 분리, 기존 테스트 축소(<code>order_test.go</code>), 낡은 줄 참조(<code>2/3</code>), 설명 없는 파일 수정(<code>src/order/fee.go</code>), 추가 커밋 뒤 낡아진 리뷰 상태가 첫 줄에서 바로 드러납니다. 각 항목을 클릭해 우측 검수 조치를 확인하세요.
+                    기준선 대비 신규 실패(1건), <code>실제로 돌린 것</code>의 굵은 글씨 경고(약화된 테스트·미도달 분기), <code>추측</code>으로 적힌 핵심 가정, 답을 기다리는 <code>[ASK]</code> 결정, Track 2 리뷰 미수행·보류 상태가 접기 위 한 화면에서 바로 드러납니다. 각 항목을 클릭해 우측 검수 조치를 확인하세요.
                   </p>
                 </div>
               </div>
