@@ -1,6 +1,6 @@
 # assay-harness 설계
 
-- 상태: 설계 확정안 · 기준일 2026-11-30 · 구현 진행 상태는 README에만 적는다 · 제품·저장소·실행 파일 이름 `assay-harness` (오너 결정 1, 2026-11-30). Jaekit v1을 대신하는 새 제품
+- 상태: **v0.2.0 개정안** · 기준일 2026-12-17 (초판 2026-11-30) · 구현 진행 상태는 README에만 적는다 · 제품·저장소·실행 파일 이름 `assay-harness`. Jaekit v1을 대신하는 새 제품
 - 입력: 오너 초안 5편(`.local/inputs/v2-draft/`), Claude·Codex·agy 독립 제안 3편(`.local/proposals/`, Git 무시)
 - 작업 방식은 [workflow.md](workflow.md)
 
@@ -8,15 +8,15 @@
 
 | 항목 | 결정 |
 | --- | --- |
-| 무엇 | 에이전트가 끝낸 변경을 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개 + 핵심 스킬 1개(그리고 에이전트가 필요할 때 고르는 선택 스킬 3개) |
-| 바이너리 | `assay-harness verify`, `assay-harness review` 두 커맨드. `review`는 Phase 1 실사용 관문을 지난 뒤 만든다 |
+| 무엇 | 브라운필드 기준선 대조(`baseline`) → 깨끗한 커밋 검증(`verify` · `brief`) → 독립 리뷰(`review` · `review import`)를 거쳐 사람이 **브리프 한 장**으로 60초 안에 믿을지 정하게 돕는 Go 바이너리 1개 + 핵심 스킬 1개 + 특화 선택 스킬 3개 |
+| 바이너리 | `assay-harness baseline`, `verify`, `brief`, `review` (`review import` 포함), `version` |
 | 언어 | Go (`go.mod` `go 1.26`), 표준 라이브러리만, `require` 0개 |
-| 설정 | 선택 파일 `.assay-harness.json`, 키 1개 (`reviewers`) |
-| 산출물 | 비공개 폴더(Git 디렉터리의 `assay-harness/`, §5-7)의 `brief.md` 1장 → 그대로 PR 본문. 리뷰 리포트 `reviews/<tree>.md` |
-| 저장하지 않는 것 | 이벤트 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 post-verify 훅으로 받는다 |
+| 설정 | 선택 파일 `.assay-harness.json`, 키 2개 (`reviewers`, `lang`: `"ko"`/`"en"`) |
+| 산출물 | 비공개 폴더(기본 `git rev-parse --git-path assay-harness`, 또는 절대경로 `ASSAY_HARNESS_DIR` 아래 저장소별 해시 폴더)의 `brief.md`, `last-verify.json`, `baselines/*.json`, `reviews/<tree12>.md` |
+| 저장하지 않는 것 | 이벤트 이력 로그, 토큰, 프롬프트·대화 원문. 관측은 저장소 밖 도구가 post-verify 훅으로 받는다 |
 | OS | macOS, Linux. 네이티브 Windows 폐기 (WSL) |
-| 줄 예산 | 제품 Go **1,200줄 하드 상한**(Phase 1 동안은 700), 테스트 Go 1,500줄. `scripts/check.sh`의 `go test`가 강제 |
-| 리뷰 | 일상은 호스트 서브에이전트. Track 2만 크로스모델. AI 리뷰는 게이트가 아니다 |
+| 줄 예산 | 제품 Go **3,200줄 하드 상한**, 테스트 Go **3,200줄 하드 상한**, `AGENTS.md` 80줄, 핵심 스킬 80줄, 선택 스킬 각 50줄. `scripts/check.sh`의 `go test`가 강제(매니페스트 버전 일치 포함) |
+| 리뷰 | 일상은 호스트 서브에이전트. Track 2는 독립 리뷰(`review` 단독 CLI, 또는 외부 `clean-review/round/v1` 라운드 체인을 `review import`로 검증·반영). AI 리뷰는 머지 게이트가 아니다 |
 
 ## 1. 제품 정의
 
@@ -193,11 +193,11 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 
 ## 9. 비목표 헌법
 
-1. 제품 Go 1,200줄을 넘기려면 먼저 지운다. 테스트 Go 1,500줄.
+1. 제품 Go 3,200줄을 넘기려면 먼저 지운다. 테스트 Go 3,200줄.
 2. 규칙 버전 여러 개, 하위 호환 심, 이전 형식 읽기 금지. 동작을 바꾸면 옛 경로를 같은 PR에서 지운다.
 3. 예산·비용·시간 추정·토큰 집계 금지.
 4. 에이전트 절차 잠금(경로 잠금, 테스트 변경 허가, 타임라인) 금지.
-5. baseline 의무, 입력 실패 세분류 계약 금지. 통과는 exit 0뿐이고 나머지는 실패.
+5. `exit 0`만 통과다(`baseline`, `verify`, `brief`, `review`, `review import` 공통). 단 v0.2.0부터 선택적 `baseline` 기록으로 기존 실패와 신규 회귀의 델타를 사실 줄에 분리 표시하며, 미식별 실패는 `unparsed_fail`로 정직하게 표기한다.
 6. 문서 문구를 고정하는 테스트, `tools/*-checks` 같은 별도 검사 스크립트 금지.
 7. AI 리뷰를 상태머신·머지 게이트로 쓰지 않는다. 게이트는 테스트·CI·사람.
 8. 가드는 그 상태가 정상적으로 생길 수 있을 때만 수정이다. 있어서는 안 되는 상태라면 그 상태를 만드는 곳을 찾아 없앤다. 그래도 같은 종류의 리뷰 지적이 반복되면 가드를 더 붙이지 말고 계약 범위를 좁히거나 기능을 지운다(PR #10의 경로 가드와 #13의 `.gitignore` 기능은 둘 다 들어오는 곳을 닫거나 기능을 지워 끝났다).
@@ -207,10 +207,21 @@ assay-harness review [--base <ref>] [--context <file>] [--reviewer <name>]...
 | 위험 | 대응 |
 | --- | --- |
 | 브리프가 형식만 갖춘 사후 합리화가 됨 | 참조 대조·미언급 파일 수를 헤더에 표시, Track 2 리뷰어가 브리프·diff 대조, dogfood에서 60초 4문항 확인([workflow §2](workflow.md#2-단계와-관문)) |
-| 1,200줄 상한이 깨짐 | `check.sh`가 실패. 넘으면 기능을 지우고 범위를 낮춘다 |
+| 3,200줄 상한이 깨짐 | `check.sh`가 실패. 넘으면 기능을 지우고 범위를 낮춘다 |
 | 모델 CLI 플래그 변경 | 어댑터는 argv 표 2개뿐이고 출력을 파싱하지 않는다. 깨지면 그 리뷰어만 `unavailable` |
 | 경로 분류의 맹점 | `other`로 정직하게 두고 README에 경계 명시. 규칙을 늘리기 전에 실사용에서 빠진 경로를 모은다 |
 | v1 습관(가드 추가) 재발 | AGENTS.md 첫 규칙, PR마다 순 증감 줄 수 |
+
+## 11. v0.2.0 아키텍처 개정 요약 (2026-12-17)
+
+v0.1.2 실사용 회고(브라운필드 SQLi 입력 계약 유지, 마이그레이션 암묵 규칙 복원, UI 도달 가능 시나리오, 기존 오류와 신규 회귀 분리)를 반영해 3단 대조(`Before baseline → Compare verify/brief → Challenge review/import`)로 확장했다.
+
+- **`internal/gitx`**: `Export`를 `cat-file --batch` O(1) 메모리 스트리밍으로 전환, `WithWorktree`(임시 detached worktree), `IsAncestor` 추가. `ResolveBase` 후보를 `origin/HEAD → origin/main → main → origin/master → master`로 넓히고 `base == HEAD`는 `exit 3`으로 거부.
+- **`internal/markdown`**: 펜스 코드블록(` ``` `, `~~~`)과 다중 백틱 인라인 스팬을 인식하는 CommonMark 파서로 교체해 백틱 홀짝 뒤집힘을 제거하고 `path#La-Lb`와 본문 SHA-256 다이제스트 지원.
+- **`internal/baseline`**: `assay-harness baseline [--base <ref>] [--worktree] -- <cmd>`로 기준선 종료 코드와 결정론적 테스트 실패 식별자(Go·pytest·Jest/Vitest·Cargo·Gradle/JUnit·Node)를 저장하고 `verify`가 `parity_pass` · `fixed` · `unchanged_fail` · `unparsed_fail` · `regressed` 델타를 계산.
+- **`internal/verify`**: 서브프로젝트 `cwd`(`RelDir`) 보존, 실행 명령·`cwd`·기준선 델타를 접기 위 사실 줄에 전면 노출, `assay-harness brief`로 테스트 재실행 없이 참조·리뷰 신선도 갱신(`last-verify.json` 대조, 미검증 시 `exit 1`), `--lang ko|en`·`ASSAY_HARNESS_DIR` 지원, 훅 프로세스 그룹 정리(`Setpgid`) 및 `verify.JSON` 하위 호환 Wide-Event 필드(`version`, `cwd`, `command`, `baseline`, `brief.digest`) 추가.
+- **`internal/review`**: 동일 `(HEAD, base)` 순차 리뷰 결과 병합, `assay-harness review import [--base <ref>] <round-dir>...`로 외부 `clean-review/round/v1` 라운드 체인(`impl`→`delta`), 리뷰어 완료/waive, 모든 지적의 처리(`fix` 조상 커밋 검증·`reject`·`defer`·`duplicate`)를 결정론적으로 검증해 리포트 작성(미해결 시 `exit 1`).
+- **문서 사이트(`site/`)**: 2.13MB Three.js 의존성을 제거하고 무의존성 순수 WebGL 셰이더로 교체, `verify_page.mjs`가 실제 빌드 산출물 `site/dist/`를 검증.
 
 ## 근거·착안
 

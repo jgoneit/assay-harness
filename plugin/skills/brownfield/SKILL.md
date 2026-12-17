@@ -1,14 +1,19 @@
 ---
 name: brownfield
-description: Change existing code whose current behaviour, callers or data you do not fully know, such as legacy modules, shared tables, or contracts no test pins. Produces the consumers of what you change, the current behaviour pinned where it can be observed, a comparison with real data, and an honest account of what could not be observed.
+description: Change existing code whose current behaviour, callers, implicit business rules, or UI reachability are not pinned by tests — such as SQL injection hardening (MyBatis), legacy migrations, UI regression fixes, or shared tables. Use BEFORE editing code to pin caller input contracts, rule parity ledgers, reachable user flows, and a base-commit baseline.
 ---
 
 # brownfield
 
-A good result has these parts, each reported in the brief's fold, with what could not be observed among what was not checked; questions go under 정해 주세요. On Track 2, also pass the consumers to the review as context.
+Use this before editing code. Keep working recon notes in `$(git rev-parse --path-format=absolute --git-path assay-harness)/recon.md` (untracked), summarize them in the brief's `<details>` fold, raise unclear legacy rules under `정해 주세요` (`[ASK]`), and pass the recon file to Track 2 review as context.
 
-- **Consumers**: everything that reads or writes what you change, including what a text search misses: fields an API returns, database columns, serialized formats, code in another language that reads the same bytes, feature flags, and callers several layers away.
-- **Current behaviour pinned** at the outer boundary where it can be observed (an API response, a query result, a batch output), each part marked keep, change or unclear. For unclear behaviour, the commit and pull request that introduced it have been read. What the history does not answer becomes `[ASK]` under 정해 주세요, and what you infer is labelled as inference.
-- **Real data compared** where you can reach it (schema, sample rows, counts): the nulls, legacy codes, duplicates or unit mismatches that the code does not show, and which assumption the data confirmed.
-- **What could not be observed**, said plainly, with what protects it instead: a seam pull request that changes no behaviour, a dry run, a flag or a staged rollout. A test that only exercises mocks is not evidence of current behaviour.
-- **Mocks** only at boundaries that are separate in production too, each named in the brief.
+## Pre-edit pins (pick what matches the change)
+
+- **Caller & Input Contract Matrix** (security/SQL hardening, API or query refactors): trace callers across controllers, mappers, batches, UI, and external consumers beyond text search. List real existing input shapes that must keep working (e.g. compound `ORDER BY`, empty string vs `null`, legacy codes) alongside inputs that must now be rejected or parameterized. Verify both halves: legitimate inputs stay equivalent to `base` and attack/invalid inputs fail safely.
+- **Rule Parity Ledger** (legacy migrations and rewrites): enumerate every legacy branch, exception, null/rounding order, and side effect before rewriting, tagging each row:
+  - `KEEP` -> mapped 1:1 to new `path:line` and test name (an unmapped `KEEP` row is incomplete);
+  - `CHANGE` -> intentional behaviour change with reason;
+  - `UNCLEAR -> [ASK]` -> existing behaviour you cannot confirm as intended or buggy (check git history/PRs first; never silently drop it as "cleanup").
+- **Reachable Flow & Before/After Delta** (UI and end-to-end regressions): start from real routes, auth guards, and state transitions to identify user-reachable paths instead of isolated mocked components. Record observable before/after evidence (real DOM/network/console state or browser snapshots) and separate pre-existing errors from new regressions via `assay-harness baseline`.
+- **Deterministic Linter/Checker Ratchet**: when fixing a recurring defect class (e.g. unsafe `${...}` interpolation or forbidden boundary calls), encode a deterministic check into the project's test/lint command run by `assay-harness verify` rather than relying on prose reminders.
+- **Real data & honest blind spots**: compare against reachable schema/sample rows where possible; state plainly what could not be observed and what protects it (seam PR, dry run, flag, or staged rollout). Mock only boundaries that are separate in production, and name every mock in the brief.

@@ -21,8 +21,8 @@ import (
 	"github.com/jgoneit/assay-harness/internal/verify"
 )
 
-var Reviewers = []string{"claude", "codex"} // reviewer names §7-1 allows
-var Timeout = 10 * time.Minute              // how long one reviewer may run (§7-8); tests lower it
+var Reviewers = []string{"claude", "codex"} // standalone CLI reviewer names allowed by review
+var Timeout = 10 * time.Minute              // how long one reviewer may run; tests lower it
 
 type RunOptions struct {
 	Dir, Base, Context string    // start dir, --base ("" = verify rule), --context abs path ("" = none)
@@ -31,7 +31,7 @@ type RunOptions struct {
 }
 
 type Outcome struct {
-	Reviewer, Status, Output string // Status: "ok" or "unavailable: <reason>"; Output "" when unavailable
+	Reviewer, Status, Output string // Status: "ok", "waived: <reason>", or "unavailable: <reason>"
 }
 
 type Report struct {
@@ -40,7 +40,8 @@ type Report struct {
 	Outcomes         []Outcome // in the order of the reviewers
 }
 
-// Run is assay-harness review (§7). It returns the exit code of §7-10.
+// Run runs standalone read-only reviewers against a snapshot of committed HEAD and writes or
+// merges their report into <private>/reviews/<tree12>.md.
 func Run(o RunOptions) (r Report, code int, err error) {
 	top, err := gitx.Run(o.Dir, "rev-parse", "--show-toplevel")
 	if err != nil {
@@ -65,10 +66,16 @@ func Run(o RunOptions) (r Report, code int, err error) {
 	if err != nil {
 		return r, verify.GitFailure(err), err
 	}
-	before, err := gitx.Capture(root) // the origin a review must not change (§7-6)
+	if r.Base == r.Head {
+		return r, verify.ExitRefused, fmt.Errorf("base equals HEAD (%.7s); create a branch or pass --base <commit>", r.Head)
+	}
+	before, err := gitx.Capture(root)
 	tree, terr := gitx.Peel(root, r.Head, "tree")
 	private, perr := verify.PrivateDir(root)
-	if err = cmp.Or(err, terr, perr); err != nil || before.Head != r.Head { // a checkout while starting is a change
+	if errors.Is(perr, verify.ErrPrivateDirUsage) {
+		return r, verify.ExitUsage, perr
+	}
+	if err = cmp.Or(err, terr, perr); err != nil || before.Head != r.Head {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("HEAD moved while the review was starting"))
 	}
 	if len(before.Status) > 0 && o.Stderr != nil {
@@ -98,7 +105,8 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitChanged, cmp.Or(err, errors.New("the review changed the original repository"))
 	}
 	path := filepath.Join(private, "reviews", tree[:min(len(tree), 12)]+".md")
-	if err = verify.WriteFile(path, formatReport(r)); err != nil {
+	merged := mergeExistingReport(path, r)
+	if err = verify.WriteFile(path, formatReport(merged)); err != nil {
 		return r, verify.ExitChanged, err
 	}
 	r.Path = path
@@ -106,6 +114,73 @@ func Run(o RunOptions) (r Report, code int, err error) {
 		return r, verify.ExitPass, nil
 	}
 	return r, verify.ExitChanged, errors.New("all reviewers unavailable")
+}
+
+// mergeExistingReport preserves prior reviewer outcomes for the exact same (Head, Base)
+// so sequential single-reviewer runs accumulate instead of overwriting one another.
+func mergeExistingReport(path string, cur Report) Report {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return cur
+	}
+	prefix := fmt.Sprintf("HEAD `%s`\nbase `%s`\n", cur.Head, cur.Base)
+	s := string(b)
+	if !strings.HasPrefix(s, prefix) {
+		return cur
+	}
+	prior := parseReportOutcomes(s)
+	if len(prior) == 0 {
+		return cur
+	}
+	replaced := make(map[string]bool, len(cur.Outcomes))
+	for _, o := range cur.Outcomes {
+		replaced[o.Reviewer] = true
+	}
+	var combined []Outcome
+	for _, p := range prior {
+		if !replaced[p.Reviewer] {
+			combined = append(combined, p)
+		}
+	}
+	combined = append(combined, cur.Outcomes...)
+	cur.Outcomes = combined
+	return cur
+}
+
+func parseReportOutcomes(s string) []Outcome {
+	header, rest, _ := strings.Cut(s, "\n\n## ")
+	statusByName := map[string]string{}
+	var order []string
+	for _, line := range strings.Split(header, "\n") {
+		if !strings.HasPrefix(line, "| ") || strings.HasPrefix(line, "| reviewer |") || strings.HasPrefix(line, "| --- |") {
+			continue
+		}
+		trimmed := strings.TrimSuffix(strings.TrimPrefix(line, "| "), " |")
+		name, status, ok := strings.Cut(trimmed, " | ")
+		if !ok || name == "" {
+			continue
+		}
+		statusByName[name] = status
+		order = append(order, name)
+	}
+	bodyByName := map[string]string{}
+	if rest != "" {
+		for _, sec := range strings.Split(rest, "\n\n## ") {
+			name, body, ok := strings.Cut(sec, "\n\n")
+			if ok {
+				bodyByName[strings.TrimSpace(name)] = strings.TrimRight(body, "\r\n")
+			}
+		}
+	}
+	out := make([]Outcome, 0, len(order))
+	for _, name := range order {
+		body := bodyByName[name]
+		if body == "(unavailable)" {
+			body = ""
+		}
+		out = append(out, Outcome{Reviewer: name, Status: statusByName[name], Output: body})
+	}
+	return out
 }
 
 func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome {
@@ -120,13 +195,13 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 	var stdout, stderr bytes.Buffer
 	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.WaitDelay, cmd.SysProcAttr = src, &stdout, &stderr, time.Second, &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdin = bytes.NewReader(packet)
-	cmd.Env = append(os.Environ(), "GIT_DIR="+os.DevNull) // git does not look for a repository in the snapshot
+	cmd.Env = append(os.Environ(), "GIT_DIR="+os.DevNull)
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	err := cmd.Run()
-	if cmd.Process != nil { // also after a normal exit: a child left behind could write after the origin check
+	if cmd.Process != nil {
 		_ = cmd.Cancel()
 	}
-	if errors.Is(err, exec.ErrWaitDelay) { // only after a 0 exit: a child held the output open and is killed above
+	if errors.Is(err, exec.ErrWaitDelay) {
 		err = nil
 	}
 	if err != nil {
@@ -134,9 +209,19 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() >= 0 {
 			reason = fmt.Sprintf("exit %d", ee.ExitCode())
 		}
+		var lines []string
 		for l := range strings.SplitSeq(stderr.String(), "\n") {
 			if l = strings.TrimSpace(l); l != "" {
-				reason = l
+				lines = append(lines, l)
+			}
+		}
+		if len(lines) > 0 {
+			reason = lines[len(lines)-1]
+			if len(lines) > 1 {
+				prev := lines[len(lines)-2]
+				if len(reason)+len(prev)+4 <= 180 {
+					reason = reason + " (" + prev + ")"
+				}
 			}
 		}
 		if errors.Is(err, context.DeadlineExceeded) || (cmd.Process != nil && errors.Is(ctx.Err(), context.DeadlineExceeded)) {

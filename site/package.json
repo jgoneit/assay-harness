@@ -1,11 +1,12 @@
 {
   "name": "assay-harness-docs",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Developer-focused Overview and 3-column Guide Docs for assay-harness with restrained Nano Banana 3 + Three.js GLSL hero light-field.",
+  "description": "Developer-focused Overview and 3-column Guide Docs for assay-harness v0.2.0 with a zero-dependency vanilla WebGL GLSL hero light-field.",
   "scripts": {
     "start": "node scripts/serve.mjs",
+    "start:dist": "node scripts/serve.mjs --dist",
     "build": "node scripts/build.mjs",
     "generate:assets": "node scripts/generate_assets_vertex.mjs",
     "verify": "node scripts/verify_page.mjs"
@@ -14,8 +15,5 @@
     "@google/genai": "^3.8.0",
     "playwright": "^1.52.0",
     "sharp": "^0.35.6"
-  },
-  "dependencies": {
-    "three": "^0.187.0"
   }
 }

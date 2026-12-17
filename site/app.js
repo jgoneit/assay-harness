@@ -1,25 +1,27 @@
 /**
  * Dual-view controller for assay-harness Overview (#overview) and
- * 3-column Guide Docs (#docs/<slug>), plus Cmd/Ctrl+K instant search.
+ * 3-column Guide Docs (#docs/<slug>), plus Cmd/Ctrl+K tokenized instant search.
  *
  * Binds all DOM controls synchronously before initializing the subtle
- * Three.js hero GLSL shader so interactive controls never block on WebGL/network.
+ * vanilla WebGL hero GLSL shader so interactive controls never block on WebGL/network.
  */
 
 import { DOC_CHAPTERS, INSTALL_COMMANDS, PR_WORKBENCH } from './docs-data.js';
 import { initHeroShader } from './three-hero.js';
 
 const CHAPTER_MAP = new Map(DOC_CHAPTERS.map((ch) => [ch.slug, ch]));
+const DEFAULT_TITLE = 'assay-harness: 기준선 대조와 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드';
 
 function stripInlineFormatting(text) {
   return String(text || '')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|#)[^)\s]+\)/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1');
 }
 
 function appendFormattedText(parent, text) {
   const source = String(text || '');
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|#)[^)\s]+\))/g;
   let lastIndex = 0;
   for (const match of source.matchAll(pattern)) {
     const start = match.index ?? 0;
@@ -29,13 +31,26 @@ function appendFormattedText(parent, text) {
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       const strong = document.createElement('strong');
-      strong.textContent = token.slice(2, -2);
+      appendFormattedText(strong, token.slice(2, -2));
       parent.appendChild(strong);
     } else if (token.startsWith('`') && token.endsWith('`')) {
       const code = document.createElement('code');
       code.className = 'inline-code';
       code.textContent = token.slice(1, -1);
       parent.appendChild(code);
+    } else if (token.startsWith('[')) {
+      const splitIdx = token.indexOf('](');
+      const label = token.slice(1, splitIdx);
+      const href = token.slice(splitIdx + 2, -1);
+      const a = document.createElement('a');
+      a.className = 'inline-link';
+      a.href = href;
+      a.textContent = label;
+      if (href.startsWith('http://') || href.startsWith('https://')) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      }
+      parent.appendChild(a);
     }
     lastIndex = start + token.length;
   }
@@ -261,6 +276,7 @@ function buildSearchIndex() {
       sectionId: null,
       group: ch.group,
       title: ch.title,
+      titleLower: ch.title.toLowerCase(),
       snippet: ch.shortDesc,
       haystack: `${ch.group} ${ch.title} ${ch.shortDesc} ${plainSummary}`.toLowerCase(),
     });
@@ -279,6 +295,7 @@ function buildSearchIndex() {
         sectionId: sec.id,
         group: ch.title,
         title: sec.heading,
+        titleLower: `${ch.title} ${sec.heading}`.toLowerCase(),
         snippet: stripInlineFormatting(sec.paragraphs?.[0] || ch.shortDesc).slice(0, 96),
         haystack: `${ch.title} ${textParts.join(' ')}`.toLowerCase(),
       });
@@ -304,6 +321,12 @@ async function initApp() {
   let currentView = 'overview';
   let currentSlug = 'quickstart';
   let tocObserver = null;
+
+  const params = new URLSearchParams(window.location.search);
+  const isScreenshotMode = params.get('screenshot') === '1';
+  const forceReducedMotion = params.get('reducedMotion') === '1';
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isReducedMotion = () => forceReducedMotion || motionQuery.matches;
 
   // 1. Header scroll state (borderless transparent at y=0 on Overview, frosted surface once scrolled)
   const syncHeaderScroll = () => {
@@ -341,7 +364,11 @@ async function initApp() {
 
     const activePane = wbPanes.find((p) => p.dataset.wbPane === mode);
     activePane?.querySelectorAll('[data-wb-inspect]').forEach((el) => {
-      el.classList.toggle('is-selected', el.dataset.wbInspect === key);
+      const selected = el.dataset.wbInspect === key;
+      el.classList.toggle('is-selected', selected);
+      if (el.getAttribute('role') === 'button') {
+        el.setAttribute('aria-pressed', String(selected));
+      }
     });
   }
 
@@ -420,6 +447,7 @@ async function initApp() {
   function renderDocChapter(slug, targetSectionId = null) {
     const chapter = CHAPTER_MAP.get(slug) || DOC_CHAPTERS[0];
     currentSlug = chapter.slug;
+    document.title = `${chapter.title} · assay-harness 가이드`;
 
     const closeMobile = () => {
       if (docsMobileNav) docsMobileNav.open = false;
@@ -494,10 +522,7 @@ async function initApp() {
       tocA.textContent = sec.heading;
       tocA.addEventListener('click', (e) => {
         e.preventDefault();
-        const reduced =
-          new URLSearchParams(window.location.search).get('reducedMotion') === '1' ||
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        secEl.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+        secEl.scrollIntoView({ behavior: isReducedMotion() ? 'instant' : 'smooth', block: 'start' });
         history.replaceState(null, '', `#docs/${chapter.slug}/${sec.id}`);
       });
       tocFrag.appendChild(tocA);
@@ -567,7 +592,7 @@ async function initApp() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  // 6. Dual-View Hash Router (#overview vs #docs/<slug>[/<section>])
+  // 6. Dual-View Hash Router (#overview, #overview-*, vs #docs/<slug>[/<section>])
   function applyRouteFromHash() {
     const raw = (window.location.hash || '#overview').replace(/^#/, '');
     if (raw.startsWith('docs')) {
@@ -582,9 +607,18 @@ async function initApp() {
     } else {
       currentView = 'overview';
       document.documentElement.dataset.view = 'overview';
+      document.title = DEFAULT_TITLE;
       if (viewOverview) viewOverview.hidden = false;
       if (viewDocs) viewDocs.hidden = true;
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      const anchorEl = raw && raw !== 'overview' && raw.startsWith('overview-') ? document.getElementById(raw) : null;
+      if (anchorEl) {
+        anchorEl.scrollIntoView({
+          behavior: isScreenshotMode || isReducedMotion() ? 'instant' : 'smooth',
+          block: 'start',
+        });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
     }
 
     navModeLinks.forEach((link) => {
@@ -598,14 +632,15 @@ async function initApp() {
     syncHeaderScroll();
   }
 
-  const params = new URLSearchParams(window.location.search);
-  const isScreenshotMode = params.get('screenshot') === '1';
-  const forceReducedMotion = params.get('reducedMotion') === '1';
-  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const isReducedMotion = () => forceReducedMotion || motionQuery.matches;
-
   function onHashChange() {
-    if (!isScreenshotMode && !isReducedMotion() && typeof document.startViewTransition === 'function') {
+    const raw = (window.location.hash || '#overview').replace(/^#/, '');
+    const stayingInOverviewAnchor = currentView === 'overview' && raw.startsWith('overview-');
+    if (
+      !stayingInOverviewAnchor &&
+      !isScreenshotMode &&
+      !isReducedMotion() &&
+      typeof document.startViewTransition === 'function'
+    ) {
       document.startViewTransition(() => {
         applyRouteFromHash();
       });
@@ -641,10 +676,19 @@ async function initApp() {
 
   function renderSearchResults(query) {
     if (!searchResults) return;
-    const q = query.trim().toLowerCase();
-    currentMatches = q
-      ? searchIndex.filter((e) => e.haystack.includes(q)).slice(0, 12)
-      : searchIndex.filter((e) => e.sectionId === null);
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length > 0) {
+      currentMatches = searchIndex
+        .filter((e) => tokens.every((t) => e.haystack.includes(t)))
+        .sort((a, b) => {
+          const score = (e) =>
+            tokens.reduce((acc, t) => acc + (e.titleLower.includes(t) ? 3 : 0), 0) + (e.sectionId === null ? 1 : 0);
+          return score(b) - score(a);
+        })
+        .slice(0, 12);
+    } else {
+      currentMatches = searchIndex.filter((e) => e.sectionId === null);
+    }
     activeResultIdx = 0;
 
     if (currentMatches.length === 0) {
@@ -744,7 +788,7 @@ async function initApp() {
     }
   });
 
-  // 8. Initialize restrained Three.js hero light-field shader asynchronously (non-blocking)
+  // 8. Initialize zero-dependency vanilla WebGL hero light-field shader asynchronously (non-blocking)
   heroShader = await initHeroShader(document.getElementById('hero-webgl'));
   heroShader.setActiveView(currentView);
 

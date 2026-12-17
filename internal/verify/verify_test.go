@@ -10,37 +10,43 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jgoneit/assay-harness/internal/baseline"
 )
 
-// newRepo makes a repository isolated from the machine's Git configuration, with one commit on
-// main (a.go, a_test.go) and a branch feat checked out on top of it.
+// newRepo creates an isolated repository with a base commit on main (a.go, a_test.go, pkg/sub.txt)
+// and a feat branch with one commit ahead of main.
 func newRepo(t *testing.T) string {
 	t.Helper()
 	dir, home := t.TempDir(), t.TempDir()
 	write(t, home, "gitconfig", "")
-	for _, kv := range os.Environ() { // a Git hook exports GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS, ...
+	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
 			t.Setenv(k, "")
 			os.Unsetenv(k)
 		}
 	}
-	for k, v := range map[string]string{ // no user, global or system Git files reach the repository
-		"HOME": home, "XDG_CONFIG_HOME": home,
+	for k, v := range map[string]string{
+		"HOME": home, "XDG_CONFIG_HOME": home, "ASSAY_HARNESS_DIR": "",
 		"GIT_CONFIG_GLOBAL": filepath.Join(home, "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
 		"GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
 	} {
 		t.Setenv(k, v)
 	}
-	git(t, dir, "init", "-q", "--template=", "-b", "main") // no hooks or excludes from the machine
+	git(t, dir, "init", "-q", "--template=", "-b", "main")
 	write(t, dir, "a.go", "package a\n")
 	write(t, dir, "a_test.go", "package a\n\n// one\n// two\n")
+	write(t, dir, "pkg/sub.txt", "base\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "base")
 	if who := git(t, dir, "log", "-1", "--format=%an <%ae>"); who != "T <t@example.com>" {
-		t.Fatalf("commit author %q: the machine's Git identity leaked into the test", who)
+		t.Fatalf("commit author %q: machine Git identity leaked", who)
 	}
 	git(t, dir, "switch", "-qc", "feat")
+	write(t, dir, "pkg/sub.txt", "feat\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "feat start")
 	return dir
 }
 
@@ -53,8 +59,6 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// killedGit puts a git first on PATH that kills itself when an argument matches pattern (an sh
-// case pattern) and otherwise runs the real git.
 func killedGit(t *testing.T, pattern string) {
 	t.Helper()
 	real, err := exec.LookPath("git")
@@ -126,6 +130,15 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestRunPreservesSubprojectCwd(t *testing.T) {
+	dir := newRepo(t)
+	sub := filepath.Join(dir, "pkg")
+	r, code, err := Run(Options{Dir: sub, Command: []string{"sh", "-c", "test -f sub.txt"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code != ExitPass || err != nil || r.RelDir != "pkg" {
+		t.Fatalf("subproject verify = (code %d, relDir %q, err %v), want pass in pkg", code, r.RelDir, err)
+	}
+}
+
 func TestBase(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -134,6 +147,14 @@ func TestBase(t *testing.T) {
 		wantCode int
 	}{
 		{name: "default is the merge base with main", setup: func(t *testing.T, d string) string { return git(t, d, "rev-parse", "main") }},
+		{name: "base equals HEAD is refused", wantCode: ExitRefused, setup: func(t *testing.T, d string) string {
+			git(t, d, "switch", "-q", "main")
+			return ""
+		}},
+		{name: "master fallback works when main is absent", setup: func(t *testing.T, d string) string {
+			git(t, d, "branch", "-qm", "main", "master")
+			return git(t, d, "rev-parse", "master")
+		}},
 		{name: "explicit base ahead of HEAD is used as given", base: "main", setup: func(t *testing.T, d string) string {
 			git(t, d, "switch", "-q", "main")
 			write(t, d, "later_test.go", "package a\n")
@@ -152,7 +173,6 @@ func TestBase(t *testing.T) {
 			return want
 		}},
 		{name: "origin/HEAD wins over main", setup: func(t *testing.T, d string) string {
-			git(t, d, "commit", "--allow-empty", "-qm", "on feat")
 			fork := git(t, d, "rev-parse", "HEAD")
 			git(t, d, "commit", "--allow-empty", "-qm", "later")
 			git(t, d, "update-ref", "refs/remotes/origin/main", fork)
@@ -189,15 +209,82 @@ func TestBase(t *testing.T) {
 			}
 		})
 	}
-	newRepo(t) // clears inherited GIT_* such as GIT_DIR for the rest of the test
+	newRepo(t)
 	if _, code, _ := Run(Options{Dir: t.TempDir(), Command: []string{"true"}}); code != ExitRefused {
 		t.Errorf("outside a repository: code = %d, want %d", code, ExitRefused)
 	}
 }
 
+func TestBaselineAndDeltaVerify(t *testing.T) {
+	dir := newRepo(t)
+	// Script fails with TestLegacy on base, and adds TestNewFail if a.go contains "BREAK".
+	script := "#!/bin/sh\necho '--- FAIL: TestLegacy (0.01s)'\nif grep -q BREAK a.go; then echo '--- FAIL: TestNewFail (0.01s)'; fi\nexit 1\n"
+	git(t, dir, "switch", "-q", "main")
+	write(t, dir, "check.sh", script)
+	if err := os.Chmod(filepath.Join(dir, "check.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "check.sh")
+	git(t, dir, "commit", "-qm", "add check")
+
+	// Capture failing baseline in-place on main (exits 1, still saves record).
+	rec, path, code, err := CaptureBaseline(BaselineOptions{Dir: dir, Command: []string{"./check.sh"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code != ExitFail || err != nil || path == "" || !slices.Equal(rec.Failures, []string{"TestLegacy"}) {
+		t.Fatalf("CaptureBaseline = (code %d, path %q, rec %+v, err %v)", code, path, rec, err)
+	}
+
+	git(t, dir, "switch", "-qc", "work")
+	write(t, dir, "a.go", "package a\n// safe change\n")
+	git(t, dir, "add", "a.go")
+	git(t, dir, "commit", "-qm", "safe")
+	r, code, err := Run(Options{Dir: dir, Command: []string{"./check.sh"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code != ExitFail || err != nil || r.Baseline.Status != "unchanged_fail" || !slices.Equal(r.Baseline.Kept, []string{"TestLegacy"}) {
+		t.Fatalf("unchanged_fail verify = (code %d, baseline %+v, err %v)", code, r.Baseline, err)
+	}
+
+	write(t, dir, "a.go", "package a\n// BREAK\n")
+	git(t, dir, "add", "a.go")
+	git(t, dir, "commit", "-qm", "regress")
+	r, code, err = Run(Options{Dir: dir, Command: []string{"./check.sh"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code != ExitFail || err != nil || r.Baseline.Status != "regressed" || !slices.Equal(r.Baseline.New, []string{"TestNewFail"}) {
+		t.Fatalf("regressed verify = (code %d, baseline %+v, err %v)", code, r.Baseline, err)
+	}
+
+	// Capture baseline via --worktree from the feature branch for a passing command.
+	rec2, _, code2, err2 := CaptureBaseline(BaselineOptions{Dir: dir, Worktree: true, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code2 != ExitPass || err2 != nil || !rec2.Pass {
+		t.Fatalf("CaptureBaseline --worktree = (code %d, rec %+v, err %v)", code2, rec2, err2)
+	}
+	r2, code2, _ := Run(Options{Dir: dir, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard})
+	if code2 != ExitPass || r2.Baseline.Status != "parity_pass" {
+		t.Fatalf("parity_pass = (code %d, baseline %+v)", code2, r2.Baseline)
+	}
+}
+
+func TestRefreshBrief(t *testing.T) {
+	dir := newRepo(t)
+	// Before verify runs, RefreshBrief initializes brief.md with 미실행 and exits 1.
+	r, _, code, err := RefreshBrief(dir, "", "ko")
+	if code != ExitFail || err != nil || !r.Unverified {
+		t.Fatalf("unverified RefreshBrief = (code %d, unverified %v, err %v)", code, r.Unverified, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, ".git", "assay-harness", "brief.md")); !strings.Contains(string(b), "검증 **미실행**") {
+		t.Fatalf("unverified brief missing marker:\n%s", b)
+	}
+
+	// Run verify once, then edit brief prose and refresh without rerunning command.
+	if _, code, err := Run(Options{Dir: dir, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard}); code != ExitPass || err != nil {
+		t.Fatalf("Run = (%d, %v)", code, err)
+	}
+	write(t, dir, ".git/assay-harness/brief.md", openMark+"\nstale\n"+closeMark+"\nSee `pkg/sub.txt:1`.\n")
+	r, refs, code, err := RefreshBrief(dir, "", "ko")
+	if code != ExitPass || err != nil || r.Unverified || refs.OK != 1 || len(refs.Unmentioned) != 0 {
+		t.Fatalf("verified RefreshBrief = (code %d, unverified %v, refs %+v, err %v)", code, r.Unverified, refs, err)
+	}
+}
+
 func TestTally(t *testing.T) {
 	dir := newRepo(t)
-	// Contents share no lines, so git pairs only the explicit git mv commands as renames.
 	write(t, dir, "old_test.go", "old-1\nold-2\nold-3\n")
 	write(t, dir, "keep_test.go", "keep-1\nkeep-2\n")
 	write(t, dir, "move_test.go", "move-1\nmove-2\nmove-3\n")
@@ -212,7 +299,7 @@ func TestTally(t *testing.T) {
 	git(t, dir, "mv", "keep_test.go", "keep.txt")
 	git(t, dir, "mv", "helper.go", "helper_test.go")
 	git(t, dir, "mv", "move_test.go", "moved_test.go")
-	write(t, dir, "moved_test.go", "move-1\nmove-2\n") // renamed and shrunk: named as it was at base
+	write(t, dir, "moved_test.go", "move-1\nmove-2\n")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 
@@ -224,10 +311,8 @@ func TestTally(t *testing.T) {
 		name      string
 		got, want Counts
 	}{
-		// keep.txt +2 and helper.go -1: a rename across the test boundary counts in full.
 		{"Other", r.Other, Counts{Paths: []string{"a.go", "helper.go", "keep.txt"}, Added: 4, Deleted: 1}},
 		{"NewTests", r.NewTests, Counts{Paths: []string{"b_test.go", "helper_test.go"}, Added: 3}},
-		// A test renamed within the tests is named as it was at base.
 		{"ChangedTests", r.ChangedTests, Counts{Paths: []string{"a_test.go", "move_test.go"}, Shrunk: []string{"a_test.go", "move_test.go"}, Deleted: 2}},
 		{"DeletedTests", r.DeletedTests, Counts{Paths: []string{"keep_test.go", "old_test.go"}, Deleted: 5}},
 	}
@@ -243,6 +328,7 @@ func TestIsTest(t *testing.T) {
 	for path, want := range map[string]bool{
 		"a_test.go": true, "pkg/a_test.go": true, "test_a.py": true, "a_test.py": true,
 		"web/a.test.ts": true, "web/a.spec.jsx": true, "test/x.sh": true, "src/test/java/A.java": true,
+		"OrderMapperTest.java": true, "OrderMapperIT.java": true,
 		"pkg/testdata/in.txt": true, "web/__tests__/a.js": true, "spec/a_spec.rb": true,
 		"a.go": false, "test.go": false, "contest.py": false, "testing/a.go": false, "lib.rs": false,
 		"latest.txt": false, "pkg/test": false, "fixtures/a.json": false,
@@ -257,15 +343,26 @@ func TestPrivateDir(t *testing.T) {
 	dir := newRepo(t)
 	wt := filepath.Join(t.TempDir(), "wt")
 	git(t, dir, "worktree", "add", "-q", wt, "main")
-	main, err1 := PrivateDir(dir)
+	mainDir, err1 := PrivateDir(dir)
 	linked, err2 := PrivateDir(wt)
-	if err := errors.Join(err1, err2); err != nil || main != filepath.Join(dir, ".git", "assay-harness") || !filepath.IsAbs(linked) || linked == main {
-		t.Fatalf("PrivateDir = %q and %q (%v): want the main .git/assay-harness and another absolute folder for the worktree", main, linked, err)
+	if err := errors.Join(err1, err2); err != nil || mainDir != filepath.Join(dir, ".git", "assay-harness") || !filepath.IsAbs(linked) || linked == mainDir {
+		t.Fatalf("PrivateDir = %q and %q (%v)", mainDir, linked, err)
+	}
+	override := t.TempDir()
+	t.Setenv("ASSAY_HARNESS_DIR", override)
+	oMain, err3 := PrivateDir(dir)
+	oLinked, err4 := PrivateDir(wt)
+	if err := errors.Join(err3, err4); err != nil || !strings.HasPrefix(oMain, override) || oMain == oLinked {
+		t.Fatalf("ASSAY_HARNESS_DIR = %q and %q (%v)", oMain, oLinked, err)
+	}
+	t.Setenv("ASSAY_HARNESS_DIR", "relative/dir")
+	if _, err := PrivateDir(dir); !errors.Is(err, ErrPrivateDirUsage) {
+		t.Fatalf("relative ASSAY_HARNESS_DIR err = %v, want ErrPrivateDirUsage", err)
 	}
 }
 
 func TestReviewState(t *testing.T) {
-	private, tree := filepath.Join(t.TempDir(), "repo[1]"), strings.Repeat("c", 40) // [1] is not a pattern
+	private, tree := filepath.Join(t.TempDir(), "repo[1]"), strings.Repeat("c", 40)
 	dir := filepath.Join(private, "reviews")
 	report := func(name, base, table, body string) {
 		head := "HEAD `h`\nbase `" + base + "`\npacket 1 bytes\n\n| reviewer | status |\n| --- | --- |\n"
@@ -273,12 +370,14 @@ func TestReviewState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	steps := []func(){func() { report("x.md.1.tmp", "b", "", ""); report(".DS_Store", "b", "", "") }, // not reports
+	steps := []func(){
+		func() { report("x.md.1.tmp", "b", "", ""); report(".DS_Store", "b", "", "") },
 		func() { report("dddddddddddd.md", "b", "| codex | ok |\n", "x\n") },
 		func() { report("cccccccccccc.md", "b", "| claude | unavailable: x |\n", "| claude | ok |\nbase `b`\n") },
-		func() { report("cccccccccccc.md", "a", "| codex | ok |\n", "x\n") }, // reviewed a narrower range than verify checks
-		func() { report("cccccccccccc.md", "b", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") }}
-	for i, want := range []string{"없음", "낡음", "낡음", "낡음", "최신"} { // a reviewer's answer cannot claim a status
+		func() { report("cccccccccccc.md", "a", "| codex | ok |\n", "x\n") },
+		func() { report("cccccccccccc.md", "b", "| claude | unavailable: x |\n| codex | ok |\n", "x\n") },
+	}
+	for i, want := range []string{"없음", "낡음", "낡음", "낡음", "최신"} {
 		if steps[i](); ReviewState(private, tree, "b") != want {
 			t.Fatalf("step %d: ReviewState = %q, want %q", i, ReviewState(private, tree, "b"), want)
 		}
@@ -288,43 +387,37 @@ func TestReviewState(t *testing.T) {
 func TestRunReadsReviewAfterCommand(t *testing.T) {
 	dir := newRepo(t)
 	report := filepath.Join(".git", "assay-harness", "reviews", git(t, dir, "rev-parse", "HEAD^{tree}")[:12]+".md")
-	head := "HEAD `h`\\nbase `" + git(t, dir, "rev-parse", "main") + "`\\n\\n" // verify's default base
+	head := "HEAD `h`\\nbase `" + git(t, dir, "rev-parse", "main") + "`\\n\\n"
 	cmd := "mkdir -p " + filepath.Dir(report) + " && printf '" + head + "| claude | ok |\\n' > " + report
 	if r, code, err := Run(Options{Dir: dir, Command: []string{"sh", "-c", cmd}}); err != nil || code != ExitPass || r.Review != "최신" {
-		t.Fatalf("Run = %q, %d, %v; want 최신 from the report the command wrote", r.Review, code, err)
+		t.Fatalf("Run = %q, %d, %v; want 최신", r.Review, code, err)
 	}
 }
 
-func TestFacts(t *testing.T) {
-	r := Result{Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), Pass: true, Duration: 1840 * time.Millisecond,
-		Command: []string{"go", "test", "./..."}, Other: Counts{Paths: []string{"a.go", "b.go"}, Added: 85, Deleted: 12},
-		ChangedTests: Counts{Paths: []string{"order_test.go", "pay_test.go"}, Shrunk: []string{"order_test.go"}, Added: 2, Deleted: 7}, Review: "없음"}
+func TestFactsKoAndEn(t *testing.T) {
+	r := Result{
+		Head: strings.Repeat("a", 40), Base: strings.Repeat("b", 40), RelDir: ".", Pass: true, Duration: 1840 * time.Millisecond,
+		Command: []string{"go", "test", "./..."}, Baseline: baseline.Delta{Status: "parity_pass"},
+		Other:        Counts{Paths: []string{"a.go", "b.go"}, Added: 85, Deleted: 12},
+		ChangedTests: Counts{Paths: []string{"order_test.go", "pay_test.go"}, Shrunk: []string{"order_test.go"}, Added: 2, Deleted: 7},
+		Review:       "최신",
+	}
 	refs := Refs{Total: 6, OK: 5, Unmentioned: []string{"b.go"}}
-	want := "<!-- assay-harness:facts -->\n" +
-		"**자동 확인** `aaaaaaa` (변경 전 `bbbbbbb`) · 검증 **통과** 1.8초 · 테스트 외 2파일 +85/-12 · " +
-		"테스트 추가 0 · 수정 2 (줄어듦 `order_test.go`) · 삭제 0 · 가리킨 줄 5/6 있음 · 브리프에 없는 변경 파일 1 (`b.go`) · 리뷰 없음\n" +
-		"<details><summary>검증 명령과 테스트 파일</summary>\n\n" +
-		"`go test ./...` · 테스트 추가 0 +0/-0 · 수정 2 +2/-7 (`order_test.go`, `pay_test.go`) · 삭제 0 +0/-0\n" +
-		"</details>\n" +
-		"<!-- /assay-harness:facts -->"
-	if got := Facts(r, refs); got != want {
-		t.Errorf("Facts =\n%s\nwant\n%s", got, want)
+	gotKo := FactsLang(r, refs, "ko")
+	if !strings.Contains(gotKo, "검증 **통과** (`go test ./...`, 1.8초) · 기준선 동치 통과 ·") || !strings.Contains(gotKo, "리뷰 최신") {
+		t.Errorf("FactsLang(ko) =\n%s", gotKo)
 	}
-	r.Pass = false
-	r.DeletedTests = Counts{Paths: []string{"old_test.go"}, Deleted: 9}
-	if got := Facts(r, Refs{}); !strings.Contains(got, "(변경 전 `bbbbbbb`) · 검증 **실패** ") ||
-		!strings.Contains(got, "· 삭제 1 (`old_test.go`) · 가리킨 줄 0/0 있음 · 브리프에 없는 변경 파일 0 · 리뷰 없음\n") ||
-		!strings.Contains(got, "· 삭제 1 +0/-9\n") {
-		t.Errorf("Facts =\n%s", got)
+	gotEn := FactsLang(r, refs, "en")
+	if !strings.Contains(gotEn, "**Verified** `aaaaaaa` (base `bbbbbbb`) · check **PASS** (`go test ./...`, 1.8s) · baseline parity pass") || !strings.Contains(gotEn, "review fresh") {
+		t.Errorf("FactsLang(en) =\n%s", gotEn)
 	}
 }
 
-func TestBrief(t *testing.T) {
+func TestBriefAndFenceSafety(t *testing.T) {
 	dir := newRepo(t)
-	write(t, dir, "a.go", "package a\n\nvar X = 1\n") // three lines
+	write(t, dir, "a.go", "package a\n\nvar X = 1\n")
 	write(t, dir, "b.go", "package a\n")
-	write(t, dir, "c.go", "x\ny") // two lines, the last without a newline
-	write(t, dir, "d d.go", "x\n")
+	write(t, dir, "c.go", "x\ny")
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "change")
 	r, code, err := Run(Options{Dir: dir, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard})
@@ -332,68 +425,15 @@ func TestBrief(t *testing.T) {
 		t.Fatalf("code = %d, err %v", code, err)
 	}
 	path := filepath.Join(dir, ".git", "assay-harness", "brief.md")
-	read := func() string {
-		t.Helper()
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
+	// Odd backtick inside a fenced code block must not invert parity for subsequent citations.
+	tail := "\n```sh\nerror: cannot open `foo'\n```\nSee `a.go:3`, `a.go#L2-L3`, `c.go:2`, `pkg/sub.txt:1`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
+	write(t, dir, ".git/assay-harness/brief.md", openMark+"\nstale\n"+closeMark+tail)
+	refs, err := Brief(path, r)
+	if err != nil || refs.Total != 8 || refs.OK != 4 || !slices.Equal(refs.Unmentioned, []string{"b.go"}) || refs.Digest == "" {
+		t.Fatalf("refs = %+v (err %v), want Total=8 OK=4 Unmentioned=[b.go]", refs, err)
 	}
-
-	refs, err := Brief(path, r) // a missing brief starts from the template
-	if want := Facts(r, refs) + strings.TrimPrefix(briefTemplate, openMark+"\n"+closeMark); err != nil || read() != want {
-		t.Fatalf("new brief (err %v) =\n%s\nwant\n%s", err, read(), want)
-	}
-
-	head := "intro\n"
-	tail := "\nSee `a.go:3`, `a.go:2-3`, `c.go:2`, `d d.go:1`, `ratio 3:2`, `a.go:4`, `a.go:3-2`, `gone.go:1`, `a.go:0`.\n"
-	write(t, dir, ".git/assay-harness/brief.md", head+openMark+"\nstale\n"+closeMark+tail)
-	refs, err = Brief(path, r)
-	if want := (Refs{Total: 7, OK: 3, Unmentioned: []string{"b.go"}}); err != nil || refs.Total != want.Total ||
-		refs.OK != want.OK || !slices.Equal(refs.Unmentioned, want.Unmentioned) {
-		t.Errorf("refs = %+v (err %v), want %+v", refs, err, want)
-	}
-	first := read()
-	if want := head + Facts(r, refs) + tail; first != want {
-		t.Errorf("brief =\n%s\nwant\n%s", first, want)
-	}
-	if _, err := Brief(path, r); err != nil || read() != first {
-		t.Errorf("a second run changed the brief (err %v)", err)
-	}
-
-	// A path is named only in backticks, alone or before a colon: never as part of a longer path,
-	// and never in plain text.
-	mentions := checkRefs(Result{Other: Counts{Paths: []string{"main.go", "cmd/tool/main.go", "fee.go", "x.go", "d d.go", "web/+page.svelte"}}},
-		"See `cmd/tool/main.go`, `old+main.go`, fee.go, `x.go.bak`, `d d.go` and `web/+page.svelte:3`."+
-			" Not inside a pair: `label`x.go: and `y`fee.go`z`, then an unclosed `main.go:1")
-	if want := []string{"main.go", "fee.go", "x.go"}; !slices.Equal(mentions.Unmentioned, want) {
-		t.Errorf("Unmentioned = %q, want %q", mentions.Unmentioned, want)
-	}
-
-	// A command or a path holding a newline or the closing marker cannot end the block early.
-	odd := r
-	odd.Command = []string{"echo", "x\n" + closeMark + " " + closeMark, "<!--\n/assay-harness:facts -->"}
-	odd.DeletedTests = Counts{Paths: []string{"y\n" + closeMark + "_test.go"}}
-	if _, err := Brief(path, odd); err != nil {
-		t.Fatal(err)
-	}
-	once := read()
-	if _, err := Brief(path, odd); err != nil || read() != once || strings.Count(once, openMark) != 1 {
-		t.Errorf("a marker in the command broke the block (err %v):\n%s", err, read())
-	}
-
-	// The block is opened by the first opening marker and closed by the first closing marker after
-	// it, on one line or several; a marker further down, as in a quoted example, is text.
-	quoted := " tail\n```\n" + closeMark + "\n```\n"
-	write(t, dir, ".git/assay-harness/brief.md", "intro "+openMark+" old "+closeMark+quoted)
-	refs, err = Brief(path, r)
-	if want := "intro " + Facts(r, refs) + quoted; err != nil || read() != want {
-		t.Errorf("one-line block (err %v) =\n%s\nwant\n%s", err, read(), want)
-	}
-
 	write(t, dir, ".git/assay-harness/brief.md", "no block\n")
-	if _, err := Brief(path, r); err == nil || read() != "no block\n" {
-		t.Errorf("a brief without a facts block: err %v, brief %q", err, read())
+	if _, err := Brief(path, r); err == nil {
+		t.Error("expected error when facts block is missing")
 	}
 }

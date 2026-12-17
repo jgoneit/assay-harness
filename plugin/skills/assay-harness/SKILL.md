@@ -1,49 +1,51 @@
 ---
 name: assay-harness
-description: Finish a code change so a person can decide in about a minute whether to trust it. Verify it on a clean commit with the assay-harness binary and write the answer-first brief that becomes the pull request body. Use when you finish or hand over a change, open a pull request, or the user asks for a brief, for verification, or for assay-harness.
+description: Verify a code change from baseline to finished brief so a person can decide in about a minute whether to trust it. Capture a base-commit baseline on brownfield or failing suites, verify on a clean commit with the assay-harness binary, refresh brief references without re-running tests, and write the answer-first brief that becomes the pull request body. Use before risky brownfield edits, when finishing or handing over a change, opening a pull request, or when asked for a brief, baseline, verification, or assay-harness.
 ---
 
 # assay-harness
 
-The person who decides on your change reads one page: the brief, `git rev-parse --git-path assay-harness/brief.md`, in the Git directory and never committed. The `assay-harness` binary writes its facts line; you write the rest. Write the brief in the user's language.
+The person who decides on your change reads one page: the brief, `git rev-parse --path-format=absolute --git-path assay-harness/brief.md`, stored in the Git directory (or `ASSAY_HARNESS_DIR` when set) and never committed. The `assay-harness` binary writes its facts block; you write the rest in the user's language.
 
-This skill fixes what a finished change must show, not how you work: plan, explore, test and debug in whatever way fits the task.
+This skill defines the three-stage assay (Before baseline, Compare verify, Challenge review) without locking how you code or debug.
 
 ## Track: how much evidence the result needs
 
 - **0**: behaviour does not change and the change is trivial (typo, comment, formatting). This skill is not needed.
-- **1**: the default: a passing verify and the brief.
-- **2**: money, permissions, state transitions, migrations, or a brownfield area with many implicit contracts: also an independent review (Finish, step 5). So is a change to a path or component that the repository's `AGENTS.md` or `REVIEW.md` names as risky: read them as of the base commit before you pick, so a change cannot drop its own area. A general warning about the whole codebase names no area. When unsure, take the higher Track.
+- **1**: default: passing `verify` (plus `baseline` when changing existing behaviour or working in a repo with pre-existing test failures) and the brief.
+- **2**: money, permissions, security/SQL hardening, state transitions, migrations, or brownfield code with implicit contracts, or any path/component named risky in the base commit's `AGENTS.md` or `REVIEW.md`. Adds an independent review. When unsure, take Track 2.
 
-## Finish
+## Stage 1 — Before (brownfield, migrations, security patches, failing suites)
 
-1. Commit your work. `assay-harness verify` refuses uncommitted changes.
-2. Run `assay-harness verify -- <the project's check command>`. Exit 0 is the only pass. The other codes:
-   - 1: the command failed;
-   - 2: usage or brief error, or the command could not start;
-   - 3: refused (uncommitted changes, no base, not a repository);
-   - 4: the command changed the repository, or git could not run.
-3. Read the facts line at the top of the brief. It counts the `path:line` and `path:a-b` references that exist at HEAD (가리킨 줄): fix the rest. It lists changed non-test files the brief never names (브리프에 없는 변경 파일): name each one in backticks, as `path` or `path:line`, in the fold if not above it.
-4. Write the brief as described below. Write every path in backticks. Rerun verify after each edit; it rewrites only the facts block.
-5. Track 2: run `assay-harness review --reviewer <name>`, with a model family other than yours when one can answer (`claude` or `codex`). Add `--context <file>` with the rules you changed, consumers outside the diff, and what to attack. It reviews committed HEAD in a read-only snapshot and writes its report to `reviews/` next to the brief. Change no tracked file until it ends: a changed repository discards the review. Fix, reject or defer each finding in the report, and say which in the fold. Each answer ends with a `Ruled out` list; its entries are not findings, but treat one as a finding when its cited line does not rule the risk out.
-6. After any new commit, rerun verify so the facts describe HEAD. Then open the pull request with the brief as its body: `gh pr create --body-file "$(git rev-parse --git-path assay-harness/brief.md)"`.
+1. Pin contracts before editing when existing behaviour, callers, or UI reachability are not pinned by tests (see `brownfield`, `decision-table`, `evidence`).
+2. On a clean base commit before editing, capture the control run: `assay-harness baseline -- <the project's check command>`. Both exit `0` (clean baseline) and exit `1` (failing baseline with pre-existing failures) save the record; `2`/`3`/`4` save nothing. If you already committed on a feature branch, pass `--worktree` to capture at the base commit in a temporary worktree.
+
+## Stage 2 — Compare & Brief
+
+1. Commit your work on a branch ahead of base (`verify` refuses dirty trees and `base == HEAD`).
+2. Run `assay-harness verify -- <the project's check command>` from the repository root or the target subproject directory (`verify` preserves your current working directory and prints the command above the fold). Exit codes: `0` pass, `1` command failed (writes facts with baseline regression delta when a baseline exists), `2` usage/brief/start error, `3` refused (dirty, `base == HEAD`, no base), `4` repo mutated or git stopped.
+3. Edit the brief at `$(git rev-parse --path-format=absolute --git-path assay-harness/brief.md)`. Wrap every path and `path:line` / `path#La-Lb` citation in backticks.
+4. After prose edits (or after importing a review), run `assay-harness brief` to refresh `가리킨 줄`, unmentioned files, and review freshness in milliseconds without re-running tests or overwriting the recorded command.
+
+## Stage 3 — Challenge (Track 2) & Pull Request
+
+1. Obtain an independent review of committed `HEAD`:
+   - When using a structured `clean-review` workflow (rounds in a git-ignored directory), complete triage and `clean-review` check, then run `assay-harness review import <round-dir>...` to verify the commit chain and dispositions and mark the brief `리뷰 최신`.
+   - Or run `assay-harness review --reviewer <name>` (`claude` or `codex`, preferring another model family) with `--context <file>` stored outside the worktree (e.g. under `$(git rev-parse --path-format=absolute --git-path assay-harness)/context.md`). Create or change no tracked or untracked files while `review` runs.
+2. Run `assay-harness brief` (or `assay-harness verify` after any new commit), then open the PR with `gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assay-harness/brief.md)"`.
 
 ## The brief
 
-The person reads only the part above the fold, in about a minute. Under each of its five headings write at most three short sentences in plain words: no requirement IDs, no formulas unless the formula is the assumption, and file paths only under the fourth heading.
+Above the fold (read in ~60 seconds): at most three short sentences per heading in plain words; paths only under heading 4.
 
-1. **무엇이 바뀌었나**: what a user or caller now sees differently, with one concrete effect.
-2. **가장 중요한 가정**: the one assumption that makes the change wrong if it is wrong, and how you know it: the user confirmed it, you ran it, you compared it with real data, you traced it in the code, or it is your guess.
-3. **실제로 돌린 것**: the checks that ran and their result. Put in bold every test you deleted, excluded or skipped, every test whose expectation you changed or weakened, every check that failed and then passed with no fix in between, changed code that no check you ran reaches (say whether you measured that or traced it), and any independent review you did not get or got only from your own model family, each with its reason.
-4. **직접 볼 곳**: at most three `path:a-b` items, each with its risk.
-5. **정해 주세요**: `[ASK]` for each decision that is hard to undo (stored data, permissions, migrations, public interfaces) and that the person has not confirmed, for existing behaviour you cannot tell is intended or a bug, and for choices only the person can make. Write that there are none when there are none.
+1. **무엇이 바뀌었나** (What changed): what changes for a user/caller, what existing contract stays intact, and one concrete effect.
+2. **가장 중요한 가정** (Key assumption): the assumption that breaks this change if false, and how you know (user confirmed, ran it, real data, traced in code, or guess).
+3. **실제로 돌린 것** (What actually ran): checks run and baseline delta. Put in **bold** with reasons: deleted/excluded/skipped tests, weakened expectations, flaky retries, unreached changed code (measured vs traced), and any missing or same-family-only independent review.
+4. **직접 볼 곳** (Where to look): at most three `path:a-b` items, each with its risk.
+5. **정해 주세요** (Please decide): `[ASK]` for unconfirmed hard-to-undo decisions (data, permissions, migrations, public interfaces), unclear existing behaviour, or choices only the person can make. Write none if none.
 
-Below the fold, inside `<details>`: your Track and one reason; each decision you made alone as `[AUTO]`, with `path:line` and what breaks if it is wrong; scenarios with their test names and the real boundary each touched (a real database, a real API, a browser, or unit tests only); and what was not checked, such as boundaries replaced by mocks and data you could not compare.
-
-`[AUTO]` and `[ASK]` are fixed tokens. Keep them as written.
-
-The brief becomes a public pull request body. Above the fold, describe the change as it stands at HEAD, not the attempts that led there; how you handled each review finding belongs in the fold. No absolute path, home directory or user name may appear anywhere in it, including commands and output you quote and the command you give verify, which the facts line prints: cut each path to its part below the repository root. Do not copy the facts line's numbers, such as its duration and counts, into your text: verify rewrites that line, and a copy goes stale.
+Inside `<details>` (Detailed evidence): Track and reason; each `[AUTO]` decision with `path:line` and blast radius; pre-edit contract/rule/reachability notes; scenarios with test names and real boundaries touched; unchecked/mocked boundaries; review dispositions (`fix`/`reject`/`defer`). Keep `[AUTO]` and `[ASK]` verbatim. Never include absolute paths, home directories, usernames, or copied facts-line counts anywhere in the brief.
 
 ## Setup
 
-- Install the binary: `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest`.
+- Install or update the binary: `go install github.com/jgoneit/assay-harness/cmd/assay-harness@latest` (check with `assay-harness version`).

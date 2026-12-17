@@ -1,33 +1,36 @@
 #!/usr/bin/env node
 /**
- * Builds a clean, self-contained static production bundle under `dist/`
+ * Builds a clean, zero-dependency static production bundle under `dist/`
  * for GitHub Pages (or any static subpath host like `/assay-harness/`).
  *
- * Copies only public frontend assets and bundles Three.js ES modules into
- * `dist/vendor/three/` (rewriting `three-hero.js` accordingly) so deployed
- * pages have zero `node_modules/` paths, zero 404s, and zero dev/private files.
+ * Copies only public frontend assets and `.nojekyll` so deployed pages have
+ * zero `node_modules/` paths, zero third-party CDN dependencies, zero 404s,
+ * and zero dev/private files.
  */
 
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIST_DIR = path.join(ROOT_DIR, 'dist');
+export const DIST_DIR = path.join(ROOT_DIR, 'dist');
 
-const STATIC_FILES = ['index.html', 'styles.css', 'app.js', 'docs-data.js', 'favicon.svg', 'robots.txt'];
-const ASSET_FILES = ['assets/hero-lightfield.webp'];
-const THREE_FILES = [
-  ['node_modules/three/build/three.module.js', 'vendor/three/three.module.js'],
-  ['node_modules/three/build/three.core.js', 'vendor/three/three.core.js'],
+const STATIC_FILES = [
+  'index.html',
+  'styles.css',
+  'app.js',
+  'docs-data.js',
+  'three-hero.js',
+  'favicon.svg',
+  'robots.txt',
 ];
+const ASSET_FILES = ['assets/hero-lightfield.webp'];
 
-async function build() {
+export async function build() {
   await fsp.rm(DIST_DIR, { recursive: true, force: true });
   await fsp.mkdir(path.join(DIST_DIR, 'assets'), { recursive: true });
-  await fsp.mkdir(path.join(DIST_DIR, 'vendor', 'three'), { recursive: true });
-
   await fsp.writeFile(path.join(DIST_DIR, '.nojekyll'), '');
 
   for (const rel of [...STATIC_FILES, ...ASSET_FILES]) {
@@ -39,28 +42,15 @@ async function build() {
     await fsp.copyFile(src, dst);
   }
 
-  for (const [srcRel, dstRel] of THREE_FILES) {
-    const src = path.join(ROOT_DIR, srcRel);
-    const dst = path.join(DIST_DIR, dstRel);
-    if (!fs.existsSync(src)) {
-      throw new Error(`Missing Three.js runtime module: ${srcRel} (run \`npm ci --omit=dev\` first)`);
-    }
-    await fsp.copyFile(src, dst);
-  }
-
-  const heroSrc = await fsp.readFile(path.join(ROOT_DIR, 'three-hero.js'), 'utf8');
-  const devImport = "'./node_modules/three/build/three.module.js'";
-  const prodImport = "'./vendor/three/three.module.js'";
-  if (!heroSrc.includes(devImport)) {
-    throw new Error(`Expected ${devImport} in three-hero.js before rewriting for production dist`);
-  }
-  const heroDist = heroSrc.replace(devImport, prodImport);
-  await fsp.writeFile(path.join(DIST_DIR, 'three-hero.js'), heroDist, 'utf8');
-
   console.log('Built static production bundle in dist/.');
+  return DIST_DIR;
 }
 
-build().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMain) {
+  build().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
