@@ -252,7 +252,7 @@ Optional `.assay-harness.json` at repository root (`DisallowUnknownFields`):
 | Skill | When it applies | What it defines |
 | --- | --- | --- |
 | `assay-harness` (core) | Before risky brownfield work and when finishing / opening a PR | Three-stage assay (`baseline` -> `verify`/`brief` -> `review`/`review import`), Track 0/1/2, and the 60-second brief |
-| `brownfield` | Before editing legacy code, SQL hardening, migrations, or UI regressions | Caller & input contract matrix, 1:1 rule parity ledger (`KEEP`/`CHANGE`/`[ASK]`), reachable user flows + before/after snapshots, and deterministic linter ratchets |
+| `brownfield` | Before editing legacy code, SQL hardening, migrations, or UI regressions | Caller & input contract matrix, 1:1 rule parity ledger (`KEEP`/`CHANGE`/`[ASK]`), reachable user flows + before/after snapshots, clean domain/adapter seams (single source of truth over band-aids), and deterministic linter ratchets |
 | `decision-table` | Multi-condition rules or unstated requirements | Decision table, five commonly omitted gaps, and recommended-answer questions asked once |
 | `evidence` | Bug fixes, security patches, and refactors | Before/after reproduction or parity proof backed by `assay-harness baseline` and `verify` |
 

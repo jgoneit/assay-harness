@@ -252,7 +252,7 @@ assay-harness version   # 또는 --version / -v
 | 스킬 | 적용 시점 | 정의하는 것 |
 | --- | --- | --- |
 | `assay-harness` (핵심) | 위험한 브라운필드 작업 전, 변경 마무리·PR 생성 시 | 3단 대조(`baseline` → `verify`/`brief` → `review`/`review import`), Track 0/1/2, 60초 브리프 |
-| `brownfield` | 레거시·SQL 하드닝·마이그레이션·UI 회귀 코드 수정 전 | 호출자 입력 계약표, 분기 1:1 원장(`KEEP`/`CHANGE`/`[ASK]`), 도달 가능 경로와 전후 스냅샷, 결정론적 린터 래칫 |
+| `brownfield` | 레거시·SQL 하드닝·마이그레이션·UI 회귀 코드 수정 전 | 호출자 입력 계약표, 분기 1:1 원장(`KEEP`/`CHANGE`/`[ASK]`), 도달 가능 경로와 전후 스냅샷, 증상 덮기(밴드) 대신 도메인·어댑터 경계 분리(단일 진실 원천), 결정론적 린터 래칫 |
 | `decision-table` | 다중 조건 규칙이나 미명시 요구사항 | 결정표, 자주 빠지는 5가지 틈, 추천 답과 함께 한 번에 묻는 질문 |
 | `evidence` | 버그 수정·보안 패치·리팩터링 | `baseline`과 `verify`로 증명하는 전후 재현 및 동치 증거 |
 

@@ -9,6 +9,10 @@ The person who decides on your change reads one page: the brief, `git rev-parse 
 
 This skill defines the three-stage assay (Before baseline, Compare verify, Challenge review) without locking how you code or debug.
 
+## Ownership & Clean Architecture
+
+Work as the repository's long-term owner: fix root causes at clean boundaries (delete or narrow what creates an invalid state instead of layering symptom-site guards, keep domain rules pure and IO/SQL/UI in outer adapters, and maintain one canonical source of truth for shared invariants). Record any structural boundary or seam decision as `[AUTO]` inside `<details>`.
+
 ## Track: how much evidence the result needs
 
 - **0**: behaviour does not change and the change is trivial (typo, comment, formatting). This skill is not needed.
