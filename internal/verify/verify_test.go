@@ -259,6 +259,19 @@ func TestBaselineAndDeltaVerify(t *testing.T) {
 	if code2 != ExitPass || r2.Baseline.Status != "parity_pass" {
 		t.Fatalf("parity_pass = (code %d, baseline %+v)", code2, r2.Baseline)
 	}
+
+	// Corrupted baseline record must fail loudly with ExitUsage instead of silently falling back to "none".
+	private, err := PrivateDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corruptPath := baseline.Path(private, rec2.Base, ".", []string{"true"})
+	if err := os.WriteFile(corruptPath, []byte("{corrupt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, code3, err3 := Run(Options{Dir: dir, Command: []string{"true"}, Stdout: io.Discard, Stderr: io.Discard}); code3 != ExitUsage || err3 == nil {
+		t.Fatalf("corrupt baseline Run = (code %d, err %v), want ExitUsage", code3, err3)
+	}
 }
 
 func TestRefreshBrief(t *testing.T) {

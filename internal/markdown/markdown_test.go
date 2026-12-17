@@ -23,6 +23,19 @@ func TestCodeSpansFencedAndMultiTick(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("CodeSpans = %#v, want %#v", got, want)
 	}
+
+	// Unmatched backtick in earlier prose must not invert span parity across blank lines, headings, or list items.
+	oddProse := strings.Join([]string{
+		"### What actually ran",
+		"failed to open `foo' during setup.",
+		"",
+		"### Where to look",
+		"1. `a.go:3` check first",
+		"2. `b.go:5` check second",
+	}, "\n")
+	if got2, want2 := CodeSpans(oddProse), []string{"a.go:3", "b.go:5"}; !slices.Equal(got2, want2) {
+		t.Fatalf("oddProse CodeSpans = %#v, want %#v", got2, want2)
+	}
 }
 
 func TestParseRefAndMentionsPath(t *testing.T) {

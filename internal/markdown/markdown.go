@@ -61,12 +61,19 @@ func Digest(body string) string {
 }
 
 // CodeSpans returns inline code spans from body, skipping fenced code blocks (``` or ~~~)
-// and matching backtick runs by exact CommonMark length so an odd backtick inside a fenced
-// error quote or prose never inverts span parity.
+// and flushing inline parsing at Markdown block boundaries (blank lines, headings, list
+// items, HTML block tags, and fences) so an odd backtick never inverts span parity later.
 func CodeSpans(body string) []string {
+	var spans []string
 	var prose strings.Builder
 	var fenceChar byte
 	var fenceLen int
+	flush := func() {
+		if prose.Len() > 0 {
+			spans = append(spans, parseInlineSpans(prose.String())...)
+			prose.Reset()
+		}
+	}
 	for _, rawLine := range strings.Split(body, "\n") {
 		line := strings.TrimSuffix(rawLine, "\r")
 		if fenceLen > 0 {
@@ -76,14 +83,54 @@ func CodeSpans(body string) []string {
 			continue
 		}
 		if ch, n := openingFence(line); n > 0 {
+			flush()
 			fenceChar, fenceLen = ch, n
-			prose.WriteByte('\n')
 			continue
+		}
+		if strings.TrimSpace(line) == "" {
+			flush()
+			continue
+		}
+		if isBlockBreak(line) {
+			flush()
+			spans = append(spans, parseInlineSpans(line)...)
+			continue
+		}
+		if isListStart(line) {
+			flush()
 		}
 		prose.WriteString(line)
 		prose.WriteByte('\n')
 	}
-	return parseInlineSpans(prose.String())
+	flush()
+	return spans
+}
+
+func isBlockBreak(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t")
+	if strings.HasPrefix(trimmed, "<details") || strings.HasPrefix(trimmed, "</details") || strings.HasPrefix(trimmed, "<summary") {
+		return true
+	}
+	if leadingSpaces(line) <= 3 && strings.HasPrefix(trimmed, "#") {
+		i := 0
+		for i < len(trimmed) && trimmed[i] == '#' {
+			i++
+		}
+		return i <= 6 && (i == len(trimmed) || trimmed[i] == ' ' || trimmed[i] == '\t')
+	}
+	return false
+}
+
+func isListStart(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t")
+	if len(trimmed) >= 2 && (trimmed[0] == '-' || trimmed[0] == '*' || trimmed[0] == '+') && (trimmed[1] == ' ' || trimmed[1] == '\t') {
+		return true
+	}
+	i := 0
+	for i < len(trimmed) && trimmed[i] >= '0' && trimmed[i] <= '9' {
+		i++
+	}
+	return i > 0 && i+1 < len(trimmed) && (trimmed[i] == '.' || trimmed[i] == ')') && (trimmed[i+1] == ' ' || trimmed[i+1] == '\t')
 }
 
 func openingFence(line string) (byte, int) {

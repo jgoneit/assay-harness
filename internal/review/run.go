@@ -148,7 +148,7 @@ func mergeExistingReport(path string, cur Report) Report {
 }
 
 func parseReportOutcomes(s string) []Outcome {
-	header, rest, _ := strings.Cut(s, "\n\n## ")
+	header, rest, hasBody := strings.Cut(s, "\n\n## ")
 	statusByName := map[string]string{}
 	var order []string
 	for _, line := range strings.Split(header, "\n") {
@@ -164,13 +164,31 @@ func parseReportOutcomes(s string) []Outcome {
 		order = append(order, name)
 	}
 	bodyByName := map[string]string{}
-	if rest != "" {
-		for _, sec := range strings.Split(rest, "\n\n## ") {
-			name, body, ok := strings.Cut(sec, "\n\n")
-			if ok {
-				bodyByName[strings.TrimSpace(name)] = strings.TrimRight(body, "\r\n")
+	if hasBody && len(order) > 0 {
+		lines := strings.Split("## "+rest, "\n")
+		cur := ""
+		var curLines []string
+		nextIdx := 0
+		flush := func() {
+			if cur == "" {
+				return
+			}
+			body := strings.TrimLeft(strings.Join(curLines, "\n"), "\r\n")
+			bodyByName[cur] = strings.TrimRight(body, "\r\n")
+		}
+		for i, line := range lines {
+			if nextIdx < len(order) && line == "## "+order[nextIdx] && (i == 0 || lines[i-1] == "") {
+				flush()
+				cur = order[nextIdx]
+				nextIdx++
+				curLines = nil
+				continue
+			}
+			if cur != "" {
+				curLines = append(curLines, line)
 			}
 		}
+		flush()
 	}
 	out := make([]Outcome, 0, len(order))
 	for _, name := range order {

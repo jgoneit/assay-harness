@@ -164,6 +164,10 @@ func Run(o Options) (Result, int, error) {
 	if err != nil {
 		return r, code, err
 	}
+	baseRec, berr := baseline.Load(baseline.Path(r.Private, r.Base, r.RelDir, r.Command))
+	if berr != nil {
+		return r, ExitUsage, fmt.Errorf("read baseline record: %w", berr)
+	}
 	runDir := filepath.Join(r.Root, filepath.FromSlash(r.RelDir))
 	exitCode, dur, collector, err := execCheck(runDir, r.Command, o.Stdout, o.Stderr)
 	if err != nil {
@@ -175,11 +179,7 @@ func Run(o Options) (Result, int, error) {
 	}
 	r.Pass = r.ExitCode == 0
 	r.Review = ReviewState(r.Private, r.Tree, r.Base)
-	if rec, berr := baseline.Load(baseline.Path(r.Private, r.Base, r.RelDir, r.Command)); berr == nil {
-		r.Baseline = baseline.Compare(rec, r.Pass, r.ExitCode, collector.Failures())
-	} else {
-		r.Baseline = baseline.Delta{Status: "none"}
-	}
+	r.Baseline = baseline.Compare(baseRec, r.Pass, r.ExitCode, collector.Failures(), collector.Truncated())
 	_ = saveLastVerify(r)
 	if !r.Pass {
 		return r, ExitFail, nil
@@ -210,8 +210,8 @@ func CaptureBaseline(o BaselineOptions) (baseline.Record, string, int, error) {
 		return rec, "", ExitChanged, err
 	}
 	before, err := gitx.Capture(root)
-	if err != nil {
-		return rec, "", ExitChanged, err
+	if err != nil || before.Head != head {
+		return rec, "", ExitChanged, cmp.Or(err, errors.New("HEAD moved while starting baseline"))
 	}
 	targetBase, code, err := resolveBaselineTarget(root, head, before, o)
 	if err != nil {
@@ -258,7 +258,7 @@ func CaptureBaseline(o BaselineOptions) (baseline.Record, string, int, error) {
 	rec = baseline.Record{
 		Base: targetBase, RelDir: relDir, Command: append([]string(nil), o.Command...),
 		Pass: exitCode == 0, ExitCode: exitCode, DurationMS: dur.Milliseconds(),
-		Failures: collector.Failures(), OutputHash: collector.SHA256(),
+		Failures: collector.Failures(), Truncated: collector.Truncated(), OutputHash: collector.SHA256(),
 	}
 	path := baseline.Path(private, targetBase, relDir, o.Command)
 	if err := baseline.Save(path, rec); err != nil {
@@ -352,8 +352,8 @@ func execCheck(runDir string, command []string, stdout, stderr io.Writer) (int, 
 	collector := baseline.NewCapture()
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = runDir
-	cmd.Stdout = teeWriter(stdout, collector)
-	cmd.Stderr = teeWriter(stderr, collector)
+	cmd.Stdout = teeWriter(stdout, collector.StdoutWriter())
+	cmd.Stderr = teeWriter(stderr, collector.StderrWriter())
 	start := time.Now()
 	err := cmd.Run()
 	var exitErr *exec.ExitError

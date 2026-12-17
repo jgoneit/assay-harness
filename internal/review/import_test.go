@@ -90,8 +90,8 @@ func TestSequentialRunMergesOutcomes(t *testing.T) {
 	dir, bin := newRepo(t), t.TempDir()
 	base := commit(t, dir, "base", "a.go", "package a\n")
 	commit(t, dir, "head", "a.go", "package a\nvar X = 1\n")
-	write(t, bin, "claude", "#!/bin/sh\ncat >/dev/null; echo CLAUDE_OK\n")
-	write(t, bin, "codex", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && o=$2; shift; done; cat >/dev/null; echo CODEX_OK > \"$o\"\n")
+	write(t, bin, "claude", "#!/bin/sh\ncat >/dev/null\nprintf '## [high] Missing auth\\n\\nScenario details.\\n\\n## Ruled out\\n\\n- Checked a.go:1\\n'\n")
+	write(t, bin, "codex", "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && o=$2; shift; done\ncat >/dev/null\nprintf 'NO_FINDINGS\\n\\n## Ruled out\\n\\n- Verified a.go:2\\n' > \"$o\"\n")
 	must(t, os.Chmod(filepath.Join(bin, "claude"), 0o755))
 	must(t, os.Chmod(filepath.Join(bin, "codex"), 0o755))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -106,8 +106,99 @@ func TestSequentialRunMergesOutcomes(t *testing.T) {
 	}
 	body, err := os.ReadFile(rep2.Path)
 	must(t, err)
-	if !strings.Contains(string(body), "| claude | ok |") || !strings.Contains(string(body), "| codex | ok |") ||
-		!strings.Contains(string(body), "CLAUDE_OK") || !strings.Contains(string(body), "CODEX_OK") {
-		t.Fatalf("merged report missing prior reviewer:\n%s", body)
+	s := string(body)
+	for _, want := range []string{
+		"| claude | ok |", "| codex | ok |",
+		"## [high] Missing auth", "Scenario details.", "- Checked a.go:1",
+		"NO_FINDINGS", "- Verified a.go:2",
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("merged report missing %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "(unavailable)") {
+		t.Fatalf("merged report wiped prior body:\n%s", s)
+	}
+}
+
+func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T) {
+	dir := newRepo(t)
+	base := commit(t, dir, "base", "a.go", "package a\n")
+	c1 := commit(t, dir, "impl", "a.go", "package a\nvar X = 1\n")
+	t1 := git(t, dir, "rev-parse", c1+"^{tree}")
+
+	// F2: fix pointing to the reviewed commit itself (c1) must be rejected.
+	rSelf := t.TempDir()
+	writeJSON(t, filepath.Join(rSelf, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
+		"base": base, "head": c1, "head_tree": t1,
+		"requested_reviewers": []string{"agy-gemini"},
+		"reviewers":           map[string]any{"agy-gemini": map[string]any{"status": "completed"}},
+	})
+	writeJSON(t, filepath.Join(rSelf, "findings.json"), []map[string]any{
+		{"id": "agy-gemini-F1", "reviewer": "agy-gemini", "severity": "blocker", "link_kind": "rule", "introduced_by_change": "yes"},
+	})
+	write(t, rSelf, "ledger.jsonl", `{"action":"disposition","finding":"agy-gemini-F1","disposition":"fix","commit":"`+c1+`","evidence":"self"}`+"\n")
+	if _, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rSelf}}); code != verify.ExitFail || err == nil || !strings.Contains(err.Error(), "reviewed commit itself") {
+		t.Fatalf("self-fix import = (%d, %v), want ExitFail", code, err)
+	}
+
+	// F3a: reviewer present in reviewers map with failed status but omitted from requested_reviewers must fail.
+	rOmitted := t.TempDir()
+	writeJSON(t, filepath.Join(rOmitted, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
+		"base": base, "head": c1, "head_tree": t1,
+		"requested_reviewers": []string{"agy-gemini"},
+		"reviewers": map[string]any{
+			"agy-claude": map[string]any{"status": "error", "reason": "boom"},
+			"agy-gemini": map[string]any{"status": "completed"},
+		},
+	})
+	writeJSON(t, filepath.Join(rOmitted, "findings.json"), []any{})
+	if _, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rOmitted}}); code != verify.ExitFail || err == nil || !strings.Contains(err.Error(), "agy-claude") {
+		t.Fatalf("omitted failed reviewer = (%d, %v), want ExitFail", code, err)
+	}
+
+	// F3b: zero-diff code round (base == head) in chain must be rejected.
+	rZero1, rZero2 := t.TempDir(), t.TempDir()
+	writeJSON(t, filepath.Join(rZero1, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
+		"base": base, "head": base,
+		"requested_reviewers": []string{"agy-gemini"},
+		"reviewers":           map[string]any{"agy-gemini": map[string]any{"status": "completed"}},
+	})
+	writeJSON(t, filepath.Join(rZero1, "findings.json"), []any{})
+	writeJSON(t, filepath.Join(rZero2, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "delta", "stage": "code",
+		"base": base, "head": c1, "head_tree": t1,
+		"requested_reviewers": []string{"agy-gemini"},
+		"reviewers":           map[string]any{"agy-gemini": map[string]any{"status": "completed"}},
+	})
+	writeJSON(t, filepath.Join(rZero2, "findings.json"), []any{})
+	if _, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rZero1, rZero2}}); code != verify.ExitFail || err == nil || !strings.Contains(err.Error(), "zero-diff") {
+		t.Fatalf("zero-diff round = (%d, %v), want ExitFail", code, err)
+	}
+
+	// F5: waive reason containing absolute local paths is scrubbed in the canonical report.
+	rScrub := t.TempDir()
+	writeJSON(t, filepath.Join(rScrub, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
+		"base": base, "head": c1, "head_tree": t1,
+		"requested_reviewers": []string{"agy-claude", "agy-gemini"},
+		"reviewers": map[string]any{
+			"agy-claude": map[string]any{"status": "unavailable"},
+			"agy-gemini": map[string]any{"status": "completed"},
+		},
+	})
+	writeJSON(t, filepath.Join(rScrub, "findings.json"), []any{})
+	write(t, rScrub, "ledger.jsonl", `{"action":"waive","reviewer":"agy-claude","reason":"exec failed: /Users/alice/.local/bin/claude: exit 1"}`+"\n")
+	rep, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rScrub}})
+	if code != verify.ExitPass || err != nil {
+		t.Fatalf("waived import = (%d, %v)", code, err)
+	}
+	b, err := os.ReadFile(rep.Path)
+	must(t, err)
+	if strings.Contains(string(b), "/Users/alice") || !strings.Contains(string(b), "<redacted-path>") {
+		t.Fatalf("report leaked local path:\n%s", b)
 	}
 }

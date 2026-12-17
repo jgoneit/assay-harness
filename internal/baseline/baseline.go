@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -19,7 +20,7 @@ import (
 	"sync"
 )
 
-// MaxCaptureBytes caps in-memory output captured for failure token extraction.
+// MaxCaptureBytes caps per-stream in-memory output captured for failure token extraction.
 const MaxCaptureBytes = 4 << 20
 
 // Record is one persisted baseline run for (Base, RelDir, Command).
@@ -31,6 +32,7 @@ type Record struct {
 	ExitCode   int      `json:"exit_code"`
 	DurationMS int64    `json:"duration_ms"`
 	Failures   []string `json:"failures"`
+	Truncated  bool     `json:"truncated,omitempty"`
 	OutputHash string   `json:"output_sha256,omitempty"`
 }
 
@@ -98,47 +100,98 @@ func Save(path string, rec Record) error {
 	return nil
 }
 
-// NewCapture creates a concurrency-safe output collector paired with a SHA-256 hasher.
+// NewCapture creates a deterministic output collector with independent stdout and stderr streams.
 func NewCapture() *Collector {
-	return &Collector{hash: sha256.New()}
-}
-
-// Collector receives stdout and stderr bytes concurrently from a command without unbounded memory growth.
-type Collector struct {
-	mu   sync.Mutex
-	buf  bytes.Buffer
-	hash interface {
-		io.Writer
-		Sum([]byte) []byte
+	return &Collector{
+		stdout: streamCapture{hash: sha256.New()},
+		stderr: streamCapture{hash: sha256.New()},
 	}
 }
 
-func (c *Collector) Write(p []byte) (int, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	_, _ = c.hash.Write(p)
-	if rem := MaxCaptureBytes - c.buf.Len(); rem > 0 {
-		if len(p) > rem {
-			c.buf.Write(p[:rem])
-		} else {
-			c.buf.Write(p)
+type streamCapture struct {
+	mu        sync.Mutex
+	buf       bytes.Buffer
+	truncated bool
+	hash      hash.Hash
+}
+
+func (s *streamCapture) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _ = s.hash.Write(p)
+	rem := MaxCaptureBytes - s.buf.Len()
+	if rem >= len(p) {
+		s.buf.Write(p)
+	} else {
+		if rem > 0 {
+			s.buf.Write(p[:rem])
 		}
+		s.truncated = true
 	}
 	return len(p), nil
 }
 
-// Failures returns sorted, deduplicated failure identifiers parsed from collected output.
-func (c *Collector) Failures() []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return ExtractFailures(c.buf.Bytes())
+func (s *streamCapture) snapshot() ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.buf.Bytes()...), s.truncated
 }
 
-// SHA256 returns the hex SHA-256 digest of all observed output bytes.
+func (s *streamCapture) sum() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hash.Sum(nil)
+}
+
+// Collector receives stdout and stderr independently so concurrent writes cannot interleave
+// or split failure lines across streams.
+type Collector struct {
+	stdout streamCapture
+	stderr streamCapture
+}
+
+// StdoutWriter returns the writer for command stdout.
+func (c *Collector) StdoutWriter() io.Writer { return &c.stdout }
+
+// StderrWriter returns the writer for command stderr.
+func (c *Collector) StderrWriter() io.Writer { return &c.stderr }
+
+// Truncated reports whether either stream exceeded MaxCaptureBytes.
+func (c *Collector) Truncated() bool {
+	_, t1 := c.stdout.snapshot()
+	_, t2 := c.stderr.snapshot()
+	return t1 || t2
+}
+
+// Failures returns sorted, deduplicated failure identifiers parsed independently from stdout and stderr.
+func (c *Collector) Failures() []string {
+	outBytes, _ := c.stdout.snapshot()
+	errBytes, _ := c.stderr.snapshot()
+	seen := map[string]struct{}{}
+	for _, f := range ExtractFailures(outBytes) {
+		seen[f] = struct{}{}
+	}
+	for _, f := range ExtractFailures(errBytes) {
+		seen[f] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return []string{}
+	}
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// SHA256 returns a deterministic hex digest combining stdout and stderr digests independently
+// of write interleaving order.
 func (c *Collector) SHA256() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return hex.EncodeToString(c.hash.Sum(nil))
+	h := sha256.New()
+	_, _ = h.Write(c.stdout.sum())
+	_, _ = h.Write(c.stderr.sum())
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 var (
@@ -186,9 +239,10 @@ func matchFailureLine(line string) string {
 }
 
 // Compare computes the deterministic regression delta between a base record and a HEAD run.
-// When both fail without structured failure IDs, Status is "unparsed_fail" rather than
-// falsely asserting zero regressions.
-func Compare(rec *Record, headPass bool, headExit int, headFailures []string) Delta {
+// When both fail without structured failure IDs, or when exit codes differ, a signal killed
+// the run, or output was truncated past MaxCaptureBytes, Status is "unparsed_fail" rather
+// than falsely asserting zero regressions.
+func Compare(rec *Record, headPass bool, headExit int, headFailures []string, headTruncated bool) Delta {
 	if rec == nil {
 		return Delta{Status: "none"}
 	}
@@ -230,6 +284,8 @@ func Compare(rec *Record, headPass bool, headExit int, headFailures []string) De
 	switch {
 	case len(d.New) > 0:
 		d.Status = "regressed"
+	case headExit < 0 || rec.ExitCode != headExit || rec.Truncated || headTruncated:
+		d.Status = "unparsed_fail"
 	case len(rec.Failures) > 0 && len(headFailures) > 0:
 		d.Status = "unchanged_fail"
 	default:

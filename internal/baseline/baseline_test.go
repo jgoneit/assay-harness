@@ -29,29 +29,67 @@ func TestExtractFailures(t *testing.T) {
 }
 
 func TestCompare(t *testing.T) {
-	if d := Compare(nil, true, 0, nil); d.Status != "none" {
+	if d := Compare(nil, true, 0, nil, false); d.Status != "none" {
 		t.Fatalf("nil baseline = %+v", d)
 	}
-	if d := Compare(&Record{Pass: true}, true, 0, nil); d.Status != "parity_pass" {
+	if d := Compare(&Record{Pass: true}, true, 0, nil, false); d.Status != "parity_pass" {
 		t.Fatalf("parity_pass = %+v", d)
 	}
-	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestA"}}, true, 0, nil); d.Status != "fixed" || !slices.Equal(d.Fixed, []string{"TestA"}) {
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestA"}}, true, 0, nil, false); d.Status != "fixed" || !slices.Equal(d.Fixed, []string{"TestA"}) {
 		t.Fatalf("fixed = %+v", d)
 	}
-	if d := Compare(&Record{Pass: true}, false, 1, []string{"TestNew"}); d.Status != "regressed" || !slices.Equal(d.New, []string{"TestNew"}) {
+	if d := Compare(&Record{Pass: true}, false, 1, []string{"TestNew"}, false); d.Status != "regressed" || !slices.Equal(d.New, []string{"TestNew"}) {
 		t.Fatalf("pass->fail = %+v", d)
 	}
-	d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1", "TestOld2"}}, false, 1, []string{"TestOld1"})
+	d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1", "TestOld2"}}, false, 1, []string{"TestOld1"}, false)
 	if d.Status != "unchanged_fail" || !slices.Equal(d.Kept, []string{"TestOld1"}) || !slices.Equal(d.Fixed, []string{"TestOld2"}) || len(d.New) != 0 {
 		t.Fatalf("unchanged_fail = %+v", d)
 	}
-	d = Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, 1, []string{"TestOld1", "TestReg"})
+	d = Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, 1, []string{"TestOld1", "TestReg"}, false)
 	if d.Status != "regressed" || !slices.Equal(d.New, []string{"TestReg"}) {
 		t.Fatalf("regressed = %+v", d)
 	}
-	// Never claim unchanged_fail when no failure tokens were parsed.
-	if d := Compare(&Record{Pass: false, ExitCode: 1}, false, 1, nil); d.Status != "unparsed_fail" {
+	// Never claim unchanged_fail when no failure tokens were parsed, exit code changed, signal killed, or output truncated.
+	if d := Compare(&Record{Pass: false, ExitCode: 1}, false, 1, nil, false); d.Status != "unparsed_fail" {
 		t.Fatalf("unparsed_fail = %+v", d)
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, -1, []string{"TestOld1"}, false); d.Status != "unparsed_fail" {
+		t.Fatalf("signal killed = %+v, want unparsed_fail", d)
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, 2, []string{"TestOld1"}, false); d.Status != "unparsed_fail" {
+		t.Fatalf("exit mismatch = %+v, want unparsed_fail", d)
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, 1, []string{"TestOld1"}, true); d.Status != "unparsed_fail" {
+		t.Fatalf("truncated head = %+v, want unparsed_fail", d)
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Truncated: true, Failures: []string{"TestOld1"}}, false, 1, []string{"TestOld1"}, false); d.Status != "unparsed_fail" {
+		t.Fatalf("truncated base = %+v, want unparsed_fail", d)
+	}
+}
+
+func TestCollectorStreamIsolationAndTruncation(t *testing.T) {
+	// Different interleaving orders between stdout and stderr must produce identical SHA256 and Failures.
+	c1, c2 := NewCapture(), NewCapture()
+	_, _ = c1.StdoutWriter().Write([]byte("--- FAIL: "))
+	_, _ = c1.StderrWriter().Write([]byte("warning: noisy stderr\n"))
+	_, _ = c1.StdoutWriter().Write([]byte("TestSplitLine (0.01s)\n"))
+
+	_, _ = c2.StderrWriter().Write([]byte("warning: noisy stderr\n"))
+	_, _ = c2.StdoutWriter().Write([]byte("--- FAIL: TestSplitLine (0.01s)\n"))
+
+	if c1.SHA256() != c2.SHA256() {
+		t.Fatalf("interleaved SHA256 differed: %s != %s", c1.SHA256(), c2.SHA256())
+	}
+	if want := []string{"TestSplitLine"}; !slices.Equal(c1.Failures(), want) || !slices.Equal(c2.Failures(), want) {
+		t.Fatalf("Failures = %v / %v, want %v", c1.Failures(), c2.Failures(), want)
+	}
+	if c1.Truncated() {
+		t.Fatal("small capture reported Truncated=true")
+	}
+	big := make([]byte, MaxCaptureBytes+1)
+	_, _ = c1.StdoutWriter().Write(big)
+	if !c1.Truncated() {
+		t.Fatal("oversized capture reported Truncated=false")
 	}
 }
 

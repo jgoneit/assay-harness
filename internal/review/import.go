@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,6 +19,8 @@ import (
 )
 
 const cleanReviewSchema = "clean-review/round/v1"
+
+var localPathPattern = regexp.MustCompile(`(?:/(?:Users|home|private|var|tmp|opt|etc|usr|root)|~)/[^\s"'` + "`" + `,;:|)]+`)
 
 // ImportOptions configures `assay-harness review import`.
 type ImportOptions struct {
@@ -162,6 +166,11 @@ func Import(o ImportOptions) (r Report, code int, err error) {
 	if len(codeGroups) == 0 {
 		problems = append(problems, "no code-stage review round provided")
 	} else {
+		for _, g := range codeGroups {
+			if g.key.base == "" || g.key.head == "" || g.key.base == g.key.head {
+				problems = append(problems, fmt.Sprintf("code round %s has empty or zero-diff range (%s)", g.key.round, shortRange(g.key.base, g.key.head)))
+			}
+		}
 		first := codeGroups[0]
 		if first.key.round != "impl" {
 			problems = append(problems, fmt.Sprintf("first code round must be impl, got %q", first.key.round))
@@ -179,8 +188,19 @@ func Import(o ImportOptions) (r Report, code int, err error) {
 			}
 		}
 		last := codeGroups[len(codeGroups)-1]
-		if last.key.head != r.Head && (last.headTree == "" || last.headTree != tree) {
-			problems = append(problems, fmt.Sprintf("last code round head %.7s does not cover HEAD %.7s", last.key.head, r.Head))
+		if groupHasFix(last) {
+			problems = append(problems, fmt.Sprintf("last code round %s has fix dispositions; run a delta round covering the fixes", last.key.round))
+		}
+		if last.key.head != r.Head {
+			actualLastTree, lerr := gitx.Peel(root, last.key.head, "tree")
+			if lerr != nil {
+				if ge, ok := errors.AsType[*gitx.Error](lerr); !ok || ge.ExitCode < 0 {
+					return r, verify.ExitChanged, lerr
+				}
+			}
+			if lerr != nil || actualLastTree != tree || (last.headTree != "" && last.headTree != tree) {
+				problems = append(problems, fmt.Sprintf("last code round head %.7s does not cover HEAD %.7s", last.key.head, r.Head))
+			}
 		}
 	}
 
@@ -285,6 +305,11 @@ func groupRounds(loaded []loadedRound) []*roundGroup {
 				g.requested = append(g.requested, rev)
 			}
 		}
+		for _, rev := range slices.Sorted(maps.Keys(lr.meta.Reviewers)) {
+			if !slices.Contains(g.requested, rev) {
+				g.requested = append(g.requested, rev)
+			}
+		}
 		for rev, info := range lr.meta.Reviewers {
 			if info.Status == "completed" {
 				g.completed[rev] = info
@@ -315,21 +340,42 @@ func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]
 				problems = append(problems, fmt.Sprintf("%s: finding %s fix requires commit and evidence", lr.label, f.ID))
 				continue
 			}
-			ancHead, err := gitx.IsAncestor(root, d.Commit, head)
+			fixSHA, err := gitx.Peel(root, d.Commit, "commit")
+			if err != nil {
+				if ge, ok := errors.AsType[*gitx.Error](err); ok && ge.ExitCode > 0 {
+					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %s does not exist", lr.label, f.ID, d.Commit))
+					continue
+				}
+				return nil, verify.ExitChanged, err
+			}
+			ancHead, err := gitx.IsAncestor(root, fixSHA, head)
 			if err != nil {
 				return nil, verify.ExitChanged, err
 			}
 			if !ancHead {
-				problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %s is not an ancestor of HEAD", lr.label, f.ID, d.Commit))
+				problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s is not an ancestor of HEAD", lr.label, f.ID, fixSHA))
 				continue
 			}
 			if lr.stage == "code" && lr.meta.Head != "" {
-				ancRound, err := gitx.IsAncestor(root, lr.meta.Head, d.Commit)
+				if fixSHA == lr.meta.Head {
+					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s is the reviewed commit itself", lr.label, f.ID, fixSHA))
+					continue
+				}
+				ancRound, err := gitx.IsAncestor(root, lr.meta.Head, fixSHA)
 				if err != nil {
 					return nil, verify.ExitChanged, err
 				}
 				if !ancRound {
-					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %s does not descend from reviewed commit %.7s", lr.label, f.ID, d.Commit, lr.meta.Head))
+					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s does not descend from reviewed commit %.7s", lr.label, f.ID, fixSHA, lr.meta.Head))
+					continue
+				}
+				roundTree, err1 := gitx.Peel(root, lr.meta.Head, "tree")
+				fixTree, err2 := gitx.Peel(root, fixSHA, "tree")
+				if err := cmp.Or(err1, err2); err != nil {
+					return nil, verify.ExitChanged, err
+				}
+				if fixTree == roundTree {
+					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s has the same tree as reviewed commit %.7s", lr.label, f.ID, fixSHA, lr.meta.Head))
 					continue
 				}
 			}
@@ -408,10 +454,25 @@ func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[st
 			}
 			out = append(out, Outcome{Reviewer: name, Status: "ok", Output: body})
 		} else if reason, ok := last.waived[name]; ok {
-			out = append(out, Outcome{Reviewer: name, Status: "waived: " + reason, Output: summary.String()})
+			out = append(out, Outcome{Reviewer: name, Status: "waived: " + scrubLocalPaths(reason), Output: summary.String()})
 		}
 	}
 	return out
+}
+
+func groupHasFix(g *roundGroup) bool {
+	for _, lr := range g.rounds {
+		for _, f := range lr.findings {
+			if lr.disps[f.ID].Disposition == "fix" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func scrubLocalPaths(s string) string {
+	return localPathPattern.ReplaceAllString(s, "<redacted-path>")
 }
 
 func shortRange(base, head string) string {
