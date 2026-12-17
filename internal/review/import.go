@@ -82,6 +82,10 @@ type roundGroupKey struct {
 	stage, round, base, head string
 }
 
+type disputedItem struct {
+	roundLabel, id, severity, disp, target, loc string
+}
+
 type roundGroup struct {
 	key       roundGroupKey
 	headTree  string
@@ -135,6 +139,7 @@ func Import(o ImportOptions) (r Report, code int, err error) {
 	groups := groupRounds(loaded)
 	var codeGroups []*roundGroup
 	var problems []string
+	var disputed []disputedItem
 	counts := map[string]int{"fix": 0, "reject": 0, "defer": 0, "duplicate": 0}
 
 	for _, g := range groups {
@@ -152,11 +157,12 @@ func Import(o ImportOptions) (r Report, code int, err error) {
 			}
 		}
 		for _, lr := range g.rounds {
-			fprobs, fcode, ferr := checkFindings(root, r.Head, lr, counts)
+			fprobs, fdisp, fcode, ferr := checkFindings(root, r.Head, lr, counts)
 			if ferr != nil {
 				return r, fcode, ferr
 			}
 			problems = append(problems, fprobs...)
+			disputed = append(disputed, fdisp...)
 		}
 	}
 
@@ -223,7 +229,11 @@ func Import(o ImportOptions) (r Report, code int, err error) {
 	}
 
 	last := codeGroups[len(codeGroups)-1]
-	r.Outcomes = buildImportedOutcomes(last, groups, counts)
+	r.Stats = &verify.ReviewStats{
+		Rounds: len(groups), Fixed: counts["fix"], Rejected: counts["reject"],
+		Deferred: counts["defer"], Duplicate: counts["duplicate"],
+	}
+	r.Outcomes = buildImportedOutcomes(last, groups, counts, disputed)
 	path := filepath.Join(private, "reviews", tree[:min(len(tree), 12)]+".md")
 	if err = verify.WriteFile(path, formatReport(r)); err != nil {
 		return r, verify.ExitChanged, err
@@ -351,8 +361,9 @@ func groupRounds(loaded []loadedRound) []*roundGroup {
 	return order
 }
 
-func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]string, int, error) {
+func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]string, []disputedItem, int, error) {
 	var problems []string
+	var disputed []disputedItem
 	findingIDs := make(map[string]bool, len(lr.findings))
 	for _, f := range lr.findings {
 		findingIDs[f.ID] = true
@@ -375,11 +386,11 @@ func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]
 					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %s does not exist", lr.label, f.ID, d.Commit))
 					continue
 				}
-				return nil, verify.ExitChanged, err
+				return nil, nil, verify.ExitChanged, err
 			}
 			ancHead, err := gitx.IsAncestor(root, fixSHA, head)
 			if err != nil {
-				return nil, verify.ExitChanged, err
+				return nil, nil, verify.ExitChanged, err
 			}
 			if !ancHead {
 				problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s is not an ancestor of HEAD", lr.label, f.ID, fixSHA))
@@ -392,7 +403,7 @@ func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]
 				}
 				ancRound, err := gitx.IsAncestor(root, lr.meta.Head, fixSHA)
 				if err != nil {
-					return nil, verify.ExitChanged, err
+					return nil, nil, verify.ExitChanged, err
 				}
 				if !ancRound {
 					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s does not descend from reviewed commit %.7s", lr.label, f.ID, fixSHA, lr.meta.Head))
@@ -401,7 +412,7 @@ func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]
 				roundTree, err1 := gitx.Peel(root, lr.meta.Head, "tree")
 				fixTree, err2 := gitx.Peel(root, fixSHA, "tree")
 				if err := cmp.Or(err1, err2); err != nil {
-					return nil, verify.ExitChanged, err
+					return nil, nil, verify.ExitChanged, err
 				}
 				if fixTree == roundTree {
 					problems = append(problems, fmt.Sprintf("%s: finding %s fix commit %.7s has the same tree as reviewed commit %.7s", lr.label, f.ID, fixSHA, lr.meta.Head))
@@ -414,17 +425,30 @@ func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]
 				problems = append(problems, fmt.Sprintf("%s: finding %s reject requires evidence", lr.label, f.ID))
 				continue
 			}
+			loc, err := verifiedRepoLoc(root, head, f.Location)
+			if err != nil {
+				return nil, nil, verify.ExitChanged, err
+			}
+			disputed = append(disputed, disputedItem{lr.stage + "/" + lr.meta.Round, f.ID, validSeverity(f.Severity), "reject", "", loc})
 			counts["reject"]++
 		case "defer":
 			if strings.TrimSpace(d.To) == "" {
 				problems = append(problems, fmt.Sprintf("%s: finding %s defer requires target", lr.label, f.ID))
 				continue
 			}
-			needsQuote := (f.LinkKind != "" && f.LinkKind != "none") || f.IntroducedByChange == "yes"
-			if needsQuote && strings.TrimSpace(d.UserQuote) == "" {
+			if ((f.LinkKind != "" && f.LinkKind != "none") || f.IntroducedByChange == "yes") && strings.TrimSpace(d.UserQuote) == "" {
 				problems = append(problems, fmt.Sprintf("%s: finding %s defer of linked/introduced defect requires user_quote", lr.label, f.ID))
 				continue
 			}
+			loc, err := verifiedRepoLoc(root, head, f.Location)
+			if err != nil {
+				return nil, nil, verify.ExitChanged, err
+			}
+			target := strings.TrimSpace(d.To)
+			if !safeTarget(target) {
+				target = ""
+			}
+			disputed = append(disputed, disputedItem{lr.stage + "/" + lr.meta.Round, f.ID, validSeverity(f.Severity), "defer", target, loc})
 			counts["defer"]++
 		case "duplicate":
 			if d.Of == "" || d.Of == f.ID || !findingIDs[d.Of] {
@@ -441,10 +465,10 @@ func checkFindings(root, head string, lr loadedRound, counts map[string]int) ([]
 			problems = append(problems, fmt.Sprintf("%s: finding %s has invalid disposition %q", lr.label, f.ID, d.Disposition))
 		}
 	}
-	return problems, verify.ExitPass, nil
+	return problems, disputed, verify.ExitPass, nil
 }
 
-func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[string]int) []Outcome {
+func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[string]int, disputed []disputedItem) []Outcome {
 	names := append([]string(nil), last.requested...)
 	for rev := range last.completed {
 		if !slices.Contains(names, rev) {
@@ -471,6 +495,17 @@ func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[st
 			}
 		}
 		fmt.Fprintf(&summary, "- %s/%s %s: %s\n", g.key.stage, g.key.round, shortRange(g.key.base, g.key.head), strings.Join(revList, ", "))
+	}
+	if len(disputed) > 0 {
+		fmt.Fprintf(&summary, "\nDisputed findings (%d):\n", len(disputed))
+		for _, d := range disputed {
+			id := "finding"
+			if safeIdent(d.id) {
+				id = "`" + d.id + "`"
+			}
+			fmt.Fprintf(&summary, "- %s %s%s %s%s%s\n", d.roundLabel, id,
+				optWrap(d.severity, " [", "]"), d.disp, optWrap(d.target, " -> `", "`"), optWrap(d.loc, " (`", "`)"))
+		}
 	}
 
 	out := make([]Outcome, 0, len(names))
@@ -501,34 +536,77 @@ func groupHasFix(g *roundGroup) bool {
 	return false
 }
 
-func safeIdent(s string) bool {
-	if len(s) == 0 || len(s) > 80 {
-		return false
-	}
+func allBytes(s string, ok func(byte) bool) bool {
 	for i := 0; i < len(s); i++ {
-		c := s[i]
-		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
-		if !ok {
+		if !ok(s[i]) {
 			return false
 		}
 	}
-	return true
+	return len(s) > 0
+}
+
+func safeIdent(s string) bool {
+	return len(s) <= 80 && allBytes(s, func(c byte) bool {
+		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+	})
 }
 
 func shortHex(s string) string {
-	if len(s) < 7 {
-		return "invalid"
+	if len(s) >= 7 && allBytes(s, func(c byte) bool {
+		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+	}) {
+		return s[:7]
 	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		ok := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
-		if !ok {
-			return "invalid"
-		}
-	}
-	return s[:7]
+	return "invalid"
 }
 
-func shortRange(base, head string) string {
-	return shortHex(base) + ".." + shortHex(head)
+func shortRange(base, head string) string { return shortHex(base) + ".." + shortHex(head) }
+
+func optWrap(v, pre, suf string) string {
+	if v == "" {
+		return ""
+	}
+	return pre + v + suf
+}
+
+func validSeverity(s string) string {
+	if v := strings.ToLower(strings.TrimSpace(s)); slices.Contains([]string{"blocker", "critical", "major", "high", "medium", "minor", "low", "nit"}, v) {
+		return v
+	}
+	return ""
+}
+
+func isDigits(s string) bool { return allBytes(s, func(c byte) bool { return c >= '0' && c <= '9' }) }
+
+func safeTarget(s string) bool {
+	return (strings.HasPrefix(s, "#") && len(s) <= 12 && isDigits(s[1:])) || safeIdent(s)
+}
+
+func verifiedRepoLoc(root, head, loc string) (string, error) {
+	loc = strings.TrimSpace(loc)
+	if loc == "" || len(loc) > 200 || strings.HasPrefix(loc, "/") || strings.HasPrefix(loc, "~") ||
+		strings.Contains(loc, "..") || strings.Contains(loc, "\\") || strings.Contains(loc, "://") ||
+		strings.ContainsAny(loc, " \t\r\n`") {
+		return "", nil
+	}
+	path, span, hasSpan := strings.Cut(loc, ":")
+	if path == "" || (hasSpan && !validLineSpan(span)) {
+		return "", nil
+	}
+	out, err := gitx.Run(root, "cat-file", "-t", head+":"+path)
+	if err != nil {
+		if ge, ok := errors.AsType[*gitx.Error](err); ok && ge.ExitCode > 0 {
+			return "", nil
+		}
+		return "", err
+	}
+	if strings.TrimSpace(string(out)) != "blob" {
+		return "", nil
+	}
+	return loc, nil
+}
+
+func validLineSpan(s string) bool {
+	a, b, hasDash := strings.Cut(s, "-")
+	return len(s) <= 24 && isDigits(strings.TrimPrefix(a, "L")) && (!hasDash || isDigits(strings.TrimPrefix(b, "L")))
 }

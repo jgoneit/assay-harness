@@ -15,7 +15,7 @@ assay-harness는 Claude Code, Codex, agy 같은 코딩 에이전트가 끝낸 �
 - **사실은 assay-harness가 직접 확인해 맨 위에 드러냅니다.** 실행한 명령과 경로(`cwd`), 통과·실패와 기준선 대비 회귀 델타(기존 실패 vs 신규 회귀), 테스트 추가·줄어듦·삭제, 유효한 줄 참조(`path:line`·`path#La-Lb`), 브리프에 없는 변경 파일, 리뷰 신선도를 사실 줄에 박습니다.
 - **판단은 에이전트가 다섯 자리에만 씁니다.** 코딩 절차는 잠그지 않되, 브라운필드 계약·규칙 원장·도달 가능 경로를 고치기 전에 고정하는 특화 스킬(`brownfield`, `decision-table`, `evidence`)을 제공합니다.
 
-현재 버전은 **v0.2.0**(2026-12-17)이며, [Jaekit](https://github.com/jgoneit/jaekit) v1을 대체합니다. 인터랙티브 가이드: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
+현재 버전은 **v0.2.1**(2026-12-17)이며, [Jaekit](https://github.com/jgoneit/jaekit) v1을 대체합니다. 인터랙티브 가이드: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
 
 ## 왜 필요한가
 
@@ -196,7 +196,7 @@ assay-harness verify [--base <ref>] [--lang ko|en] -- <cmd> [args...]
 - **Post-verify 훅(`ASSAY_HARNESS_POST_VERIFY_HOOK`)**: 절대경로 실행 파일을 저장소 루트에서 5초 프로세스 그룹 타임아웃으로 실행하고 정렬된 단일 행 JSON을 `stdin`으로 넘깁니다.
 
   ```json
-  {"base":"9f8e7d6...","baseline":"parity_pass","brief":{"digest":"...","refs":6,"refs_ok":6,"unmentioned":0},"command":["go","test","./..."],"cwd":".","duration_ms":1820,"exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8...","version":"0.2.0"}
+  {"base":"9f8e7d6...","baseline":"parity_pass","brief":{"digest":"...","refs":6,"refs_ok":6,"unmentioned":0},"command":["go","test","./..."],"cwd":".","duration_ms":1820,"event":"verify","exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","review_stats":{"deferred":0,"disputed":0,"duplicate":0,"fixed":2,"rejected":0,"rounds":2},"tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8...","version":"0.2.1"}
   ```
 
   ```sh
@@ -220,8 +220,8 @@ assay-harness verify [--base <ref>] [--lang ko|en] -- <cmd> [args...]
 assay-harness brief [--base <ref>] [--lang ko|en]
 ```
 
-- 테스트를 다시 돌리지 않고 수 밀리초 안에 `brief.md`의 줄 참조, 미언급 파일, 리뷰 신선도를 갱신합니다.
-- `last-verify.json`이 현재 `(HEAD, Base, Tree)`와 일치할 때만 이전 검증 결과를 유지하며, 일치하지 않으면 `검증 **미실행**`을 적고 `exit 1`을 반환합니다. Post-verify 훅은 호출하지 않습니다.
+- 테스트를 다시 돌리지 않고 수 밀리초 안에 `brief.md`의 줄 참조, 미언급 파일, 리뷰 신선도(보류·기각 건수 포함)를 갱신합니다.
+- `last-verify.json`이 현재 `(HEAD, Base, Tree)`와 일치할 때만 이전 검증 결과를 유지하며 `"event": "brief"`로 Post-verify 훅을 발송해 불필요한 테스트 재실행 없이 최종 브리프·리뷰 상태를 수집기에 반영합니다. 일치하지 않으면 `검증 **미실행**`을 적고 `exit 1`을 반환하며 훅은 호출하지 않습니다.
 
 ### `assay-harness review` 및 `assay-harness review import`
 
@@ -231,7 +231,7 @@ assay-harness review import [--base <ref>] <round-dir>...
 ```
 
 - **단독 `review`**: `git cat-file --batch` O(1) 메모리 스트리밍으로 커밋된 `HEAD`의 `chmod a-w` 스냅샷을 만들어 `claude`/`codex`를 실행합니다(`GIT_DIR=/dev/null`, 심볼릭 링크 평문화, `base` 커밋의 `REVIEW.md` 로드, 256KiB 패킷 상한, 10분 제한). 같은 `(HEAD, base)`에 순차 실행한 리뷰어 결과는 덮어쓰지 않고 병합합니다.
-- **구조화 리뷰 `review import`**: 외부 `clean-review/round/v1` 라운드 디렉터리(`round.json`, `findings.json`, `ledger.jsonl`)를 결정론적으로 검증합니다. `base`에서 `HEAD`(또는 `HEAD^{tree}`)까지 끊김 없는 `impl` → `delta` 체인, 리뷰어 완료/waive, 모든 지적의 처리(`fix` 조상 커밋 확인·`reject` 근거·`defer` 대상 및 인용·순환 없는 `duplicate`)를 통과해야만 경로를 정제한 리포트를 기록하고, 하나라도 빠지면 `exit 1`로 거부합니다.
+- **구조화 리뷰 `review import`**: 외부 `clean-review/round/v1` 라운드 디렉터리(`round.json`, `findings.json`, `ledger.jsonl`)를 결정론적으로 검증합니다. `base`에서 `HEAD`(또는 `HEAD^{tree}`)까지 끊김 없는 `impl` → `delta` 체인, 리뷰어 완료/waive, 모든 지적의 처리(`fix` 조상 커밋 확인·`reject` 근거·`defer` 대상 및 인용·순환 없는 `duplicate`)를 통과해야만 검증된 저장소 경로와 보류·기각(`reject`/`defer`) 요약을 포함한 리포트를 기록하고, 보류·기각이 있으면 사실 줄에 `리뷰 최신 (보류·기각 N건)`을 표시합니다. 하나라도 빠지면 `exit 1`로 거부합니다.
 
 ### `assay-harness version`
 
@@ -258,7 +258,7 @@ assay-harness version   # 또는 --version / -v
 
 ## 알려진 한계
 
-v0.2.0 기준입니다.
+v0.2.1 기준입니다.
 
 - 사실 줄의 `리뷰 최신`은 로컬 리포트 표에 대한 서명 없는 표시입니다(단 `review import`는 기록 전 전체 커밋 체인과 지적 처리를 검증합니다).
 - 줄 참조 검사는 `HEAD`에 해당 줄이 존재하는지만 확인하며 의미적 타당성은 보지 않습니다.
@@ -268,7 +268,7 @@ v0.2.0 기준입니다.
 
 ## Jaekit v1과의 관계
 
-| | Jaekit v1 | assay-harness v0.2.0 |
+| | Jaekit v1 | assay-harness v0.2.1 |
 | --- | --- | --- |
 | 다스리는 것 | 에이전트 절차(계획서, 경로 잠금, 실행 예산) | 검증 가능한 전후 대조 결과(기준선 델타, 브리프, 독립 리뷰) |
 | 남는 산출물 | SPEC, PLAN, REVIEW, PROGRESS, 실행 로그 | 브리프 한 장(`brief.md`) + 비추적 기준선·리뷰 기록 |

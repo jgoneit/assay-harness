@@ -424,6 +424,16 @@ func TestFactsKoAndEn(t *testing.T) {
 	if !strings.Contains(gotEn, "**Verified** `aaaaaaa` (base `bbbbbbb`) · check **PASS** (`go test ./...`, 1.8s) · baseline parity pass") || !strings.Contains(gotEn, "review fresh") {
 		t.Errorf("FactsLang(en) =\n%s", gotEn)
 	}
+	if strings.Contains(gotKo, "보류·기각") || strings.Contains(gotEn, "disputed") {
+		t.Errorf("zero-disputed facts unexpectedly mentioned disputed:\n%s\n%s", gotKo, gotEn)
+	}
+	r.ReviewStats = ReviewStats{Rounds: 2, Fixed: 3, Rejected: 1, Deferred: 1}
+	if got := FactsLang(r, refs, "ko"); !strings.Contains(got, "리뷰 최신 (보류·기각 2건)") {
+		t.Errorf("disputed FactsLang(ko) =\n%s", got)
+	}
+	if got := FactsLang(r, refs, "en"); !strings.Contains(got, "review fresh (2 disputed)") {
+		t.Errorf("disputed FactsLang(en) =\n%s", got)
+	}
 }
 
 func TestBriefAndFenceSafety(t *testing.T) {

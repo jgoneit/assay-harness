@@ -38,6 +38,7 @@ type Report struct {
 	Path, Head, Base string // Path is the report file, "" when none was written
 	PacketBytes      int
 	Outcomes         []Outcome // in the order of the reviewers
+	Stats            *verify.ReviewStats
 }
 
 // Run runs standalone read-only reviewers against a snapshot of committed HEAD and writes or
@@ -262,7 +263,12 @@ func runReviewer(name, src string, packet []byte, timeout time.Duration) Outcome
 
 func formatReport(r Report) []byte {
 	var b, body bytes.Buffer
-	fmt.Fprintf(&b, "HEAD `%s`\nbase `%s`\npacket %d bytes\n\n| reviewer | status |\n| --- | --- |\n", r.Head, r.Base, r.PacketBytes)
+	fmt.Fprintf(&b, "HEAD `%s`\nbase `%s`\npacket %d bytes\n", r.Head, r.Base, r.PacketBytes)
+	if r.Stats != nil {
+		fmt.Fprintf(&b, "rounds %d · fixed %d · rejected %d · deferred %d · duplicate %d\n",
+			r.Stats.Rounds, r.Stats.Fixed, r.Stats.Rejected, r.Stats.Deferred, r.Stats.Duplicate)
+	}
+	b.WriteString("\n| reviewer | status |\n| --- | --- |\n")
 	flat := strings.NewReplacer("|", "/", "\r\n", " ", "\n", " ", "\r", " ")
 	for _, o := range r.Outcomes {
 		fmt.Fprintf(&b, "| %s | %s |\n", o.Reviewer, flat.Replace(o.Status))

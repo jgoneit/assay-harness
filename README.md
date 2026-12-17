@@ -15,7 +15,7 @@ assay-harness lets you decide whether to trust a change that a coding agent such
 - **Facts are checked and written by assay-harness itself.** The top line of the brief exposes the exact command, working directory, pass/fail status, baseline regression delta (separating pre-existing failures from new regressions), test additions/shrinks/deletions, valid line references (`path:line` and `path#La-Lb`), unmentioned changed files, and review freshness.
 - **Judgment is written by the agent, in five fixed slots.** How the agent codes is never locked; pre-edit contract pinning (`brownfield`, `decision-table`, `evidence`) is modular so stronger models keep their full speed while implicit rules stay protected.
 
-The current version is **v0.2.0** (2026-12-17). It succeeds and replaces [Jaekit](https://github.com/jgoneit/jaekit) v1. Interactive guide: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
+The current version is **v0.2.1** (2026-12-17). It succeeds and replaces [Jaekit](https://github.com/jgoneit/jaekit) v1. Interactive guide: [jgoneit.github.io/assay-harness](https://jgoneit.github.io/assay-harness/).
 
 ## Why
 
@@ -196,7 +196,7 @@ assay-harness verify [--base <ref>] [--lang ko|en] -- <cmd> [args...]
 - **Post-verify hook (`ASSAY_HARNESS_POST_VERIFY_HOOK`)**: runs an absolute executable path in the repository top with a 5-second process-group timeout and single-line sorted JSON on stdin:
 
   ```json
-  {"base":"9f8e7d6...","baseline":"parity_pass","brief":{"digest":"...","refs":6,"refs_ok":6,"unmentioned":0},"command":["go","test","./..."],"cwd":".","duration_ms":1820,"exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8...","version":"0.2.0"}
+  {"base":"9f8e7d6...","baseline":"parity_pass","brief":{"digest":"...","refs":6,"refs_ok":6,"unmentioned":0},"command":["go","test","./..."],"cwd":".","duration_ms":1820,"event":"verify","exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","review_stats":{"deferred":0,"disputed":0,"duplicate":0,"fixed":2,"rejected":0,"rounds":2},"tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8...","version":"0.2.1"}
   ```
 
   ```sh
@@ -220,8 +220,8 @@ assay-harness verify [--base <ref>] [--lang ko|en] -- <cmd> [args...]
 assay-harness brief [--base <ref>] [--lang ko|en]
 ```
 
-- Refreshes `brief.md` references, unmentioned files, and review freshness in milliseconds without re-running tests or overwriting the recorded verify command.
-- Reuses `last-verify.json` only when `(HEAD, Base, Tree)` match; otherwise renders `UNVERIFIED` / `미실행` and exits `1`. Does not fire the post-verify hook.
+- Refreshes `brief.md` references, unmentioned files, and review freshness (including disputed `reject`/`defer` counts) in milliseconds without re-running tests or overwriting the recorded verify command.
+- Reuses `last-verify.json` only when `(HEAD, Base, Tree)` match; when matched, emits the post-verify hook with `"event": "brief"` so final brief/review states reach external collectors without redundant test reruns. Otherwise renders `UNVERIFIED` / `미실행`, exits `1`, and skips the hook.
 
 ### `assay-harness review` & `assay-harness review import`
 
@@ -231,7 +231,7 @@ assay-harness review import [--base <ref>] <round-dir>...
 ```
 
 - **Standalone `review`**: runs `claude` and/or `codex` on a streamed, O(1)-memory, `chmod a-w` snapshot of committed `HEAD` (`GIT_DIR=/dev/null`, symlinks materialized as plain files, `REVIEW.md` loaded from `base`, 256 KiB packet cap, 10-minute timeout). Sequential runs for the same `(HEAD, base)` merge outcomes instead of overwriting earlier reviewers.
-- **Structured `review import`**: deterministically verifies `clean-review/round/v1` round directories (`round.json`, `findings.json`, `ledger.jsonl`) — checking the unbroken `impl` -> `delta` commit chain from `base` to `HEAD` (or `HEAD^{tree}`), reviewer completion/waives, and valid dispositions (`fix` ancestor commit, `reject` evidence, `defer` target + quote, non-cyclic `duplicate`) — and writes the canonical path-scrubbed report. Exits `1` without writing if any finding is undisposed or the chain is broken.
+- **Structured `review import`**: deterministically verifies `clean-review/round/v1` round directories (`round.json`, `findings.json`, `ledger.jsonl`) — checking the unbroken `impl` -> `delta` commit chain from `base` to `HEAD` (or `HEAD^{tree}`), reviewer completion/waives, and valid dispositions (`fix` ancestor commit, `reject` evidence, `defer` target + quote, non-cyclic `duplicate`) — and writes the canonical report with disputed (`reject`/`defer`) findings surfaced via verified repository paths and structured stats (`review fresh (N disputed)` on the facts line when `N > 0`). Exits `1` without writing if any finding is undisposed or the chain is broken.
 
 ### `assay-harness version`
 
@@ -258,7 +258,7 @@ Optional `.assay-harness.json` at repository root (`DisallowUnknownFields`):
 
 ## Known limits
 
-As of v0.2.0:
+As of v0.2.1:
 
 - `review fresh` (`리뷰 최신`) is an unsigned local report check (though `review import` validates the full commit chain and finding dispositions before writing it).
 - Line citation checks verify line bounds exist at `HEAD`, not semantic relevance.
@@ -268,7 +268,7 @@ As of v0.2.0:
 
 ## Relation to Jaekit v1
 
-| | Jaekit v1 | assay-harness v0.2.0 |
+| | Jaekit v1 | assay-harness v0.2.1 |
 | --- | --- | --- |
 | Governs | Agent process (plans, path locks, run budgets) | Verifiable control-vs-sample results (baseline delta, brief, independent review) |
 | Artifacts | SPEC, PLAN, REVIEW, PROGRESS, logs | One brief (`brief.md`) + untracked baseline/review records |

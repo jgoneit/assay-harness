@@ -159,6 +159,15 @@ func FactsLang(r Result, refs Refs, lang string) string {
 			rev = "none"
 		}
 	}
+	if r.Review == "최신" {
+		if d := r.ReviewStats.Disputed(); d > 0 {
+			if lang == "en" {
+				rev = fmt.Sprintf("fresh (%d disputed)", d)
+			} else {
+				rev = fmt.Sprintf("최신 (보류·기각 %d건)", d)
+			}
+		}
+	}
 	fullCmd := loc.notRunCmd
 	if !r.Unverified && len(r.Command) > 0 {
 		fullCmd = "`" + inline(strings.Join(r.Command, " ")) + "`"
@@ -217,17 +226,35 @@ func shortCmd(relDir string, cmd []string) string {
 
 // ReviewState returns "최신" when tree's report matches base with an ok row, "낡음", or "없음".
 func ReviewState(private, tree, base string) string {
+	st, _ := ReviewDetails(private, tree, base)
+	return st
+}
+
+// ReviewDetails returns the review freshness state and parsed imported round stats when fresh.
+func ReviewDetails(private, tree, base string) (string, ReviewStats) {
 	dir := filepath.Join(private, "reviews")
 	b, err := os.ReadFile(filepath.Join(dir, tree[:min(len(tree), 12)]+".md"))
 	table, _, _ := strings.Cut(string(b), "\n\n## ")
 	head, _, _ := strings.Cut(table, "\n\n")
 	if err == nil && strings.Contains(head+"\n", "\nbase `"+base+"`\n") && strings.Contains(table, " | ok |") {
-		return "최신"
+		var st ReviewStats
+		for line := range strings.SplitSeq(head, "\n") {
+			if strings.HasPrefix(line, "rounds ") {
+				var s ReviewStats
+				if n, serr := fmt.Sscanf(line, "rounds %d · fixed %d · rejected %d · deferred %d · duplicate %d",
+					&s.Rounds, &s.Fixed, &s.Rejected, &s.Deferred, &s.Duplicate); serr == nil && n == 5 &&
+					s.Rounds >= 0 && s.Fixed >= 0 && s.Rejected >= 0 && s.Deferred >= 0 && s.Duplicate >= 0 {
+					st = s
+				}
+				break
+			}
+		}
+		return "최신", st
 	}
 	if es, _ := os.ReadDir(dir); slices.ContainsFunc(es, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".md") }) {
-		return "낡음"
+		return "낡음", ReviewStats{}
 	}
-	return "없음"
+	return "없음", ReviewStats{}
 }
 
 func inline(s string) string {
