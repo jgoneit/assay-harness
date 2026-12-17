@@ -9,6 +9,10 @@ The person who decides on your change reads one page: the brief, `git rev-parse 
 
 This skill defines the three-stage assay (Before baseline, Compare verify, Challenge review) without locking how you code or debug.
 
+## Ownership & Clean Architecture
+
+Work as the repository's long-term owner: fix root causes at clean boundaries (delete or narrow what creates an invalid state instead of layering symptom-site guards, keep domain rules pure and IO/SQL/UI in outer adapters, and maintain one canonical source of truth for shared invariants). Record any structural boundary or seam decision as `[AUTO]` inside `<details>`.
+
 ## Track: how much evidence the result needs
 
 - **0**: behaviour does not change and the change is trivial (typo, comment, formatting). This skill is not needed.
@@ -25,12 +29,12 @@ This skill defines the three-stage assay (Before baseline, Compare verify, Chall
 1. Commit your work on a branch ahead of base (`verify` refuses dirty trees and `base == HEAD`).
 2. Run `assay-harness verify -- <the project's check command>` from the repository root or the target subproject directory (`verify` preserves your current working directory and prints the command above the fold). Exit codes: `0` pass, `1` command failed (writes facts with baseline regression delta when a baseline exists), `2` usage/brief/start error, `3` refused (dirty, `base == HEAD`, no base), `4` repo mutated or git stopped.
 3. Edit the brief at `$(git rev-parse --path-format=absolute --git-path assay-harness/brief.md)`. Wrap every path and `path:line` / `path#La-Lb` citation in backticks.
-4. After prose edits (or after importing a review), run `assay-harness brief` to refresh `가리킨 줄`, unmentioned files, and review freshness in milliseconds without re-running tests or overwriting the recorded command.
+4. After prose edits (or after importing a review), run `assay-harness brief` to refresh `가리킨 줄`, unmentioned files, review freshness (including disputed `reject`/`defer` counts), and post-verify hook telemetry in milliseconds without re-running tests or overwriting the recorded command.
 
 ## Stage 3 — Challenge (Track 2) & Pull Request
 
 1. Obtain an independent review of committed `HEAD`:
-   - When using a structured `clean-review` workflow (rounds in a git-ignored directory), complete triage and `clean-review` check, then run `assay-harness review import <round-dir>...` to verify the commit chain and dispositions and mark the brief `리뷰 최신`.
+   - When using a structured `clean-review` workflow (rounds in a git-ignored directory), complete triage and `clean-review` check, then run `assay-harness review import <round-dir>...` to verify the commit chain and dispositions, surface any disputed (`reject`/`defer`) findings, and mark the brief `리뷰 최신`.
    - Or run `assay-harness review --reviewer <name>` (`claude` or `codex`, preferring another model family) with `--context <file>` stored outside the worktree (e.g. under `$(git rev-parse --path-format=absolute --git-path assay-harness)/context.md`). Create or change no tracked or untracked files while `review` runs.
 2. Run `assay-harness brief` (or `assay-harness verify` after any new commit), then open the PR with `gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assay-harness/brief.md)"`.
 

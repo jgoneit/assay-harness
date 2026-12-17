@@ -1,6 +1,6 @@
 /**
  * Structured Korean documentation chapters & Overview PR Workbench data
- * for assay-harness (v0.2.0).
+ * for assay-harness (v0.2.1).
  *
  * Strictly zero em-dashes (U+2014) or en-dashes (U+2013) in all strings.
  */
@@ -179,7 +179,7 @@ export const DOC_CHAPTERS = [
     title: '설치와 첫 실행',
     shortDesc: '바이너리·호스트 플러그인 설치부터 baseline, verify, brief, review import까지 5분 안에 시작합니다.',
     summary:
-      '`assay-harness` v0.2.0은 Go 바이너리 하나(명령 5개)와 경량 스킬 묶음으로 이루어져 있습니다. macOS와 Linux(`arm64`, `amd64`)를 지원하며, 플러그인을 설치하면 에이전트가 브라운필드 사전 고정부터 `verify`·브리프 작성까지 일관되게 진행합니다.',
+      '`assay-harness` v0.2.1은 Go 바이너리 하나(명령 5개)와 경량 스킬 묶음으로 이루어져 있습니다. macOS와 Linux(`arm64`, `amd64`)를 지원하며, 플러그인을 설치하면 에이전트가 브라운필드 사전 고정부터 `verify`·브리프 작성까지 일관되게 진행합니다.',
     sections: [
       {
         id: 'install-binary',
@@ -278,7 +278,7 @@ gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assa
             ['`테스트 추가 · 수정 · 삭제`', '새 테스트, 기존 테스트 수정, 삭제 집계. 지운 줄이 더 많으면 **줄어듦**과 파일명 노출'],
             ['`가리킨 줄 n/m 있음`', '펜스 코드블록을 제외한 본문 백틱 안 `path:line`, `path:a-b`, `path#La-Lb`의 `HEAD` 실존 비율'],
             ['`브리프에 없는 변경 파일 N`', '바뀐 테스트 외 파일 중 브리프가 한 번도 이름을 대지 않은 파일 수와 목록'],
-            ['`리뷰 최신 · 낡음 · 없음`', '현재 `HEAD` tree와 같은 `base`로 기록된 `review` 또는 `review import` 리포트 신선도'],
+            ['`리뷰 최신 · 낡음 · 없음`', '현재 `HEAD` tree와 같은 `base`로 기록된 `review` 또는 `review import` 리포트 신선도 (보류·기각이 있으면 `리뷰 최신 (보류·기각 N건)` 표시)'],
           ],
         },
       },
@@ -356,6 +356,7 @@ gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assa
           '**레거시 분기 1:1 원장**: 마이그레이션 시 기존 코드의 분기·기본값·부작용을 `KEEP`, `CHANGE`, `[ASK]`로 빠짐없이 매핑하고 모호한 규칙은 도입 커밋과 실제 데이터부터 확인합니다.',
           '**도달 가능한 UI 시나리오와 전후 스냅샷**: 라우트·권한·피처 플래그로 실제 사용자가 도달할 수 있는 흐름만 추려 수정 전후 스냅샷과 콘솔·네트워크 오류 대조를 남깁니다.',
           '**결정론적 린터 래칫**: MyBatis `${}` 금지나 금지 API 패턴처럼 다시 깨질 수 있는 규칙은 가능하면 정적 린트·테스트 래칫으로 고정해 재발을 막습니다.',
+          '**클린 경계와 단일 진실 원천**: 얽힌 레거시 코드에 증상 덮기식 임시 분기나 플래그를 덧붙이지 않고, 순수 도메인 규칙을 SQL·HTTP·UI 어댑터에서 분리하는 최소 경계를 뽑고 중복 검증 경로를 하나로 통합합니다.',
         ],
       },
       {
@@ -415,7 +416,7 @@ assay-harness brief [--base <ref>] [--lang ko|en]`,
           '**깨끗한 커밋 및 `base != HEAD` 강제**: 미커밋 변경이 있거나 기준 커밋과 `HEAD`가 같으면 명령을 시작하지 않고 `exit 3`으로 거부합니다.',
           '**기준 커밋 해석 순서**: `--base` → `origin/HEAD` → `origin/main` → `main` → `origin/master` → `master` 순의 merge-base를 전체 SHA로 고정합니다.',
           '**실행 뒤 무변경 재확인**: 명령 종료 뒤 `HEAD`와 작업 트리가 바뀌었으면 `PASS`를 취소하고 `exit 4`로 끝냅니다(변경된 파일은 되돌리지 않음).',
-          '**`brief` 안전 장치**: `last-verify.json`의 `(HEAD, Base, Tree)`가 현재 커밋과 일치할 때만 이전 검증 통과 상태를 유지하며, 일치하지 않으면 `미실행`(`UNVERIFIED`)을 쓰고 `exit 1`을 반환합니다. Post-verify 훅은 호출하지 않습니다.',
+          '**`brief` 안전 장치와 최종 상태 훅**: `last-verify.json`의 `(HEAD, Base, Tree)`가 현재 커밋과 일치할 때만 이전 검증 통과 상태를 유지하고 `"event": "brief"`로 Post-verify 훅을 발송해 최종 참조·리뷰 상태를 수집합니다. 미검증 상태에서는 `미실행`(`UNVERIFIED`)을 쓰고 `exit 1`을 반환하며 훅은 발송하지 않습니다.',
         ],
       },
       {
@@ -497,7 +498,7 @@ assay-harness review import [--base <ref>] <round-dir>...
           '**스냅샷 격리와 `GIT_DIR=/dev/null`**: 심볼릭 링크는 대상 경로 문자열을 담은 일반 파일로 풀어 스냅샷 밖 파일 노출을 막고, `GIT_DIR=/dev/null`과 `--no-ext-diff --no-textconv`로 저장소 설정 실행을 차단합니다.',
           '**256KiB 패킷 상한과 10분 제한**: 패킷이 `256KiB`를 넘으면 모델을 호출하지 않고 `exit 2`로 상위 5개 큰 파일을 알립니다. 리뷰어별 프로세스 그룹을 분리해 종료 시 정리하며 원본 저장소가 바뀌면 `exit 4`로 폐기합니다.',
           '**`review import` 체인 검증**: 첫 라운드의 `base`부터 마지막 라운드의 `head`(또는 `HEAD^{tree}`)까지 `impl` → `delta` 커밋 체인이 끊기지 않았는지, 모든 리뷰어가 완료(`ok`) 또는 `waived`인지, 라운드별 모든 지적(`findings.json` + `ledger.jsonl`)이 유효하게 처리(`fix` 조상 커밋 확인·`reject` 근거·`defer` 대상/인용·순환 없는 `duplicate`)됐는지 검사합니다.',
-          '**경로 정제와 정직한 실패**: 검증에 하나라도 실패하면 리포트를 쓰지 않고 `exit 1`을 반환하며, 통과 시에도 로컬 절대 경로·홈 경로를 정제한 Markdown 리포트만 기록합니다.',
+          '**보류·기각 지적 노출과 경로 정제**: 검증에 하나라도 실패하면 리포트를 쓰지 않고 `exit 1`을 반환하며, 통과 시 `reject`·`defer` 지적은 `HEAD`에 실존하는 저장소 경로(`git cat-file -t`)와 구조화 식별자로만 노출해 로컬 경로 유출 없이 사람의 검수 범위를 좁힙니다.',
         ],
         table: {
           headers: ['review / import exit', '의미'],
@@ -516,7 +517,7 @@ assay-harness review import [--base <ref>] <round-dir>...
     slug: 'hooks-and-limits',
     group: 'CLI 및 운영',
     title: '외부 관측 훅 · 설계 예산 · 알려진 한계',
-    shortDesc: 'ASSAY_HARNESS_POST_VERIFY_HOOK Wide-Event JSON 스키마, v0.2.0 예산, Jaekit v1 비교, 알려진 한계입니다.',
+    shortDesc: 'ASSAY_HARNESS_POST_VERIFY_HOOK Wide-Event JSON 스키마, v0.2.1 예산, Jaekit v1 비교, 알려진 한계입니다.',
     summary:
       '`assay-harness`는 저장소 안에 로그나 텔레메트리를 쌓지 않습니다. 실행 관측은 `post-verify` 훅의 Wide-Event JSON으로 저장소 밖 도구에 넘기며, 바이너리와 스킬은 `budget_test.go`가 강제하는 크기 예산을 지킵니다.',
     sections: [
@@ -528,10 +529,10 @@ assay-harness review import [--base <ref>] <round-dir>...
         ],
         code: {
           caption: 'stdin Wide-Event JSON 페이로드 예시 (정렬 키, 단일 행, 하위 호환 확장)',
-          body: `{"base":"9f8e7d6...","baseline":"parity_pass","brief":{"digest":"e3b0c44...","refs":6,"refs_ok":6,"unmentioned":0},"command":["go","test","./..."],"cwd":".","duration_ms":1820,"exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8...","version":"0.2.0"}`,
+          body: `{"base":"9f8e7d6...","baseline":"parity_pass","brief":{"digest":"e3b0c44...","refs":6,"refs_ok":6,"unmentioned":0},"command":["go","test","./..."],"cwd":".","duration_ms":1820,"event":"verify","exit_code":0,"head":"a1b2c3d...","other":{"added":85,"deleted":12,"files":3},"result":"pass","review":"fresh","review_stats":{"deferred":0,"disputed":0,"duplicate":0,"fixed":2,"rejected":0,"rounds":2},"tests":{"added":26,"changed":1,"deleted":0,"new":1,"removed":7},"tree":"5e6f7a8...","version":"0.2.1"}`,
         },
         extraParagraphs: [
-          'v0.2.0에서 `version`, `cwd`, `command`, `baseline`, `brief.digest` 필드가 하위 호환 형태로 추가되었습니다. `result`는 `pass`·`fail`·`usage`·`refused`·`changed`이고 `exit_code`는 검증 명령의 종료 코드(신호 종료 `-1`, 미실행 `null`)입니다. 시각은 훅 수신 측에서 붙입니다.',
+          'v0.2.1에서 `event`(`verify`·`brief`)와 `review_stats`(`rounds`·`fixed`·`rejected`·`deferred`·`duplicate`·`disputed`)가 추가되었으며, 기존 `version`, `cwd`, `command`, `baseline`, `brief.digest`와 하위 호환됩니다. `result`는 `pass`·`fail`·`usage`·`refused`·`changed`이고 `exit_code`는 검증 명령의 종료 코드(신호 종료 `-1`, 미실행 `null`)입니다. 시각은 훅 수신 측에서 붙입니다.',
         ],
         extraCode: {
           caption: '실행 가능한 jq JSONL 수집 훅 스크립트 (chmod +x 후 절대 경로 지정)',
@@ -548,7 +549,7 @@ mkdir -p "$out" && jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg repo "$
           '`assay-harness`는 Jaekit v1(`ha`, `spar`)을 대체하는 공용 검증 하네스입니다. 기능 추가 시 코드 비대화와 호스트 매니페스트 불일치를 막기 위해 `scripts/check.sh`의 `budget_test.go`가 줄 수, 외부 모듈 0개, 3개 호스트 버전 일치를 매번 검사합니다.',
         ],
         table: {
-          headers: ['비교 항목', 'Jaekit v1', 'assay-harness (v0.2.0)'],
+          headers: ['비교 항목', 'Jaekit v1', 'assay-harness (v0.2.1)'],
           rows: [
             ['**다스리는 대상**', '에이전트 절차 (목표 문서, 계획, 실행 예산, 수정 허용 경로)', '3단 대조 결과 (기준선 델타, 브리프, 독립 리뷰)'],
             ['**남는 문서**', '`SPEC`, `PLAN`, `REVIEW`, `PROGRESS`, 실행 기록', '비공개 브리프 1장 (`= 그대로 PR 본문`) + 기준선·리뷰 기록'],
@@ -563,7 +564,7 @@ mkdir -p "$out" && jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg repo "$
       },
       {
         id: 'known-limits',
-        heading: 'v0.2.0 기준 알려진 한계',
+        heading: 'v0.2.1 기준 알려진 한계',
         paragraphs: [
           '도구가 보장하지 않는 경계를 사실 줄 뒤에 숨기지 않고 명시합니다.',
         ],

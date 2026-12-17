@@ -169,6 +169,9 @@ func runBrief(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	fmt.Fprintln(stdout, verify.FactsLang(r, refs, lang))
+	if r.Observed {
+		verify.Hook(os.Getenv("ASSAY_HARNESS_POST_VERIFY_HOOK"), r, refs, code, stderr)
+	}
 	return code
 }
 
@@ -216,5 +219,8 @@ func printReviewResult(stdout io.Writer, r review.Report) {
 	fmt.Fprintln(stdout, r.Path)
 	for _, x := range r.Outcomes {
 		fmt.Fprintf(stdout, "%s: %s\n", x.Reviewer, x.Status)
+	}
+	if r.Stats != nil && r.Stats.Disputed() > 0 {
+		fmt.Fprintf(stdout, "disputed: %d (%d rejected, %d deferred)\n", r.Stats.Disputed(), r.Stats.Rejected, r.Stats.Deferred)
 	}
 }

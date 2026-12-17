@@ -1,6 +1,6 @@
 # assay-harness site
 
-Official introduction and 6-chapter Korean guide documentation website for [assay-harness](https://github.com/jgoneit/assay-harness) (`v0.2.0`), deployed to GitHub Pages at `https://jgoneit.github.io/assay-harness/`.
+Official introduction and 6-chapter Korean guide documentation website for [assay-harness](https://github.com/jgoneit/assay-harness) (`v0.2.1`), deployed to GitHub Pages at `https://jgoneit.github.io/assay-harness/`.
 
 ## Architecture
 

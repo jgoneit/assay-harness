@@ -24,7 +24,7 @@ import (
 )
 
 // Version is the semantic version reported by the CLI and verified against plugin manifests.
-const Version = "0.2.0"
+const Version = "0.2.1"
 
 // Exit codes of assay-harness verify, baseline, and brief (docs/design.md §5).
 const (
@@ -87,17 +87,27 @@ type Counts struct {
 	Added, Deleted int
 }
 
+// ReviewStats holds imported clean-review round and disposition counts when Review is "최신".
+type ReviewStats struct {
+	Rounds, Fixed, Rejected, Deferred, Duplicate int
+}
+
+// Disputed returns the count of findings rejected or deferred rather than fixed.
+func (s ReviewStats) Disputed() int { return s.Rejected + s.Deferred }
+
 // Result is what one verify or brief-refresh run observed.
 type Result struct {
 	Root, RelDir, Head, Base, Tree, Private string
+	Event                                   string // "verify" or "brief"
 	Command                                 []string
-	Pass, Unverified                        bool
+	Pass, Unverified, Observed              bool
 	ExitCode                                int
 	Duration                                time.Duration
 	Baseline                                baseline.Delta
 	Other, NewTests, ChangedTests           Counts
 	DeletedTests                            Counts
 	Review                                  string // "최신", "낡음", or "없음"
+	ReviewStats                             ReviewStats
 }
 
 type lastVerify struct {
@@ -161,6 +171,7 @@ func Run(o Options) (Result, int, error) {
 		cmdArg = []string{}
 	}
 	r, before, code, err := initCleanRun(o.Dir, o.Base, cmdArg)
+	r.Event = "verify"
 	if err != nil {
 		return r, code, err
 	}
@@ -173,12 +184,12 @@ func Run(o Options) (Result, int, error) {
 	if err != nil {
 		return r, ExitUsage, err
 	}
-	r.ExitCode, r.Duration = exitCode, dur
+	r.ExitCode, r.Duration, r.Observed = exitCode, dur, true
 	if after, err := gitx.Capture(r.Root); err != nil || before.Head != r.Head || !before.Same(after) {
 		return r, ExitChanged, cmp.Or(err, errors.New("the verification command changed the repository; its result is not evidence"))
 	}
 	r.Pass = r.ExitCode == 0
-	r.Review = ReviewState(r.Private, r.Tree, r.Base)
+	r.Review, r.ReviewStats = ReviewDetails(r.Private, r.Tree, r.Base)
 	r.Baseline = baseline.Compare(baseRec, r.Pass, r.ExitCode, collector.Failures(), collector.Truncated() || collector.Aborted())
 	_ = saveLastVerify(r)
 	if !r.Pass {
@@ -300,12 +311,13 @@ func resolveBaselineTarget(root, head string, before gitx.Origin, o BaselineOpti
 // RefreshBrief refreshes brief.md references and review freshness without re-running tests.
 func RefreshBrief(dir, baseRef, lang string) (Result, Refs, int, error) {
 	r, _, code, err := initCleanRun(dir, baseRef, nil)
+	r.Event = "brief"
 	if err != nil {
 		return r, Refs{}, code, err
 	}
-	r.Review = ReviewState(r.Private, r.Tree, r.Base)
+	r.Review, r.ReviewStats = ReviewDetails(r.Private, r.Tree, r.Base)
 	if lv, ok := loadLastVerify(r.Private, r.Head, r.Base, r.Tree); ok {
-		r.RelDir, r.Command, r.Pass, r.ExitCode = lv.RelDir, lv.Command, lv.Pass, lv.ExitCode
+		r.RelDir, r.Command, r.Pass, r.ExitCode, r.Observed = lv.RelDir, lv.Command, lv.Pass, lv.ExitCode, true
 		r.Duration, r.Baseline = time.Duration(lv.DurationMS)*time.Millisecond, lv.Baseline
 	} else {
 		r.Unverified, r.Baseline = true, baseline.Delta{Status: "none"}
@@ -501,15 +513,15 @@ func JSON(r Result, refs Refs, code int) []byte {
 	t := []Counts{r.NewTests, r.ChangedTests, r.DeletedTests}
 	result := map[int]string{ExitPass: "pass", ExitFail: "fail", ExitUsage: "usage", ExitRefused: "refused", ExitChanged: "changed"}[code]
 	var exitVal any
-	if r.Duration > 0 {
+	if r.Observed {
 		exitVal = r.ExitCode
 	}
 	briefDoc := map[string]any{"refs": refs.Total, "refs_ok": refs.OK, "unmentioned": len(refs.Unmentioned)}
 	if refs.Digest != "" {
 		briefDoc["digest"] = refs.Digest
 	}
-	b, _ := json.Marshal(map[string]any{
-		"version": Version, "head": r.Head, "base": r.Base, "tree": r.Tree,
+	doc := map[string]any{
+		"version": Version, "event": cmp.Or(r.Event, "verify"), "head": r.Head, "base": r.Base, "tree": r.Tree,
 		"cwd": cmp.Or(r.RelDir, "."), "command": r.Command, "exit_code": exitVal,
 		"result": result, "duration_ms": r.Duration.Milliseconds(), "baseline": cmp.Or(r.Baseline.Status, "none"),
 		"other": map[string]int{"files": len(r.Other.Paths), "added": r.Other.Added, "deleted": r.Other.Deleted},
@@ -518,7 +530,14 @@ func JSON(r Result, refs Refs, code int) []byte {
 			"added": t[0].Added + t[1].Added + t[2].Added, "removed": t[0].Deleted + t[1].Deleted + t[2].Deleted,
 		},
 		"brief": briefDoc, "review": map[string]string{"최신": "fresh", "낡음": "stale", "없음": "none"}[r.Review],
-	})
+	}
+	if r.Review == "최신" && r.ReviewStats.Rounds > 0 {
+		doc["review_stats"] = map[string]int{
+			"rounds": r.ReviewStats.Rounds, "fixed": r.ReviewStats.Fixed, "rejected": r.ReviewStats.Rejected,
+			"deferred": r.ReviewStats.Deferred, "duplicate": r.ReviewStats.Duplicate, "disputed": r.ReviewStats.Disputed(),
+		}
+	}
+	b, _ := json.Marshal(doc)
 	return append(b, '\n')
 }
 

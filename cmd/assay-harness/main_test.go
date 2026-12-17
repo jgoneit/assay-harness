@@ -136,6 +136,58 @@ func TestVerifyBriefAndBaselineCLI(t *testing.T) {
 	}
 }
 
+func TestBriefHookEmissionAndUnverifiedSuppression(t *testing.T) {
+	repo, tmp := newRepo(t), t.TempDir()
+	hook := filepath.Join(tmp, "hook")
+	write(t, hook, "#!/bin/sh\ncat >\"$0.out\"\n")
+	if err := os.Chmod(hook, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASSAY_HARNESS_POST_VERIFY_HOOK", hook)
+
+	// Unverified commit: brief exits 1 and must NOT fire the post-verify hook.
+	var out, errOut bytes.Buffer
+	if code := run([]string{"brief"}, &out, &errOut); code != 1 {
+		t.Fatalf("unverified brief code = %d, want 1", code)
+	}
+	if _, err := os.Stat(hook + ".out"); err == nil {
+		t.Fatal("unverified brief unexpectedly fired post-verify hook")
+	}
+
+	// After verify passes and a fresh review report with disputed stats exists, brief fires hook with event="brief" and review_stats.
+	out.Reset()
+	if code := run([]string{"verify", "--", "true"}, &out, &errOut); code != 0 {
+		t.Fatalf("verify code = %d, err %q", code, errOut.String())
+	}
+	tree := git(t, "-C", repo, "rev-parse", "HEAD^{tree}")
+	base := git(t, "-C", repo, "rev-parse", "main")
+	write(t, filepath.Join(repo, ".git", "assay-harness", "reviews", tree[:12]+".md"),
+		"HEAD `h`\nbase `"+base+"`\npacket 10 bytes\nrounds 2 · fixed 3 · rejected 1 · deferred 0 · duplicate 0\n\n| reviewer | status |\n| --- | --- |\n| agy-claude | ok |\n")
+	if err := os.Remove(hook + ".out"); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := run([]string{"brief"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "리뷰 최신 (보류·기각 1건)") {
+		t.Fatalf("brief after review: code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+	doc, err := os.ReadFile(hook + ".out")
+	if err != nil {
+		t.Fatalf("brief did not fire hook: %v", err)
+	}
+	var payload struct {
+		Event, Result, Review string
+		ExitCode              *int `json:"exit_code"`
+		ReviewStats           struct {
+			Rounds, Fixed, Rejected, Disputed int
+		} `json:"review_stats"`
+	}
+	if err := json.Unmarshal(doc, &payload); err != nil || payload.Event != "brief" || payload.Result != "pass" ||
+		payload.ExitCode == nil || *payload.ExitCode != 0 || payload.Review != "fresh" ||
+		payload.ReviewStats.Rounds != 2 || payload.ReviewStats.Fixed != 3 || payload.ReviewStats.Disputed != 1 {
+		t.Fatalf("brief hook payload = %s (parsed %+v, err %v)", doc, payload, err)
+	}
+}
+
 func TestVerifyHook(t *testing.T) {
 	repo, tmp := newRepo(t), t.TempDir()
 	hook, slow := filepath.Join(tmp, "hook"), filepath.Join(tmp, "slow")

@@ -15,6 +15,7 @@ Form your findings from the diff and the snapshot before you weigh the brief and
 - **Silent rule or contract drop**: Did any branch, null/empty handling, ordering/parsing rule, or caller input contract from `base` disappear without justification or `[ASK]`?
 - **External consumers**: Does a reader, caller, query, schema, or serialized format outside the diff break under the new code?
 - **Verification integrity & reachability**: Does the brief's recorded verify command actually exercise the changed code? Are added tests reachable from real entrypoints, or do mocks make them tautological? Did any test get deleted, excluded, skipped, or weakened without bold disclosure?
+- **Symptom-site band-aid or boundary drift**: Did the change guard a downstream symptom while leaving an upstream producer able to create the invalid state, leak IO/SQL/UI details into a pure domain rule, or duplicate an invariant across sibling paths that can drift?
 - **Brief honesty & gaps**: Did the brief hide a self-made decision (missing `[AUTO]`), an unnamed mock boundary, a hard-to-undo decision (missing `[ASK]`), or leave gaps in counts/ownership, lifecycle, concurrency, allowed/unique values, or failure residue?
 
 Do not report style, naming or formatting; guesses you cannot turn into a scenario; or missing defensive checks in test helpers.

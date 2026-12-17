@@ -233,3 +233,63 @@ func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T
 		t.Fatalf("reverted zero-tree-diff delta = (%d, %v), want ExitFail", code, err)
 	}
 }
+
+func TestImportSurfacesDisputedFindingsAndScrubsUnverifiedLocations(t *testing.T) {
+	dir := newRepo(t)
+	base := commit(t, dir, "base", "a.go", "package a\n")
+	c1 := commit(t, dir, "impl", "a.go", "package a\nvar X = 1\n")
+	t1 := git(t, dir, "rev-parse", c1+"^{tree}")
+
+	r1 := t.TempDir()
+	writeJSON(t, filepath.Join(r1, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
+		"base": base, "head": c1, "head_tree": t1, "packet_bytes": 120,
+		"requested_reviewers": []string{"agy-claude"},
+		"reviewers":           map[string]any{"agy-claude": map[string]any{"status": "completed", "observed_model": "claude-opus-5-5-high"}},
+	})
+	writeJSON(t, filepath.Join(r1, "findings.json"), []map[string]any{
+		{"id": "agy-claude-F1", "reviewer": "agy-claude", "severity": "major", "link_kind": "rule", "introduced_by_change": "yes", "location": "a.go:2", "claim": "secret /Users/alice/claim.go"},
+		{"id": "agy-claude-F2", "reviewer": "agy-claude", "severity": "minor", "link_kind": "none", "introduced_by_change": "no", "location": "/Users/alice/leak.go:10", "claim": "another /Volumes/dev/x"},
+		{"id": "agy-claude-F3", "reviewer": "agy-claude", "severity": "low", "link_kind": "none", "introduced_by_change": "no", "location": "a.go\x00:2", "claim": "nul byte location"},
+	})
+	write(t, r1, "ledger.jsonl", strings.Join([]string{
+		`{"action":"disposition","finding":"agy-claude-F1","disposition":"reject","evidence":"disproved in /Users/alice/ev.go"}`,
+		`{"action":"disposition","finding":"agy-claude-F2","disposition":"defer","to":"#48"}`,
+		`{"action":"disposition","finding":"agy-claude-F3","disposition":"reject","evidence":"nul scrubbed"}`,
+	}, "\n")+"\n")
+
+	rep, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{r1}})
+	if code != verify.ExitPass || err != nil || rep.Stats == nil || rep.Stats.Disputed() != 3 || rep.Stats.Rejected != 2 || rep.Stats.Deferred != 1 {
+		t.Fatalf("disputed import = (code %d, stats %+v, err %v)", code, rep.Stats, err)
+	}
+	b, err := os.ReadFile(rep.Path)
+	must(t, err)
+	sb := string(b)
+	for _, want := range []string{
+		"rounds 1 · fixed 0 · rejected 2 · deferred 1 · duplicate 0",
+		"Disputed findings (3):",
+		"- code/impl `agy-claude-F1` [major] reject (`a.go:2`)",
+		"- code/impl `agy-claude-F2` [minor] defer -> `#48`\n",
+		"- code/impl `agy-claude-F3` [low] reject\n",
+	} {
+		if !strings.Contains(sb, want) {
+			t.Fatalf("report missing %q:\n%s", want, sb)
+		}
+	}
+	for _, leaked := range []string{"/Users/alice", "/Volumes/dev", "leak.go", "ev.go", "claim.go", "\x00"} {
+		if strings.Contains(sb, leaked) {
+			t.Fatalf("report leaked %q:\n%s", leaked, sb)
+		}
+	}
+	private, err := verify.PrivateDir(dir)
+	must(t, err)
+	st, stats := verify.ReviewDetails(private, t1, base)
+	if st != "최신" || stats.Rounds != 1 || stats.Disputed() != 3 {
+		t.Fatalf("ReviewDetails = (%q, %+v), want 최신 with 3 disputed", st, stats)
+	}
+	// Merging a subsequent standalone review on the same (HEAD, base) must preserve prior rounds stats.
+	merged := mergeExistingReport(rep.Path, Report{Head: c1, Base: base, Outcomes: []Outcome{{Reviewer: "codex", Status: "ok", Output: "NO_FINDINGS"}}})
+	if merged.Stats == nil || merged.Stats.Disputed() != 3 {
+		t.Fatalf("mergeExistingReport dropped prior rounds stats: %+v", merged.Stats)
+	}
+}

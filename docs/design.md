@@ -1,6 +1,6 @@
 # assay-harness 설계
 
-- 상태: **v0.2.0 개정안** · 기준일 2026-12-17 (초판 2026-11-30) · 구현 진행 상태는 README에만 적는다 · 제품·저장소·실행 파일 이름 `assay-harness`. Jaekit v1을 대신하는 새 제품
+- 상태: **v0.2.1 개정안** · 기준일 2026-12-17 (초판 2026-11-30) · 구현 진행 상태는 README에만 적는다 · 제품·저장소·실행 파일 이름 `assay-harness`. Jaekit v1을 대신하는 새 제품
 - 입력: 오너 초안 5편(`.local/inputs/v2-draft/`), Claude·Codex·agy 독립 제안 3편(`.local/proposals/`, Git 무시)
 - 작업 방식은 [workflow.md](workflow.md)
 
@@ -222,6 +222,7 @@ v0.1.2 실사용 회고(브라운필드 SQLi 입력 계약 유지, 마이그레�
 - **`internal/verify`**: 서브프로젝트 `cwd`(`RelDir`) 보존, 실행 명령·`cwd`·기준선 델타를 접기 위 사실 줄에 전면 노출, `assay-harness brief`로 테스트 재실행 없이 참조·리뷰 신선도 갱신(`last-verify.json` 대조, 미검증 시 `exit 1`), `--lang ko|en`·`ASSAY_HARNESS_DIR` 지원, 훅 프로세스 그룹 정리(`Setpgid`) 및 `verify.JSON` 하위 호환 Wide-Event 필드(`version`, `cwd`, `command`, `baseline`, `brief.digest`) 추가.
 - **`internal/review`**: 동일 `(HEAD, base)` 순차 리뷰 결과 병합, `assay-harness review import [--base <ref>] <round-dir>...`로 외부 `clean-review/round/v1` 라운드 체인(`impl`→`delta`), 리뷰어 완료/waive, 모든 지적의 처리(`fix` 조상 커밋 검증·`reject`·`defer`·`duplicate`)를 결정론적으로 검증해 리포트 작성(미해결 시 `exit 1`).
 - **문서 사이트(`site/`)**: 2.13MB Three.js 의존성을 제거하고 무의존성 순수 WebGL 셰이더로 교체, `verify_page.mjs`가 실제 빌드 산출물 `site/dist/`를 검증.
+- **v0.2.1 보류·기각 지적 노출, `brief` 최종 상태 훅 및 클린 아키텍처 기준**: `review import`가 `reject`·`defer` 지적을 검증된 저장소 경로(`git cat-file -t HEAD:<path> == blob`)와 구조화 식별자로만 리포트에 노출하고 헤더에 라운드·처리 집계를 기록한다. 사실 줄은 보류·기각 건수가 있을 때 `리뷰 최신 (보류·기각 N건)` / `review fresh (N disputed)`를 표시해 사람의 검수 범위를 좁힌다. `assay-harness brief`는 `last-verify.json`이 현재 `(HEAD, Base, Tree)`와 일치해 관측된 실행(`Observed`)이 있을 때만 `"event": "brief"` 및 `"review_stats"`를 포함한 훅을 발송하며, 미검증 커밋에서는 훅을 발송하지 않는다. 또한 핵심/`brownfield` 스킬과 리뷰 지시에 증상 덮기(밴드) 대신 도메인·어댑터 경계 분리와 단일 진실 원천을 요구하는 클린 아키텍처 기준을 반영했다.
 
 ## 근거·착안
 

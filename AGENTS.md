@@ -1,6 +1,6 @@
 # Repository instructions
 
-assay-harness (`v0.2.0`), the successor to Jaekit v1: one Go binary (`baseline`, `verify`, `brief`, `review` / `review import`, `version`) and a modular skill set that verify changes from base-commit baseline to 60-second inspection brief. Design: `docs/design.md`. Workflow: `docs/workflow.md`. Read both before changing anything.
+assay-harness (`v0.2.1`), the successor to Jaekit v1: one Go binary (`baseline`, `verify`, `brief`, `review` / `review import`, `version`) and a modular skill set that verify changes from base-commit baseline to 60-second inspection brief. Design: `docs/design.md`. Workflow: `docs/workflow.md`. Read both before changing anything.
 
 ## Rules
 
