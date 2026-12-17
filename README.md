@@ -210,7 +210,7 @@ assay-harness verify [--base <ref>] [--lang ko|en] -- <cmd> [args...]
 | --- | --- |
 | 0 | Passed |
 | 1 | Check command failed (facts and baseline delta still written) |
-| 2 | Usage, config, or brief error, or command could not start |
+| 2 | Usage, config, brief, or baseline record error, or command could not start |
 | 3 | Refused: dirty worktree, `base == HEAD`, unknown base, or not a Git repo |
 | 4 | Command mutated the repository, or git failed/stopped |
 

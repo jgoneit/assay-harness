@@ -179,7 +179,7 @@ func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T
 		t.Fatalf("zero-diff round = (%d, %v), want ExitFail", code, err)
 	}
 
-	// F5: waive reason containing absolute local paths is scrubbed in the canonical report.
+	// F5 + delta F3: waive reason and model containing arbitrary mount roots or spaces in paths are scrubbed.
 	rScrub := t.TempDir()
 	writeJSON(t, filepath.Join(rScrub, "round.json"), map[string]any{
 		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
@@ -187,18 +187,49 @@ func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T
 		"requested_reviewers": []string{"agy-claude", "agy-gemini"},
 		"reviewers": map[string]any{
 			"agy-claude": map[string]any{"status": "unavailable"},
-			"agy-gemini": map[string]any{"status": "completed"},
+			"agy-gemini": map[string]any{"status": "completed", "observed_model": "/Volumes/dev/model-a"},
 		},
 	})
 	writeJSON(t, filepath.Join(rScrub, "findings.json"), []any{})
-	write(t, rScrub, "ledger.jsonl", `{"action":"waive","reviewer":"agy-claude","reason":"exec failed: /Users/alice/.local/bin/claude: exit 1"}`+"\n")
+	write(t, rScrub, "ledger.jsonl", `{"action":"waive","reviewer":"agy-claude","reason":"exec failed: /Users/Jane Doe/.local/bin/claude and /Volumes/alice-ssd/bin/x: exit 1"}`+"\n")
 	rep, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rScrub}})
 	if code != verify.ExitPass || err != nil {
 		t.Fatalf("waived import = (%d, %v)", code, err)
 	}
 	b, err := os.ReadFile(rep.Path)
 	must(t, err)
-	if strings.Contains(string(b), "/Users/alice") || !strings.Contains(string(b), "<redacted-path>") {
-		t.Fatalf("report leaked local path:\n%s", b)
+	sb := string(b)
+	for _, leaked := range []string{"/Users/Jane", "Jane Doe", "/Volumes/alice-ssd", "/Volumes/dev"} {
+		if strings.Contains(sb, leaked) {
+			t.Fatalf("report leaked %q:\n%s", leaked, sb)
+		}
+	}
+	if !strings.Contains(sb, "<redacted-path>") {
+		t.Fatalf("expected scrubbed placeholder in report:\n%s", sb)
+	}
+
+	// Delta F1: fix c2 followed by revert c3 back to c1's tree (delta c1..c3 has zero tree diff) must be rejected.
+	c2 := commit(t, dir, "fix", "a.go", "package a\nvar X = 2\n")
+	c3 := commit(t, dir, "revert", "a.go", "package a\nvar X = 1\n")
+	rRev1, rRev2 := t.TempDir(), t.TempDir()
+	writeJSON(t, filepath.Join(rRev1, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
+		"base": base, "head": c1, "head_tree": t1,
+		"requested_reviewers": []string{"agy-gemini"},
+		"reviewers":           map[string]any{"agy-gemini": map[string]any{"status": "completed"}},
+	})
+	writeJSON(t, filepath.Join(rRev1, "findings.json"), []map[string]any{
+		{"id": "agy-gemini-F1", "reviewer": "agy-gemini", "severity": "blocker", "link_kind": "rule", "introduced_by_change": "yes"},
+	})
+	write(t, rRev1, "ledger.jsonl", `{"action":"disposition","finding":"agy-gemini-F1","disposition":"fix","commit":"`+c2+`","evidence":"fixed"}`+"\n")
+	writeJSON(t, filepath.Join(rRev2, "round.json"), map[string]any{
+		"schema": cleanReviewSchema, "round": "delta", "stage": "code",
+		"base": c1, "head": c3, "head_tree": t1,
+		"requested_reviewers": []string{"agy-gemini"},
+		"reviewers":           map[string]any{"agy-gemini": map[string]any{"status": "completed"}},
+	})
+	writeJSON(t, filepath.Join(rRev2, "findings.json"), []any{})
+	if _, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rRev1, rRev2}}); code != verify.ExitFail || err == nil || !strings.Contains(err.Error(), "zero tree diff") {
+		t.Fatalf("reverted zero-tree-diff delta = (%d, %v), want ExitFail", code, err)
 	}
 }

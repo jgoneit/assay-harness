@@ -8,6 +8,7 @@ import (
 
 func TestExtractFailures(t *testing.T) {
 	out := "\x1b[31m--- FAIL: TestOrderSort (0.01s)\x1b[0m\n" +
+		"FAIL\tgithub.com/example/pkg\t0.01s\n" +
 		"FAILED tests/test_mapper.py::test_null_param - AssertionError\n" +
 		" FAIL src/order.test.ts\n" +
 		"test parser::case_a ... FAILED\n" +
@@ -64,6 +65,17 @@ func TestCompare(t *testing.T) {
 	}
 	if d := Compare(&Record{Pass: false, ExitCode: 1, Truncated: true, Failures: []string{"TestOld1"}}, false, 1, []string{"TestOld1"}, false); d.Status != "unparsed_fail" {
 		t.Fatalf("truncated base = %+v, want unparsed_fail", d)
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Aborted: true, Failures: []string{"TestOld1"}}, false, 1, []string{"TestOld1"}, false); d.Status != "unparsed_fail" {
+		t.Fatalf("aborted base = %+v, want unparsed_fail", d)
+	}
+	cPanic := NewCapture()
+	_, _ = cPanic.StdoutWriter().Write([]byte("--- FAIL: TestOld1 (0.01s)\npanic: test timed out after 10m0s\nFAIL\tpkg\t600.1s\n"))
+	if !cPanic.Aborted() {
+		t.Fatal("panic timeout output did not set Aborted=true")
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, 1, cPanic.Failures(), cPanic.Truncated() || cPanic.Aborted()); d.Status != "unparsed_fail" {
+		t.Fatalf("panic timeout head = %+v, want unparsed_fail", d)
 	}
 }
 

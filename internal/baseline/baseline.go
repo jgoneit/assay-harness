@@ -33,6 +33,7 @@ type Record struct {
 	DurationMS int64    `json:"duration_ms"`
 	Failures   []string `json:"failures"`
 	Truncated  bool     `json:"truncated,omitempty"`
+	Aborted    bool     `json:"aborted,omitempty"`
 	OutputHash string   `json:"output_sha256,omitempty"`
 }
 
@@ -163,6 +164,13 @@ func (c *Collector) Truncated() bool {
 	return t1 || t2
 }
 
+// Aborted reports whether either stream contains an unattributed runner-level panic/timeout/fatal abort.
+func (c *Collector) Aborted() bool {
+	outBytes, _ := c.stdout.snapshot()
+	errBytes, _ := c.stderr.snapshot()
+	return HasAbort(outBytes) || HasAbort(errBytes)
+}
+
 // Failures returns sorted, deduplicated failure identifiers parsed independently from stdout and stderr.
 func (c *Collector) Failures() []string {
 	outBytes, _ := c.stdout.snapshot()
@@ -199,12 +207,24 @@ var (
 	goFail       = regexp.MustCompile(`^--- FAIL:\s+(\S+)`)
 	goBuildFail  = regexp.MustCompile(`^FAIL\t(\S+)\s+\[(build|setup) failed\]`)
 	pytestFail   = regexp.MustCompile(`^(?:FAILED|ERROR)\s+(\S+)`)
-	jestFail     = regexp.MustCompile(`^\s*FAIL\s+(\S+)`)
+	jestFail     = regexp.MustCompile(`^\s*FAIL +(\S+)`)
 	cargoFail    = regexp.MustCompile(`^test\s+(\S+)\s+\.\.\.\s+FAILED$`)
 	gradleFail   = regexp.MustCompile(`^(\S+\s+>\s+\S+)\s+FAILED$`)
 	mavenFail    = regexp.MustCompile(`^\[ERROR\]\s+(\S+.*?)\s+Time elapsed:.*<<<\s*(?:FAILURE|ERROR)!`)
 	nodeTestFail = regexp.MustCompile(`^\s*✖\s+(.+?)\s+\([0-9.]+m?s\)$`)
+	abortPattern = regexp.MustCompile(`^(?:panic:|fatal error:|FATAL ERROR:|SIG(?:QUIT|ABRT|SEGV|KILL):)`)
 )
+
+// HasAbort reports whether command output contains a runner-level panic, timeout, or fatal abort line.
+func HasAbort(output []byte) bool {
+	clean := ansiPattern.ReplaceAllString(string(output), "")
+	for _, raw := range strings.Split(clean, "\n") {
+		if abortPattern.MatchString(strings.TrimRight(raw, "\r")) {
+			return true
+		}
+	}
+	return false
+}
 
 // ExtractFailures parses well-known test-runner failure identifiers from command output.
 func ExtractFailures(output []byte) []string {
@@ -240,9 +260,9 @@ func matchFailureLine(line string) string {
 
 // Compare computes the deterministic regression delta between a base record and a HEAD run.
 // When both fail without structured failure IDs, or when exit codes differ, a signal killed
-// the run, or output was truncated past MaxCaptureBytes, Status is "unparsed_fail" rather
-// than falsely asserting zero regressions.
-func Compare(rec *Record, headPass bool, headExit int, headFailures []string, headTruncated bool) Delta {
+// the run, output was truncated past MaxCaptureBytes, or a runner-level abort occurred,
+// Status is "unparsed_fail" rather than falsely asserting zero regressions.
+func Compare(rec *Record, headPass bool, headExit int, headFailures []string, headIncomplete bool) Delta {
 	if rec == nil {
 		return Delta{Status: "none"}
 	}
@@ -284,7 +304,7 @@ func Compare(rec *Record, headPass bool, headExit int, headFailures []string, he
 	switch {
 	case len(d.New) > 0:
 		d.Status = "regressed"
-	case headExit < 0 || rec.ExitCode != headExit || rec.Truncated || headTruncated:
+	case headExit < 0 || rec.ExitCode != headExit || rec.Truncated || rec.Aborted || headIncomplete:
 		d.Status = "unparsed_fail"
 	case len(rec.Failures) > 0 && len(headFailures) > 0:
 		d.Status = "unchanged_fail"

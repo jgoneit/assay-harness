@@ -20,7 +20,7 @@ import (
 
 const cleanReviewSchema = "clean-review/round/v1"
 
-var localPathPattern = regexp.MustCompile(`(?:/(?:Users|home|private|var|tmp|opt|etc|usr|root)|~)/[^\s"'` + "`" + `,;:|)]+`)
+var localPathPattern = regexp.MustCompile(`(^|[\s"'(\[=:])((?:/[A-Za-z0-9._-]+|~/[^\s"'` + "`" + `,;:|)]+)(?:[^\s"'` + "`" + `,;:|)]*(?:\s+[^\s"'` + "`" + `,;:|)]*/[^\s"'` + "`" + `,;:|)]*)*))`)
 
 // ImportOptions configures `assay-harness review import`.
 type ImportOptions struct {
@@ -169,6 +169,19 @@ func Import(o ImportOptions) (r Report, code int, err error) {
 		for _, g := range codeGroups {
 			if g.key.base == "" || g.key.head == "" || g.key.base == g.key.head {
 				problems = append(problems, fmt.Sprintf("code round %s has empty or zero-diff range (%s)", g.key.round, shortRange(g.key.base, g.key.head)))
+				continue
+			}
+			baseTree, err1 := gitx.Peel(root, g.key.base, "tree")
+			headTree, err2 := gitx.Peel(root, g.key.head, "tree")
+			if err := cmp.Or(err1, err2); err != nil {
+				if ge, ok := errors.AsType[*gitx.Error](err); ok && ge.ExitCode > 0 {
+					problems = append(problems, fmt.Sprintf("code round %s references unknown commit (%s)", g.key.round, shortRange(g.key.base, g.key.head)))
+					continue
+				}
+				return r, verify.ExitChanged, err
+			}
+			if baseTree == headTree {
+				problems = append(problems, fmt.Sprintf("code round %s has zero tree diff (%s)", g.key.round, shortRange(g.key.base, g.key.head)))
 			}
 		}
 		first := codeGroups[0]
@@ -445,16 +458,17 @@ func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[st
 	}
 
 	out := make([]Outcome, 0, len(names))
+	scrubbedSummary := scrubLocalPaths(summary.String())
 	for _, name := range names {
 		if info, ok := last.completed[name]; ok {
-			model := cmp.Or(info.ObservedModel, info.RequestedModel)
-			body := summary.String()
+			model := scrubLocalPaths(cmp.Or(info.ObservedModel, info.RequestedModel))
+			body := scrubbedSummary
 			if model != "" {
 				body = fmt.Sprintf("model: `%s`\n\n%s", model, body)
 			}
 			out = append(out, Outcome{Reviewer: name, Status: "ok", Output: body})
 		} else if reason, ok := last.waived[name]; ok {
-			out = append(out, Outcome{Reviewer: name, Status: "waived: " + scrubLocalPaths(reason), Output: summary.String()})
+			out = append(out, Outcome{Reviewer: name, Status: "waived: " + scrubLocalPaths(reason), Output: scrubbedSummary})
 		}
 	}
 	return out
@@ -472,7 +486,7 @@ func groupHasFix(g *roundGroup) bool {
 }
 
 func scrubLocalPaths(s string) string {
-	return localPathPattern.ReplaceAllString(s, "<redacted-path>")
+	return localPathPattern.ReplaceAllString(s, "${1}<redacted-path>")
 }
 
 func shortRange(base, head string) string {

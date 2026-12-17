@@ -30,7 +30,7 @@ const Version = "0.2.0"
 const (
 	ExitPass    = 0 // the command exited 0 and left the repository as it was
 	ExitFail    = 1 // the command exited nonzero/signal, or HEAD has no passing verify record
-	ExitUsage   = 2 // usage/config error, missing facts markers, or the command could not start
+	ExitUsage   = 2 // usage/config/baseline-record error, missing facts markers, or the command could not start
 	ExitRefused = 3 // not a repository, no usable base, base equals HEAD, or a dirty work tree
 	ExitChanged = 4 // the command changed the repository, or git could not run
 )
@@ -179,7 +179,7 @@ func Run(o Options) (Result, int, error) {
 	}
 	r.Pass = r.ExitCode == 0
 	r.Review = ReviewState(r.Private, r.Tree, r.Base)
-	r.Baseline = baseline.Compare(baseRec, r.Pass, r.ExitCode, collector.Failures(), collector.Truncated())
+	r.Baseline = baseline.Compare(baseRec, r.Pass, r.ExitCode, collector.Failures(), collector.Truncated() || collector.Aborted())
 	_ = saveLastVerify(r)
 	if !r.Pass {
 		return r, ExitFail, nil
@@ -258,7 +258,7 @@ func CaptureBaseline(o BaselineOptions) (baseline.Record, string, int, error) {
 	rec = baseline.Record{
 		Base: targetBase, RelDir: relDir, Command: append([]string(nil), o.Command...),
 		Pass: exitCode == 0, ExitCode: exitCode, DurationMS: dur.Milliseconds(),
-		Failures: collector.Failures(), Truncated: collector.Truncated(), OutputHash: collector.SHA256(),
+		Failures: collector.Failures(), Truncated: collector.Truncated(), Aborted: collector.Aborted(), OutputHash: collector.SHA256(),
 	}
 	path := baseline.Path(private, targetBase, relDir, o.Command)
 	if err := baseline.Save(path, rec); err != nil {
