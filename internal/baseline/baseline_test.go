@@ -19,6 +19,7 @@ func TestExtractFailures(t *testing.T) {
 	want := []string{
 		"OrderTest > sortByColumn",
 		"TestOrderSort",
+		"github.com/example/pkg",
 		"parser::case_a",
 		"renders empty state",
 		"src/order.test.ts",
@@ -70,12 +71,36 @@ func TestCompare(t *testing.T) {
 		t.Fatalf("aborted base = %+v, want unparsed_fail", d)
 	}
 	cPanic := NewCapture()
-	_, _ = cPanic.StdoutWriter().Write([]byte("--- FAIL: TestOld1 (0.01s)\npanic: test timed out after 10m0s\nFAIL\tpkg\t600.1s\n"))
+	_, _ = cPanic.StdoutWriter().Write([]byte("--- FAIL: TestOld1 (0.01s)\npanic: test timed out after 10m0s\nFAIL\tex/a\t600.1s\n"))
 	if !cPanic.Aborted() {
 		t.Fatal("panic timeout output did not set Aborted=true")
 	}
-	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1"}}, false, 1, cPanic.Failures(), cPanic.Truncated() || cPanic.Aborted()); d.Status != "unparsed_fail" {
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1", "ex/a"}}, false, 1, cPanic.Failures(), cPanic.Truncated() || cPanic.Aborted()); d.Status != "unparsed_fail" {
 		t.Fatalf("panic timeout head = %+v, want unparsed_fail", d)
+	}
+	// Normal Go package failure (preceded by standalone FAIL, even with -cover) stays unchanged_fail.
+	cNormal := NewCapture()
+	_, _ = cNormal.StdoutWriter().Write([]byte("--- FAIL: TestOld1 (0.01s)\nFAIL\ncoverage: 50.0% of statements\nFAIL\tex/a\t0.01s\n"))
+	if cNormal.Aborted() {
+		t.Fatal("normal Go test failure with coverage falsely set Aborted=true")
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1", "ex/a"}}, false, 1, cNormal.Failures(), cNormal.Truncated() || cNormal.Aborted()); d.Status != "unchanged_fail" {
+		t.Fatalf("normal Go fail = %+v, want unchanged_fail", d)
+	}
+	// Same-package os.Exit(1) omits standalone FAIL -> Aborted=true -> unparsed_fail.
+	cExitSame := NewCapture()
+	_, _ = cExitSame.StdoutWriter().Write([]byte("--- FAIL: TestOld1 (0.01s)\nFAIL\tex/a\t0.01s\n"))
+	if !cExitSame.Aborted() {
+		t.Fatal("same-package os.Exit(1) did not set Aborted=true")
+	}
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1", "ex/a"}}, false, 1, cExitSame.Failures(), cExitSame.Truncated() || cExitSame.Aborted()); d.Status != "unparsed_fail" {
+		t.Fatalf("same-package os.Exit(1) = %+v, want unparsed_fail", d)
+	}
+	// Second package failing via TestMain/os.Exit(1) surfaces as New=["ex/b"] -> regressed.
+	cOtherPkg := NewCapture()
+	_, _ = cOtherPkg.StdoutWriter().Write([]byte("--- FAIL: TestOld1 (0.01s)\nFAIL\nFAIL\tex/a\t0.01s\nexit status 1\nFAIL\tex/b\t0.003s\n"))
+	if d := Compare(&Record{Pass: false, ExitCode: 1, Failures: []string{"TestOld1", "ex/a"}}, false, 1, cOtherPkg.Failures(), cOtherPkg.Truncated() || cOtherPkg.Aborted()); d.Status != "regressed" || !slices.Equal(d.New, []string{"ex/b"}) {
+		t.Fatalf("second-package TestMain exit = %+v, want regressed with New=[ex/b]", d)
 	}
 }
 

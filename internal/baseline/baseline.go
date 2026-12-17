@@ -205,22 +205,32 @@ func (c *Collector) SHA256() string {
 var (
 	ansiPattern  = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 	goFail       = regexp.MustCompile(`^--- FAIL:\s+(\S+)`)
-	goBuildFail  = regexp.MustCompile(`^FAIL\t(\S+)\s+\[(build|setup) failed\]`)
+	goPkgFail    = regexp.MustCompile(`^FAIL\t(\S+)`)
 	pytestFail   = regexp.MustCompile(`^(?:FAILED|ERROR)\s+(\S+)`)
 	jestFail     = regexp.MustCompile(`^\s*FAIL +(\S+)`)
 	cargoFail    = regexp.MustCompile(`^test\s+(\S+)\s+\.\.\.\s+FAILED$`)
 	gradleFail   = regexp.MustCompile(`^(\S+\s+>\s+\S+)\s+FAILED$`)
 	mavenFail    = regexp.MustCompile(`^\[ERROR\]\s+(\S+.*?)\s+Time elapsed:.*<<<\s*(?:FAILURE|ERROR)!`)
 	nodeTestFail = regexp.MustCompile(`^\s*✖\s+(.+?)\s+\([0-9.]+m?s\)$`)
-	abortPattern = regexp.MustCompile(`^(?:panic:|fatal error:|FATAL ERROR:|SIG(?:QUIT|ABRT|SEGV|KILL):)`)
+	abortPattern = regexp.MustCompile(`^(?:panic:|fatal error:|FATAL ERROR:|SIG(?:QUIT|ABRT|SEGV|KILL):|signal:\s+|WARNING: DATA RACE|Found [0-9]+ data race\(s\)|exit status [0-9]+)`)
 )
 
-// HasAbort reports whether command output contains a runner-level panic, timeout, or fatal abort line.
+// HasAbort reports whether command output contains a runner-level panic, timeout, race,
+// signal/exit abort, or a Go package failure line not preceded by normal testing.M FAIL.
 func HasAbort(output []byte) bool {
 	clean := ansiPattern.ReplaceAllString(string(output), "")
+	prev := ""
 	for _, raw := range strings.Split(clean, "\n") {
-		if abortPattern.MatchString(strings.TrimRight(raw, "\r")) {
+		line := strings.TrimRight(raw, "\r")
+		if abortPattern.MatchString(line) {
 			return true
+		}
+		if goPkgFail.MatchString(line) && prev != "FAIL" {
+			return true
+		}
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasPrefix(trimmed, "coverage:") {
+			prev = trimmed
 		}
 	}
 	return false
@@ -249,7 +259,7 @@ func ExtractFailures(output []byte) []string {
 
 func matchFailureLine(line string) string {
 	for _, re := range []*regexp.Regexp{
-		goFail, goBuildFail, pytestFail, jestFail, cargoFail, gradleFail, mavenFail, nodeTestFail,
+		goFail, goPkgFail, pytestFail, jestFail, cargoFail, gradleFail, mavenFail, nodeTestFail,
 	} {
 		if m := re.FindStringSubmatch(line); m != nil {
 			return strings.TrimSpace(m[1])

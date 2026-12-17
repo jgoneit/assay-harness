@@ -31,7 +31,7 @@ type RunOptions struct {
 }
 
 type Outcome struct {
-	Reviewer, Status, Output string // Status: "ok", "waived: <reason>", or "unavailable: <reason>"
+	Reviewer, Status, Output string // Status: "ok", "waived", or "unavailable: <reason>"
 }
 
 type Report struct {

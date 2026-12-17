@@ -179,7 +179,7 @@ func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T
 		t.Fatalf("zero-diff round = (%d, %v), want ExitFail", code, err)
 	}
 
-	// F5 + delta F3: waive reason and model containing arbitrary mount roots or spaces in paths are scrubbed.
+	// F5 + delta F3 + round 3 F1/F2: free-form waive reasons and unsafe model paths never reach the imported report.
 	rScrub := t.TempDir()
 	writeJSON(t, filepath.Join(rScrub, "round.json"), map[string]any{
 		"schema": cleanReviewSchema, "round": "impl", "stage": "code",
@@ -191,7 +191,7 @@ func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T
 		},
 	})
 	writeJSON(t, filepath.Join(rScrub, "findings.json"), []any{})
-	write(t, rScrub, "ledger.jsonl", `{"action":"waive","reviewer":"agy-claude","reason":"exec failed: /Users/Jane Doe/.local/bin/claude and /Volumes/alice-ssd/bin/x: exit 1"}`+"\n")
+	write(t, rScrub, "ledger.jsonl", `{"action":"waive","reviewer":"agy-claude","reason":"missing binary `+"`/Users/alice/.local/bin/claude`"+` file:///Users/Mary Jane Doe/bin/x /Volumes/alice-ssd/bin/y"}`+"\n")
 	rep, code, err := Import(ImportOptions{Dir: dir, Base: base, RoundDirs: []string{rScrub}})
 	if code != verify.ExitPass || err != nil {
 		t.Fatalf("waived import = (%d, %v)", code, err)
@@ -199,13 +199,13 @@ func TestImportRejectsSelfFixUnwaivedReviewerZeroDiffAndScrubsPaths(t *testing.T
 	b, err := os.ReadFile(rep.Path)
 	must(t, err)
 	sb := string(b)
-	for _, leaked := range []string{"/Users/Jane", "Jane Doe", "/Volumes/alice-ssd", "/Volumes/dev"} {
+	for _, leaked := range []string{"/Users/alice", "Mary Jane Doe", "/Volumes/alice-ssd", "/Volumes/dev", "file://"} {
 		if strings.Contains(sb, leaked) {
 			t.Fatalf("report leaked %q:\n%s", leaked, sb)
 		}
 	}
-	if !strings.Contains(sb, "<redacted-path>") {
-		t.Fatalf("expected scrubbed placeholder in report:\n%s", sb)
+	if !strings.Contains(sb, "| agy-claude | waived |") {
+		t.Fatalf("expected structured waived status in report:\n%s", sb)
 	}
 
 	// Delta F1: fix c2 followed by revert c3 back to c1's tree (delta c1..c3 has zero tree diff) must be rejected.

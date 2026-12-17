@@ -10,7 +10,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -19,8 +18,6 @@ import (
 )
 
 const cleanReviewSchema = "clean-review/round/v1"
-
-var localPathPattern = regexp.MustCompile(`(^|[\s"'(\[=:])((?:/[A-Za-z0-9._-]+|~/[^\s"'` + "`" + `,;:|)]+)(?:[^\s"'` + "`" + `,;:|)]*(?:\s+[^\s"'` + "`" + `,;:|)]*/[^\s"'` + "`" + `,;:|)]*)*))`)
 
 // ImportOptions configures `assay-harness review import`.
 type ImportOptions struct {
@@ -248,12 +245,28 @@ func loadRoundDir(dir string) (loadedRound, error) {
 	if meta.Schema != cleanReviewSchema {
 		return loadedRound{}, fmt.Errorf("%s: unsupported schema %q (want %q)", label, meta.Schema, cleanReviewSchema)
 	}
+	if meta.Round != "plan" && meta.Round != "impl" && meta.Round != "delta" {
+		return loadedRound{}, fmt.Errorf("%s: unsupported round %q", label, meta.Round)
+	}
 	stage := meta.Stage
 	if stage == "" {
 		if meta.Round == "plan" {
 			stage = "plan"
 		} else {
 			stage = "code"
+		}
+	}
+	if stage != "plan" && stage != "code" {
+		return loadedRound{}, fmt.Errorf("%s: unsupported stage %q", label, stage)
+	}
+	for _, rev := range meta.RequestedReviewers {
+		if !safeIdent(rev) {
+			return loadedRound{}, fmt.Errorf("%s: invalid reviewer name %q", label, rev)
+		}
+	}
+	for _, rev := range slices.Sorted(maps.Keys(meta.Reviewers)) {
+		if !safeIdent(rev) {
+			return loadedRound{}, fmt.Errorf("%s: invalid reviewer name %q", label, rev)
 		}
 	}
 	fb, err := os.ReadFile(filepath.Join(dir, "findings.json"))
@@ -281,7 +294,10 @@ func loadRoundDir(dir string) (loadedRound, error) {
 			switch e.Action {
 			case "waive":
 				if e.Reviewer != "" {
-					waives[e.Reviewer] = cmp.Or(strings.TrimSpace(e.Reason), "waived")
+					if !safeIdent(e.Reviewer) {
+						return loadedRound{}, fmt.Errorf("%s: invalid waived reviewer name %q", label, e.Reviewer)
+					}
+					waives[e.Reviewer] = "waived"
 				}
 			case "disposition":
 				if e.Finding != "" {
@@ -445,7 +461,7 @@ func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[st
 		for _, rn := range g.requested {
 			if info, ok := g.completed[rn]; ok {
 				model := cmp.Or(info.ObservedModel, info.RequestedModel)
-				if model != "" {
+				if safeIdent(model) {
 					revList = append(revList, fmt.Sprintf("%s(%s)=completed", rn, model))
 				} else {
 					revList = append(revList, rn+"=completed")
@@ -458,17 +474,17 @@ func buildImportedOutcomes(last *roundGroup, groups []*roundGroup, counts map[st
 	}
 
 	out := make([]Outcome, 0, len(names))
-	scrubbedSummary := scrubLocalPaths(summary.String())
+	summaryText := summary.String()
 	for _, name := range names {
 		if info, ok := last.completed[name]; ok {
-			model := scrubLocalPaths(cmp.Or(info.ObservedModel, info.RequestedModel))
-			body := scrubbedSummary
-			if model != "" {
+			model := cmp.Or(info.ObservedModel, info.RequestedModel)
+			body := summaryText
+			if safeIdent(model) {
 				body = fmt.Sprintf("model: `%s`\n\n%s", model, body)
 			}
 			out = append(out, Outcome{Reviewer: name, Status: "ok", Output: body})
-		} else if reason, ok := last.waived[name]; ok {
-			out = append(out, Outcome{Reviewer: name, Status: "waived: " + scrubLocalPaths(reason), Output: scrubbedSummary})
+		} else if _, ok := last.waived[name]; ok {
+			out = append(out, Outcome{Reviewer: name, Status: "waived", Output: summaryText})
 		}
 	}
 	return out
@@ -485,10 +501,34 @@ func groupHasFix(g *roundGroup) bool {
 	return false
 }
 
-func scrubLocalPaths(s string) string {
-	return localPathPattern.ReplaceAllString(s, "${1}<redacted-path>")
+func safeIdent(s string) bool {
+	if len(s) == 0 || len(s) > 80 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func shortHex(s string) string {
+	if len(s) < 7 {
+		return "invalid"
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !ok {
+			return "invalid"
+		}
+	}
+	return s[:7]
 }
 
 func shortRange(base, head string) string {
-	return fmt.Sprintf("%.7s..%.7s", base, head)
+	return shortHex(base) + ".." + shortHex(head)
 }
