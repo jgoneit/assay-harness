@@ -145,6 +145,12 @@ func mergeExistingReport(path string, cur Report) Report {
 	}
 	combined = append(combined, cur.Outcomes...)
 	cur.Outcomes = combined
+	if cur.Stats == nil {
+		header, _, _ := strings.Cut(s, "\n\n")
+		if st, ok := verify.ParseReviewStats(header); ok {
+			cur.Stats = &st
+		}
+	}
 	return cur
 }
 

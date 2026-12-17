@@ -586,7 +586,7 @@ func verifiedRepoLoc(root, head, loc string) (string, error) {
 	loc = strings.TrimSpace(loc)
 	if loc == "" || len(loc) > 200 || strings.HasPrefix(loc, "/") || strings.HasPrefix(loc, "~") ||
 		strings.Contains(loc, "..") || strings.Contains(loc, "\\") || strings.Contains(loc, "://") ||
-		strings.ContainsAny(loc, " \t\r\n`") {
+		strings.ContainsAny(loc, " \t\r\n\x00`") {
 		return "", nil
 	}
 	path, span, hasSpan := strings.Cut(loc, ":")
