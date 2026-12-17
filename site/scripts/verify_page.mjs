@@ -43,7 +43,7 @@ const EXPECTED_CHAPTERS = [
   { slug: 'skills', title: '핵심 스킬과 선택 스킬 3종', hasCode: false, hasTable: true },
   { slug: 'verify', title: '기준선 대조 · 클린 커밋 검증', hasCode: true, hasTable: true },
   { slug: 'review', title: 'Track 0·1·2 · 네이티브 서브에이전트 리뷰', hasCode: true, hasTable: true },
-  { slug: 'hooks-and-limits', title: '설계 예산 · v0.2.1 아카이브 · 알려진 한계', hasCode: true, hasTable: true },
+  { slug: 'hooks-and-limits', title: '무코드 설계 이유 · 줄 예산 · 한계', hasCode: true, hasTable: true },
 ];
 
 const failures = [];
@@ -1007,13 +1007,13 @@ async function auditViewport(
       () =>
         window.location.hash === '#docs/hooks-and-limits' &&
         (document.getElementById('docs-page-heading')?.textContent || '').trim() ===
-          '설계 예산 · v0.2.1 아카이브 · 알려진 한계',
+          '무코드 설계 이유 · 줄 예산 · 한계',
       undefined,
       { timeout: 5000 }
     );
     const nextHeading = (await page.textContent('#docs-page-heading')).trim();
     assert(
-      nextHeading === '설계 예산 · v0.2.1 아카이브 · 알려진 한계',
+      nextHeading === '무코드 설계 이유 · 줄 예산 · 한계',
       `Next chapter pager navigates from #docs/review to #docs/hooks-and-limits ("${nextHeading}")`
     );
 

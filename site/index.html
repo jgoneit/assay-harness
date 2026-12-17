@@ -6,7 +6,7 @@
   <title>assay-harness: 바이너리 없이 브리프 한 장으로 1분 안에 결정하는 에이전트 검수 가이드</title>
   <meta
     name="description"
-    content="바이너리와 훅 없이 Claude Code, Codex, agy가 끝낸 변경을 깨끗한 커밋 검증, 네이티브 서브에이전트 리뷰, 브리프 한 장으로 1분 안에 결정하는 assay-harness v0.3.0 공식 가이드 문서."
+    content="바이너리와 훅 없이 Claude Code, Codex, agy의 변경을 브리프 한 장으로 정리해 사람의 PR 검수와 검증 시간을 1분으로 줄이는 assay-harness 공식 가이드."
   />
   <link rel="canonical" href="https://jgoneit.github.io/assay-harness/" />
   <meta property="og:type" content="website" />
@@ -18,7 +18,7 @@
   <meta property="og:url" content="https://jgoneit.github.io/assay-harness/" />
   <meta property="og:image" content="https://jgoneit.github.io/assay-harness/assets/hero-lightfield.webp" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="assay-harness v0.3.0 공식 가이드" />
+  <meta name="twitter:title" content="assay-harness 공식 가이드" />
   <meta
     name="twitter:description"
     content="수백 줄 diff 대신 기준선 대조와 브리프 한 장으로 60초 안에 머지 신뢰를 판단합니다."
@@ -65,7 +65,7 @@
         <div class="hero-copy">
           <h1 class="hero-title" id="hero-heading">수백 줄 diff 대신<br />브리프 한 장.</h1>
           <p class="hero-subtitle">
-            바이너리와 훅 없이 마크다운 스킬 4종만으로 깨끗한 커밋 검증, Track 2 서브에이전트 리뷰, 60초 PR 브리프를 표준화합니다.
+            바이너리와 훅 없이 마크다운 스킬 4종만으로 사람의 PR 검수와 검증 시간을 1분으로 줄입니다.
           </p>
           <div class="hero-cta">
             <a class="btn-primary" href="#docs/quickstart">가이드 문서 읽기</a>
@@ -247,7 +247,7 @@
                 </div>
 
                 <div class="warn-summary-block">
-                  <h3>머지 전에 멈춰야 하는 다섯 가지 v0.3.0 검수 경고 신호</h3>
+                  <h3>머지 전에 멈춰야 하는 다섯 가지 검수 경고 신호</h3>
                   <p>
                     기준선 대비 신규 실패(1건), <code>실제로 돌린 것</code>의 굵은 글씨 경고(약화된 테스트·미도달 분기), <code>추측</code>으로 적힌 핵심 가정, 답을 기다리는 <code>[ASK]</code> 결정, Track 2 리뷰 미수행·보류 상태가 접기 위 한 화면에서 바로 드러납니다. 각 항목을 클릭해 우측 검수 조치를 확인하세요.
                   </p>
@@ -308,25 +308,25 @@
     <!-- Overview Section 2: Borderless Editorial Principles & Track Flow -->
     <section class="overview-section" aria-labelledby="ov-arch-heading">
       <div class="container">
-        <h2 id="ov-arch-heading">절차를 통제하지 않고 전후 대조 결과만 검증합니다</h2>
+        <h2 id="ov-arch-heading">억지 통제 대신 투명한 공개로 검수 시간을 줄입니다</h2>
 
         <div class="pillars-grid">
           <div class="pillar">
-            <h3>바이너리 없이 Git과 테스트만 씁니다</h3>
+            <h3>바이너리 없이 Git과 자체 테스트만 씁니다</h3>
             <p>
-              별도 바이너리나 Stop 훅 없이, 변경 전 기준 커밋(<code class="inline-code">git worktree</code>)과 깨끗한 <code class="inline-code">HEAD</code> 커밋에서 프로젝트 자체 검증 명령을 실행해 기존 실패와 신규 회귀를 분리합니다.
+              별도 바이너리나 Stop 훅 없이, 변경 전 기준 커밋(<code class="inline-code">git worktree</code>)과 깨끗한 <code class="inline-code">HEAD</code> 커밋에서 프로젝트 자체 테스트·CI를 돌려 기존 실패와 신규 회귀를 분리합니다.
             </p>
           </div>
           <div class="pillar">
-            <h3>판단은 다섯 자리에만 모읍니다</h3>
+            <h3>1분 안에 볼 다섯 가지만 접기 위에 모읍니다</h3>
             <p>
-              변경 요약, 가정과 출처, 미도달 코드 경고, 직접 볼 최대 3곳, 사람 결정 <code class="inline-code">[ASK]</code>만 접기 위에 둡니다. 레거시 수정 전에는 <code class="inline-code">brownfield</code>·<code class="inline-code">decision-table</code>·<code class="inline-code">evidence</code> 스킬로 입력 계약과 클린 경계를 먼저 고정합니다.
+              무엇이 바뀌었는지, 핵심 가정의 출처, 미검증·약화 테스트 굵은 경고, 직접 볼 최대 3곳, 사람 결정 <code class="inline-code">[ASK]</code>만 맨 위에 정리해 수백 줄 diff를 다 읽지 않아도 판단할 수 있습니다.
             </p>
           </div>
           <div class="pillar">
-            <h3>코드 0줄, 유지보수 세금 0</h3>
+            <h3>코드 0줄, 어느 호스트에서나 즉시 동작</h3>
             <p>
-              4개 마크다운 스킬 합계 <code class="inline-code">120줄 이하</code>로 컨텍스트 부담이 없습니다. 브리프는 <code class="inline-code">.git/assay-harness/brief.md</code>에 격리되어 커밋을 더럽히지 않고 그대로 PR 본문이 됩니다.
+              4개 마크다운 스킬 합계 <code class="inline-code">120줄 미만</code>으로 컨텍스트와 샌드박스 마찰이 없습니다. 브리프는 <code class="inline-code">.git/assay-harness/brief.md</code>에 격리되어 그대로 PR 본문이 됩니다.
             </p>
           </div>
         </div>
@@ -485,7 +485,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>assay-harness v0.3.0 (MIT License) · 코드 0줄 에이전트 검수 스킬 플러그인 및 공식 가이드 문서</p>
+      <p>assay-harness (MIT License) · 코드 0줄 에이전트 검수 스킬 플러그인 및 공식 가이드 문서</p>
       <p class="footer-links">
         <a href="#overview">소개</a>
         <a href="#docs/quickstart">가이드 문서</a>
