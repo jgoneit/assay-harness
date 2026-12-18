@@ -5,7 +5,7 @@ description: Verify a code change from pre-edit baseline to finished one-page br
 
 # assay-harness
 
-The person who decides on your change reads one page: the brief at `$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`, stored inside the Git directory and never committed. No binary or hook is required; Git and the project's own test/check command supply the facts, and you write the brief in the user's language.
+The person who decides on your change reads one page: the brief at `$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`, stored inside the Git directory and never committed. No binary or hook is required; Git and the project's own test/check command supply the facts, and you write the brief (including its summary labels, section headings, and `<details>` label) in the user's language.
 
 This skill fixes what a finished change must show (Before baseline, Clean verify, Challenge review) without locking how you code or debug.
 
@@ -38,14 +38,14 @@ Work as the repository's long-term owner: fix root causes at clean boundaries (d
 
 ## The brief
 
-Top line (1 factual line from Git and the check run): ``**검증 요약** `<head>` (base `<base>`) · `<check-cmd>` **통과/실패** (기준선 대조) · 변경 파일 N (+A/-D) · Track K · 리뷰 상태``.
+Top line (1 factual line from Git and the check run, localized to the user's language): ``**Verification summary** `<head>` (base `<base>`) · `<check-cmd>` **pass/fail** (vs baseline) · N files (+A/-D) · Track K · review status``.
 
-Above the fold (read in ~60 seconds): at most three short sentences per heading in plain words; paths only under heading 4.
+Above the fold (read in ~60 seconds): at most three short sentences per heading in plain words (localized to the user's language); paths only under heading 4.
 
-1. **무엇이 바뀌었나** (What changed): what changes for a user/caller, what existing contract stays intact, and one concrete effect.
-2. **가장 중요한 가정** (Key assumption): the assumption that breaks this change if false, and how you know (user confirmed, ran it, real data, traced in code, or guess).
-3. **실제로 돌린 것** (What actually ran): exact checks run and baseline delta. Put in **bold** with reasons: deleted/excluded/skipped tests, weakened expectations, flaky retries, unreached changed code (measured vs traced), pre-existing failures, and any missing or same-family-only Track 2 review.
-4. **직접 볼 곳** (Where to look): at most three `path:a-b` items verified against `HEAD`, each with its risk.
-5. **정해 주세요** (Please decide): `[ASK]` for unconfirmed hard-to-undo decisions (data, permissions, migrations, public interfaces), unclear existing behaviour, or choices only the person can make. Write none if none.
+1. **What changed**: what changes for a user/caller, what existing contract stays intact, and one concrete effect.
+2. **Key assumption**: the assumption that breaks this change if false, and how you know (user confirmed, ran it, real data, traced in code, or guess).
+3. **What actually ran**: exact checks run and baseline delta. Put in **bold** with reasons: deleted/excluded/skipped tests, weakened expectations, flaky retries, unreached changed code (measured vs traced), pre-existing failures, and any missing or same-family-only Track 2 review.
+4. **Where to look**: at most three `path:a-b` items verified against `HEAD`, each with its risk.
+5. **Please decide**: `[ASK]` for unconfirmed hard-to-undo decisions (data, permissions, migrations, public interfaces), unclear existing behaviour, or choices only the person can make. Write none if none.
 
-Inside `<details><summary>자세한 근거</summary>`: Track and reason; each `[AUTO]` decision with `path:line` and blast radius; pre-edit contract/rule/reachability notes; scenarios with test names and real boundaries touched; unchecked/mocked boundaries; every changed non-test file listed; Track 2 review dispositions (`fix`/`reject`/`defer`). Keep `[AUTO]` and `[ASK]` verbatim. Never include absolute paths, home directories, or usernames anywhere in the brief.
+Inside `<details><summary>Detailed evidence</summary>` (summary label localized to the user's language): Track and reason; each `[AUTO]` decision with `path:line` and blast radius; pre-edit contract/rule/reachability notes; scenarios with test names and real boundaries touched; unchecked/mocked boundaries; every changed non-test file listed; Track 2 review dispositions (`fix`/`reject`/`defer`). Keep `[AUTO]` and `[ASK]` verbatim. Never include absolute paths, home directories, or usernames anywhere in the brief.

@@ -5,7 +5,7 @@ description: "Show that a bug fix, security patch, or refactor does what it clai
 
 # evidence
 
-In the `assay-harness` brief (`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`), state in one sentence under `실제로 돌린 것` (What actually ran) what evidence you have, and put the exact commands and quoted outputs inside `<details>`.
+In the `assay-harness` brief (`$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md`), state in one sentence under `What actually ran` what evidence you have, and put the exact commands and quoted outputs inside `<details>`.
 
 ## Bug fix
 

@@ -1,6 +1,6 @@
 {
   "name": "assay-harness",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Zero-code Markdown skill plugin for finishing a code change so a person can decide in about a minute: pin contracts, verify on a clean commit with the project's native test runner, run a single-pass clean-context sub-agent review for Track 2, and write the one-page PR brief.",
   "author": {
     "name": "jgoneit",

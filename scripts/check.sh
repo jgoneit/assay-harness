@@ -107,6 +107,11 @@ for s in skills:
     if m:
         errors.append(f"{s}: stale retired CLI reference {m.group(0)!r}")
 
+hangul = re.compile(r"[\u1100-\u11FF\u3131-\u318E\uAC00-\uD7A3]")
+for eng_path in ["AGENTS.md", "REVIEW.md", *skills]:
+    if os.path.exists(eng_path) and hangul.search(open(eng_path, encoding="utf-8").read()):
+        errors.append(f"{eng_path}: must stay language-neutral English (found Hangul characters)")
+
 manifests = [
     "plugin/plugin.json",
     "plugin/.claude-plugin/plugin.json",

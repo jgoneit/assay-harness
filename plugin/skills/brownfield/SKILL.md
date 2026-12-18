@@ -5,7 +5,7 @@ description: Change existing code whose current behaviour, callers, implicit bus
 
 # brownfield
 
-Use this before editing code. Keep working recon notes in `$(git rev-parse --path-format=absolute --git-path assay-harness)/recon.md` (untracked), summarize them in the brief's `<details>` fold, raise unclear legacy rules under `정해 주세요` (`[ASK]`), and pass the recon file (not your implementation narrative) to Track 2 review as context.
+Use this before editing code. Keep working recon notes in `$(git rev-parse --path-format=absolute --git-path assay-harness)/recon.md` (untracked), summarize them in the brief's `<details>` fold, raise unclear legacy rules under `Please decide` (`[ASK]`), and pass the recon file (not your implementation narrative) to Track 2 review as context.
 
 ## Pre-edit pins (pick what matches the change)
 
