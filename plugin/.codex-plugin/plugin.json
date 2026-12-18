@@ -1,6 +1,6 @@
 {
   "name": "assay-harness",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Zero-code Markdown skill plugin for finishing a code change so a person can decide in about a minute: pin contracts, verify on a clean commit with the project's native test runner, run a single-pass clean-context sub-agent review for Track 2, and write the one-page PR brief.",
   "author": {
     "name": "jgoneit",
@@ -20,7 +20,7 @@
   "interface": {
     "displayName": "assay-harness",
     "shortDescription": "Zero-code skills for clean-commit verification, Track 2 sub-agent review, and 1-minute PR briefs",
-    "longDescription": "assay-harness fixes what a finished change must show without binary overhead, hooks, or workflow lock-in. Run the project's own check command on a clean commit, isolate Track 2 review in a read-only native sub-agent, and write a one-page answer-first brief that becomes the pull request body. Optional skills cover decision tables, brownfield recon, and before/after evidence.",
+    "longDescription": "assay-harness fixes what a finished change must show without binary overhead, hooks, or workflow lock-in. Run the project's own check command on a clean commit, isolate Track 2 review in a read-only native sub-agent, and write a one-page answer-first brief that becomes the pull request body. Optional skills cover architecture dissection and plan alignment, decision tables, brownfield recon, and before/after evidence.",
     "developerName": "jgoneit",
     "category": "Developer Tools",
     "capabilities": [

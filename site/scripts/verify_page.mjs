@@ -40,7 +40,7 @@ const REMOVED_PROP_ASSETS = [
 const EXPECTED_CHAPTERS = [
   { slug: 'quickstart', title: '설치와 첫 실행', hasCode: true, hasTable: true },
   { slug: 'brief', title: '브리프 규격과 1분 검수법', hasCode: false, hasTable: true },
-  { slug: 'skills', title: '핵심 스킬과 선택 스킬 3종', hasCode: false, hasTable: true },
+  { slug: 'skills', title: '핵심 스킬과 선택 스킬 4종', hasCode: false, hasTable: true },
   { slug: 'verify', title: '기준선 대조 · 클린 커밋 검증', hasCode: true, hasTable: true },
   { slug: 'review', title: 'Track 0·1·2 · 네이티브 서브에이전트 리뷰', hasCode: true, hasTable: true },
   { slug: 'hooks-and-limits', title: '무코드 설계 이유 · 줄 예산 · 한계', hasCode: true, hasTable: true },
