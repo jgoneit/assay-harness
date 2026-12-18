@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Developer-focused Overview and 3-column Guide Docs for assay-harness v0.3.0 (zero-code Markdown skills) with a zero-dependency vanilla WebGL GLSL hero light-field.",
+  "description": "Developer-focused Overview and 3-column Guide Docs for assay-harness (zero-code Markdown skills) with a zero-dependency vanilla WebGL GLSL hero light-field.",
   "scripts": {
     "start": "node scripts/serve.mjs",
     "start:dist": "node scripts/serve.mjs --dist",
