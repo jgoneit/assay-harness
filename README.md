@@ -61,17 +61,17 @@ sequenceDiagram
 
 ## Reading a brief
 
-Every PR body starts with one factual summary line read from Git and the check command, followed by five short sections above the fold (at most three sentences each) and folded details:
+Every PR body starts with one factual summary line read from Git and the check command, followed by five short sections above the fold (at most three sentences each) and folded details, all localized to the user's language (keeping `[AUTO]` and `[ASK]` verbatim):
 
 | Order | Section | What to inspect in ~60 seconds |
 | --- | --- | --- |
 | 1 | **Summary line** | Commit & base SHA, exact check command + pass/fail + baseline delta, changed file stats, Track, and review status (including any `reject`/`defer` count) |
-| 2 | **Please decide** (`정해 주세요`) | `[ASK]` items for hard-to-undo decisions (data, permissions, migrations, public APIs) or unclear legacy behaviour |
-| 3 | **Key assumption** (`가장 중요한 가정`) | What breaks the change if false, and provenance (`user confirmed`, `ran it`, `real data`, `traced in code`, or `guess`) |
-| 4 | **What actually ran** (`실제로 돌린 것`) | **Bold** disclosures of skipped/weakened/deleted tests, flaky retries, unreached changed code, pre-existing failures, or missing/same-family reviews |
-| 5 | **Where to look** (`직접 볼 곳`) | At most three `path:a-b` ranges verified against `HEAD`, each with its risk |
+| 2 | **Please decide** | `[ASK]` items for hard-to-undo decisions (data, permissions, migrations, public APIs) or unclear legacy behaviour |
+| 3 | **Key assumption** | What breaks the change if false, and provenance (`user confirmed`, `ran it`, `real data`, `traced in code`, or `guess`) |
+| 4 | **What actually ran** | **Bold** disclosures of skipped/weakened/deleted tests, flaky retries, unreached changed code, pre-existing failures, or missing/same-family reviews |
+| 5 | **Where to look** | At most three `path:a-b` ranges verified against `HEAD`, each with its risk |
 
-Detailed evidence (`Track`, `[AUTO]` decisions with `path:line` and blast radius, pre-edit contract/parity tables, test scenarios, mocked boundaries, full changed file list, and Track 2 review dispositions) lives inside `<details><summary>자세한 근거</summary>`.
+Detailed evidence (`Track`, `[AUTO]` decisions with `path:line` and blast radius, pre-edit contract/parity tables, test scenarios, mocked boundaries, full changed file list, and Track 2 review dispositions) lives inside `<details><summary>Detailed evidence</summary>`.
 
 ## Install
 

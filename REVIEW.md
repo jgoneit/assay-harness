@@ -12,5 +12,5 @@ Rules for reviewing a change to this repository, taken from `AGENTS.md` and `doc
 
 ## Do not flag
 
-- **Korean where it belongs.** `docs/`, `README.ko.md`, `site/`, and Korean brief examples in skills/docs are in Korean on purpose.
+- **Korean where it belongs.** `docs/`, `README.ko.md`, `site/`, and Korean brief examples in Korean docs are in Korean on purpose.
 - **Intentional historical references to `v0.2.1`.** Noting in `README`/`docs/design.md` that the Go CLI is archived at tag `v0.2.1` is intentional.
