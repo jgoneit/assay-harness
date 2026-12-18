@@ -17,7 +17,7 @@ npm --prefix site run verify   # site/ 변경 시
 
 `scripts/check.sh`는 CI(`ubuntu-latest`, `macos-latest`)에서 그대로 실행되며 다음을 강제한다.
 - 추적 중인 `.go` 파일 및 `go.mod` 0개
-- `AGENTS.md` ≤ 80줄, `plugin/skills/assay-harness/SKILL.md` ≤ 80줄, `plugin/skills/architect/SKILL.md` ≤ 35줄, 나머지 선택 스킬 각 ≤ 50줄
+- `AGENTS.md` ≤ 80줄, `plugin/skills/assay-harness/SKILL.md` ≤ 80줄, `plugin/skills/frame/SKILL.md` ≤ 35줄, 나머지 선택 스킬 각 ≤ 50줄
 - 모든 `SKILL.md`의 유효한 YAML frontmatter(`name`, `description`) 및 은퇴한 바이너리 CLI 호출 부재
 - 3개 호스트 플러그인 매니페스트 및 `.claude-plugin/marketplace.json` 버전 일치
 

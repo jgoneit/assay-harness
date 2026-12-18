@@ -170,7 +170,7 @@ export const DOC_CHAPTERS = [
         id: 'install-plugins',
         heading: '1. 에이전트 호스트 스킬 플러그인 설치',
         paragraphs: [
-          '사용 중인 코딩 에이전트 호스트에 [GitHub 저장소](https://github.com/jgoneit/assay-harness) 플러그인을 추가합니다. 플러그인 하나에 핵심 스킬(`assay-harness`)과 선택 스킬 4종(`architect`, `brownfield`, `decision-table`, `evidence`)이 모두 들어 있으며 총 150줄 미만입니다.',
+          '사용 중인 코딩 에이전트 호스트에 [GitHub 저장소](https://github.com/jgoneit/assay-harness) 플러그인을 추가합니다. 플러그인 하나에 핵심 스킬(`assay-harness`)과 선택 스킬 4종(`frame`, `brownfield`, `decision-table`, `evidence`)이 모두 들어 있으며 총 150줄 미만입니다.',
         ],
         table: {
           headers: ['호스트', '설치 명령'],
@@ -253,9 +253,9 @@ gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assa
     slug: 'skills',
     group: '핵심 워크플로',
     title: '핵심 스킬과 선택 스킬 4종',
-    shortDesc: '총 150줄 미만 5개 스킬이 초기 코드 해부·설계 정렬부터 브라운필드 계약과 60초 브리프까지 연결합니다.',
+    shortDesc: '총 150줄 미만 5개 스킬이 SDD 사전 구조 틀 잡기부터 브라운필드 계약과 60초 브리프까지 연결합니다.',
     summary:
-      '에이전트의 코딩 순서를 묶지 않고, 코딩 전 초기 해부·설계 정렬, 수정 전 계약 고정, 끝난 결과의 기준만 5개의 짧은 스킬로 나눕니다. 선택 스킬 4종은 필요할 때만 로드되어 평소 컨텍스트 비용이 거의 들지 않습니다.',
+      '에이전트의 코딩 순서를 묶지 않고, SDD 사전 구조 틀 잡기, 명세·계약 고정, 끝난 결과의 기준만 5개의 짧은 스킬로 나눕니다. 선택 스킬 4종은 필요할 때만 로드되어 평소 컨텍스트 비용이 거의 들지 않습니다.',
     sections: [
       {
         id: 'skills-roster',
@@ -267,7 +267,7 @@ gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assa
           headers: ['스킬', '예산 상한', '역할'],
           rows: [
             ['`assay-harness` (핵심)', '80줄', '오너십·클린 아키텍처 원칙, Track 0/1/2, 3단 흐름, 60초 브리프 규격'],
-            ['`architect`', '35줄', '실행 경로(`how`)·Git 역사(`why`) 해부, 구조 대안 2~3개 비교, `grill-me`식 설계 분기 인터뷰'],
+            ['`frame`', '35줄', '현행 흐름·커밋 이력 파악, 구조 대안 2~3개 비교, SDD 미결 의사결정 일괄 합의'],
             ['`brownfield`', '50줄', '호출자 입력 계약표, 분기 1:1 원장, 도달 가능 UI 흐름, 클린 경계·단일 진실 원천, 결정론적 린터 래칫'],
             ['`decision-table`', '50줄', '다중 조건 결정표, 자주 빠지는 5가지 빈틈, 추천 답과 함께 한 번에 묻는 질문'],
             ['`evidence`', '50줄', '신고된 표면에서의 base 실패 → HEAD 통과 전후 재현 및 리팩터링 바깥 경계 동치 증거'],
@@ -275,15 +275,15 @@ gh pr create --body-file "$(git rev-parse --path-format=absolute --git-path assa
         },
       },
       {
-        id: 'architect-highlights',
-        heading: '2. 초기 코드 해부와 설계 대안 정렬 (architect)',
+        id: 'frame-highlights',
+        heading: '2. 사전 구조 틀 잡기와 SDD 의사결정 정렬 (frame)',
         paragraphs: [
-          '방향이 틀어진 채 400줄을 먼저 작성하거나 레거시 함수에 임시 분기를 덧붙이는 일을 막기 위해 코딩 전 3단 정렬을 수행합니다.',
+          '방향이 틀어진 채 400줄을 먼저 작성하거나 레거시 함수에 임시 분기를 덧붙이는 일을 막기 위해 명세·코딩 전 3단 틀 잡기를 수행합니다.',
         ],
         bullets: [
-          '**실행 경로(`how`)와 Git 역사(`why`) 해부**: 진입점부터 상태·IO 경계까지 흐름을 짚고, 의아한 레거시 분기는 죽은 코드로 단정하기 전에 `git log -S`/`blame`으로 도입 의도부터 확인합니다.',
-          '**설계 대안 2~3개 비교**: 첫 번째 떠오른 패치에 잠기지 않고 경계·데이터 모양·호출자 파급·삭제 가능 코드·검증 표면이 다른 대안 2~3개를 짧게 대조해 추천안과 뒤집히는 가정을 밝힙니다.',
-          '**`grill-me`식 분기 인터뷰**: 코드나 Git 히스토리로 답할 수 있는 내용은 스스로 해결하고, 사람만 결정할 수 있는 비즈니스·API·범위 분기만 추천 답안과 함께 한 번에 물어 합의합니다.',
+          '**현행 실행 흐름과 커밋 이력 파악**: 진입점부터 상태·IO 경계까지 흐름을 짚고, 의아한 레거시 분기는 죽은 코드로 단정하기 전에 `git log -S`/`blame`으로 도입 의도부터 확인합니다.',
+          '**구조 대안 2~3개 비교**: 첫 번째 떠오른 패치에 잠기지 않고 경계·데이터 모양·호출자 파급·삭제 가능 코드·외부 검증 표면이 다른 대안 2~3개를 짧게 대조해 추천안과 뒤집히는 가정을 밝힙니다.',
+          '**사람 결정 사항 일괄 합의**: 코드나 Git 히스토리로 답할 수 있는 내용은 스스로 해결하고, 사람만 결정할 수 있는 비즈니스·API·범위 분기만 추천 답안과 함께 한 번에 합의해 `decision-table`·`brownfield`·`assay-harness` 브리프로 연결합니다.',
         ],
       },
       {
@@ -418,7 +418,7 @@ Do not report style nits or speculative hardening.`,
           rows: [
             ['트래킹 Go 코드 (`*.go`, `go.mod`)', '**0개**', '하네스 유지보수 세금 및 런타임 충돌 원천 제거'],
             ['`AGENTS.md` · 핵심 `SKILL.md`', '각 **80줄 이하**', '매 턴 로드되는 컨텍스트 비용 최소화'],
-            ['선택 스킬 4종 (`SKILL.md`)', '`architect` **35줄** · 나머지 각 **50줄 이하**', '작업 성격별 온디맨드 로딩 유지'],
+            ['선택 스킬 4종 (`SKILL.md`)', '`frame` **35줄** · 나머지 각 **50줄 이하**', '작업 성격별 온디맨드 로딩 유지'],
             ['3호스트 매니페스트 버전', '**단일 버전 일치**', 'Claude Code · Codex · agy 플러그인 동기화 보장'],
           ],
         },

@@ -81,7 +81,7 @@ def validate_frontmatter(path, text):
 limits = {
     "AGENTS.md": 80,
     "plugin/skills/assay-harness/SKILL.md": 80,
-    "plugin/skills/architect/SKILL.md": 35,
+    "plugin/skills/frame/SKILL.md": 35,
 }
 skills = sorted(glob.glob("plugin/skills/*/SKILL.md"))
 if "plugin/skills/assay-harness/SKILL.md" not in skills:

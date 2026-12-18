@@ -21,7 +21,7 @@ Work as the repository's long-term owner: fix root causes at clean boundaries (d
 
 ## Stage 1 — Before (brownfield, migrations, security patches, failing suites)
 
-1. Align design options and pin contracts before editing when direction, callers, or UI reachability are not settled or pinned by tests (see `architect`, `brownfield`, `decision-table`, `evidence`).
+1. Frame design options and pin contracts before editing when direction, callers, or UI reachability are not settled or pinned by tests (see `frame`, `brownfield`, `decision-table`, `evidence`).
 2. Before editing existing behaviour or when the test suite already has pre-existing failures, run the project's check command on the clean base commit (or in a temporary `git worktree` at base if already on a branch) and note exact exit code and failing test IDs so pre-existing failures stay separated from new regressions.
 
 ## Stage 2 — Verify & Brief

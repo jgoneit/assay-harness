@@ -13,7 +13,7 @@
 
 - **One-page 60-second PR brief.** Written untracked at `$(git rev-parse --path-format=absolute --git-path assay-harness)/brief.md` and submitted directly with `gh pr create --body-file`. Five concise answers above the fold show what changed, the key assumption, what actually ran (with untested/weakened checks in bold), up to three risky spots, and what only a human can decide (`[ASK]`); detailed proof lives inside `<details>`.
 - **Zero binary, zero hook friction.** Uses only Git, the repository's own test/lint command, and the host's native read-only sub-agent. No `go install`, no Stop hooks interrupting WIP commits, and no runtime conflicts across Java/Spring, TypeScript, Python, Go, Rust, or mixed monorepos.
-- **Honest disclosure & clean boundaries.** Five compact skills (**under 150 lines total**) guide agents to dissect legacy history and compare design options before coding, pin caller contracts and base-commit baselines, fix root causes at clean domain/adapter seams, and surface uncertainty plainly instead of hiding it behind green checkmarks.
+- **End-to-end SDD & clean boundaries.** Five compact skills (**under 150 lines total**) cover the full loop without workflow lock-in: frame structural options and open decisions before writing a spec, pin caller contracts and base-commit baselines, fix root causes at clean domain/adapter seams, and surface uncertainty plainly instead of hiding it behind green checkmarks.
 
 ## Why
 
@@ -36,8 +36,8 @@ sequenceDiagram
     participant Sub as Read-only sub-agent
 
     You->>Agent: Task or change request
-    opt Initial planning, brownfield, or failing suite
-        Note over Agent: Dissect how/why, compare 2-3 options & align plan, pin contracts / base check
+    opt Spec-driven framing, brownfield, or failing suite
+        Note over Agent: Trace live flow & git history, compare 2-3 shapes & settle decisions, pin contracts / base check
     end
     Note over Agent: Implements fix at clean boundary and commits on branch
     Note over Agent: Runs project check command on clean HEAD (git status empty)
@@ -126,7 +126,7 @@ All 5 skills ship inside `plugin/skills/` and stay strictly under line budgets e
 | Skill | When it applies | What it defines |
 | --- | --- | --- |
 | `assay-harness` (core, <=80 lines) | Finishing or handing over a change, risky brownfield work, opening a PR | Clean Architecture ownership default, Track 0/1/2, base vs clean `HEAD` verification, Track 2 clean-context native sub-agent review, and the 60-second brief |
-| `architect` (<=35 lines) | Initial planning, unfamiliar/legacy codebase exploration, architectural trade-offs | Live execution (`how`) + git history (`why`) dissection, 2-3 distinct design options with trade-offs, and a concise `grill-me` decision interview on human-only branches |
+| `frame` (<=35 lines) | Starting spec-driven development (SDD), unfamiliar/legacy code, or structural trade-offs | Live runtime path & commit-history origin trace, 2-3 distinct structural shapes compared, and human-only decisions settled in one pass with recommended answers |
 | `brownfield` (<=50 lines) | Before editing legacy code, SQL hardening, migrations, or UI regressions | Caller & input contract matrix, 1:1 rule parity ledger (`KEEP`/`CHANGE`/`UNCLEAR -> [ASK]`), reachable user flows, clean domain/adapter seams, and deterministic linter ratchets |
 | `decision-table` (<=50 lines) | Multi-condition rules or unstated requirements | Decision table, five commonly omitted gaps (counts/ownership, lifecycle, concurrency, allowed/unique values, failure residue), and recommended-answer questions asked once |
 | `evidence` (<=50 lines) | Bug fixes, security patches, and refactors | Before/after reproduction on the reported surface (base commit / worktree vs `HEAD`) and outer-boundary parity proof |
