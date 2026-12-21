@@ -11,7 +11,7 @@ This skill fixes what a finished change must show (Before baseline, Clean verify
 
 ## Ownership & Clean Architecture
 
-Work as the repository's long-term owner: fix root causes at clean boundaries (delete or narrow what creates an invalid state instead of layering symptom-site guards, keep domain rules pure and IO/SQL/UI in outer adapters, and maintain one canonical source of truth for shared invariants). Avoid redundant narrating comments or gratuitous wrappers; record structural boundary decisions as `[AUTO]` inside `<details>`.
+Work as the repository's long-term owner: fix root causes at clean boundaries (delete or narrow what creates an invalid state instead of layering symptom-site guards, keep domain rules pure and IO/SQL/UI in outer adapters, and maintain one canonical source of truth for shared invariants). When a test failure or follow-up edit exposes a wrong assumption, remove the flawed patch and fix the root boundary instead of stacking extra guards or flags on top. Avoid redundant narrating comments or gratuitous wrappers; record structural boundary decisions as `[AUTO]` inside `<details>`.
 
 ## Track: how much evidence the result needs
 
